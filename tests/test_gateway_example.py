@@ -1,0 +1,46 @@
+"""The worked review and decision record must agree with the offline traces."""
+
+import importlib.util
+import unittest
+from pathlib import Path
+
+
+EXAMPLE = Path(__file__).resolve().parents[1] / "examples" / "ai-gateway"
+spec = importlib.util.spec_from_file_location("gateway_demo", EXAMPLE / "main.py")
+gateway = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(gateway)
+
+
+class GatewayExampleTests(unittest.TestCase):
+    def test_original_failure_is_reproducible(self):
+        partial = gateway.replay(*gateway.CASES["partial"], guarded=False)
+        self.assertEqual(partial, (("A", "B"), "Blue Blue sky", "complete"))
+
+    def test_guarded_outcomes(self):
+        expected = {
+            "normal": (("A",), "Blue sky", "complete"),
+            "rejected": (("A", "B"), "Blue sky", "complete"),
+            "no-reply": (("A",), "", "unknown"),
+            "partial": (("A",), "Blue ", "interrupted"),
+            "both-reject": (("A", "B"), "", "unavailable"),
+        }
+        self.assertEqual(set(gateway.CASES), set(expected))
+        for case, streams in gateway.CASES.items():
+            with self.subTest(case=case):
+                self.assertEqual(gateway.replay(*streams, guarded=True), expected[case])
+
+    def test_visible_output_prevents_switch_even_on_contradictory_rejection(self):
+        trace = gateway.replay(("A chunk", "rejected"), gateway.BACKUP, guarded=True)
+        self.assertEqual(trace, (("A",), "A chunk", "interrupted"))
+
+    def test_failed_backup_does_not_restart_routing(self):
+        trace = gateway.replay(("rejected",), ("timeout",), guarded=True)
+        self.assertEqual(trace, (("A", "B"), "", "unknown"))
+
+    def test_unknown_event_type_fails_loudly(self):
+        with self.assertRaises(ValueError):
+            gateway.replay(("typo",), gateway.BACKUP, guarded=True)
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -11,6 +11,18 @@
 
 ---
 
+## Try an AI gateway review
+
+A model sends `Blue ` and times out. The gateway switches providers. The user sees `Blue Blue sky` and the gateway reports success. When should the switch be blocked?
+
+```sh
+python3 examples/ai-gateway/main.py
+```
+
+Run this from the repository root to compare five scenarios. Only Python is required. [Follow the review](examples/ai-gateway/README_en.md) · [Read the decision record](examples/ai-gateway/adr-001.en.md) · [Install the skill](INSTALL.md)
+
+---
+
 ## Why it exists
 
 AI can already write most of your code. But there's one thing it won't do for you on its own — and it's exactly what makes or breaks a project:

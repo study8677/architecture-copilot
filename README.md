@@ -11,6 +11,18 @@
 
 ---
 
+## 先试一次 AI 网关体检
+
+模型发出 `Blue ` 后超时，网关切到备用模型。用户看到 `Blue Blue sky`，系统却记为成功。应该在哪一步阻止切换？
+
+```sh
+python3 examples/ai-gateway/main.py
+```
+
+在本仓库根目录运行即可对比五种场景。只用 Python 标准库，无需模型或密钥。[跟着做一次只读体检](examples/ai-gateway/README.md) · [读完整决策记录](examples/ai-gateway/adr-001.md) · [安装到你的项目](INSTALL.md)
+
+---
+
 ## 为什么需要它
 
 AI 已经能替你写绝大部分代码。但有件事它不会主动替你做,而它恰恰是项目成败的关键:
