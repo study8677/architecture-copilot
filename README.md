@@ -21,6 +21,17 @@ python3 examples/ai-gateway/main.py
 
 在本仓库根目录运行即可对比五种场景。只用 Python 标准库，无需模型或密钥。[跟着做一次只读体检](examples/ai-gateway/README.md) · [读完整决策记录](examples/ai-gateway/adr-001.md) · [安装到你的项目](INSTALL.md)
 
+### 更多离线体检样例
+
+四个样例全部只用 Python 标准库，无需 API 密钥或外部依赖，可直接在仓库根目录运行对比「故障现场 vs 护栏修复」：
+
+| 样例 | 核心故障 | 运行命令 | 体检与决策 |
+|---|---|---|---|
+| **AI 网关** | 流式输出中断后切换备用模型，拼出 `Blue Blue sky` | `python3 examples/ai-gateway/main.py` | [体检](examples/ai-gateway/README.md) · [ADR](examples/ai-gateway/adr-001.md) |
+| **微服务韧性** | 慢查询触发无预算重试风暴与超时重复扣库存 | `python3 examples/microservice/main.py` | [体检](examples/microservice/README.md) · [ADR](examples/microservice/adr-001.md) |
+| **RAG 知识库** | 裸向量排序导致跨租户泄露、过期切片与注入穿透 | `python3 examples/rag/main.py` | [体检](examples/rag/README.md) · [ADR](examples/rag/adr-001.md) |
+| **AI Agent** | 无预算/校验/审批门禁导致死循环烧钱与未授权删号 | `python3 examples/agent/main.py` | [体检](examples/agent/README.md) · [ADR](examples/agent/adr-001.md) |
+
 ---
 
 ## 为什么需要它

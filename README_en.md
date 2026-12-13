@@ -21,6 +21,17 @@ python3 examples/ai-gateway/main.py
 
 Run this from the repository root to compare five scenarios. Only Python is required. [Follow the review](examples/ai-gateway/README_en.md) · [Read the decision record](examples/ai-gateway/adr-001.en.md) · [Install the skill](INSTALL.md)
 
+### More offline worked reviews
+
+All four exercises use only Python's standard library with zero API keys or external dependencies. Run them from the repository root to compare the broken baseline against the guarded fix:
+
+| Example | Failure mode | Run command | Review & ADR |
+|---|---|---|---|
+| **AI Gateway** | Provider switch after partial output produces `Blue Blue sky` | `python3 examples/ai-gateway/main.py` | [Review](examples/ai-gateway/README_en.md) · [ADR](examples/ai-gateway/adr-001.en.md) |
+| **Microservice** | Slow downstream triggers retry storms and duplicate reservations | `python3 examples/microservice/main.py` | [Review](examples/microservice/README_en.md) · [ADR](examples/microservice/adr-001.en.md) |
+| **RAG** | Raw similarity ranking causes tenant leaks, stale rules, and injections | `python3 examples/rag/main.py` | [Review](examples/rag/README_en.md) · [ADR](examples/rag/adr-001.en.md) |
+| **AI Agent** | Unbounded loops, bad schemas, and unapproved destructive tool calls | `python3 examples/agent/main.py` | [Review](examples/agent/README_en.md) · [ADR](examples/agent/adr-001.en.md) |
+
 ---
 
 ## Why it exists
