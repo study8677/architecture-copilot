@@ -153,6 +153,39 @@ class RepositoryInventoryTests(unittest.TestCase):
             self.assertIn("## Deployment and CI", markdown)
             self.assertIn("README.md", markdown)
 
+    def test_markdown_rows_escape_pipes_and_flatten_newlines(self):
+        inventory = {
+            "root": "fixture",
+            "summary": {
+                "files_scanned": 1,
+                "directories_scanned": 1,
+                "ignored_directories": 0,
+            },
+            "top_level_structure": [],
+            "language_distribution": [],
+            "manifests": [],
+            "lockfiles": [],
+            "entry_candidates": [],
+            "data_and_migrations": [],
+            "deployment_and_ci": [],
+            "tests": [],
+            "documentation": [
+                {
+                    "path": "docs/pipe|line\nbreak.md",
+                    "type": "file",
+                    "evidence": "first|second\nthird",
+                }
+            ],
+            "ignored_directories": [],
+        }
+
+        markdown = repo_inventory.render_markdown(inventory)
+
+        expected_row = "| docs/pipe\\|line break.md | file | first\\|second third |"
+        self.assertIn(expected_row, markdown.splitlines())
+        self.assertNotIn("docs/pipe|line", markdown)
+        self.assertNotIn("first|second", markdown)
+
 
 if __name__ == "__main__":
     unittest.main()
