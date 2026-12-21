@@ -110,11 +110,20 @@ AI 已经能替你写绝大部分代码。但有件事它不会主动替你做,�
 
 | 工具 | 形态 | 放哪 |
 |---|---|---|
-| **Claude Code** | [`skills/architecture-copilot/SKILL.md`](skills/architecture-copilot/SKILL.md) | `~/.claude/skills/` 或项目 `.claude/skills/` |
+| **Claude Code** | 完整目录 [`skills/architecture-copilot/`](skills/architecture-copilot/) | `~/.claude/skills/architecture-copilot/`(用户级)或项目 `.claude/skills/architecture-copilot/`(项目级) |
 | **Cursor** | [`.cursor/rules/architecture-copilot.mdc`](.cursor/rules/architecture-copilot.mdc) | 你项目的 `.cursor/rules/` |
 | **OpenAI Codex** | 原生 [`skills/architecture-copilot/`](skills/architecture-copilot/) | `~/.codex/skills/architecture-copilot/` |
 | **Codex 项目级加强** | [`AGENTS.md`](AGENTS.md)(可选) | 合并到项目根 `AGENTS.md` |
 | **任何其它 AI** | 直接把 `SKILL.md` 正文当系统提示粘贴 | —— |
+
+> **Claude Code 安装提示:** 请复制整个 `skills/architecture-copilot/` 目录,而不是只复制单个 `SKILL.md`。只复制单文件会漏掉 `references/`、`scripts/` 和 `assets/` 模板。安装后可在离线环境下检查关键文件是否存在:
+>
+> ```bash
+> # 用户级改为 ~/.claude/skills/architecture-copilot,项目级改为 .claude/skills/architecture-copilot
+> ls ~/.claude/skills/architecture-copilot/SKILL.md \
+>    ~/.claude/skills/architecture-copilot/references/repository-review.md \
+>    ~/.claude/skills/architecture-copilot/scripts/repo_inventory.py
+> ```
 
 👉 详细安装步骤见 **[INSTALL.md](INSTALL.md)**。
 
