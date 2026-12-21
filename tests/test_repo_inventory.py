@@ -1,6 +1,7 @@
 import importlib.util
 import io
 import json
+import re
 import sys
 import tempfile
 import unittest
@@ -152,6 +153,50 @@ class RepositoryInventoryTests(unittest.TestCase):
             self.assertIn("## Language distribution", markdown)
             self.assertIn("## Deployment and CI", markdown)
             self.assertIn("README.md", markdown)
+
+
+    def test_markdown_escapes_pipes_and_flattens_newlines_while_json_preserves_them(self):
+        raw_evidence = "A|B\nC"
+        inventory = {
+            "schema_version": 1,
+            "root": "/synthetic/repo",
+            "summary": {
+                "files_scanned": 1,
+                "directories_scanned": 0,
+                "ignored_directories": 0,
+            },
+            "top_level_structure": [],
+            "language_distribution": [],
+            "manifests": [],
+            "lockfiles": [],
+            "entry_candidates": [],
+            "data_and_migrations": [],
+            "deployment_and_ci": [],
+            "tests": [],
+            "documentation": [
+                {
+                    "path": "docs/notes.md",
+                    "type": "markdown",
+                    "evidence": raw_evidence,
+                }
+            ],
+            "ignored_directories": [],
+            "ignored_directory_names": [],
+        }
+
+        markdown = repo_inventory.render_markdown(inventory)
+        doc_section = markdown.split("## Documentation\n\n", 1)[1].split("\n\n## ", 1)[0]
+        table_lines = [line for line in doc_section.splitlines() if line.startswith("|")]
+        self.assertEqual(len(table_lines), 3)
+        data_row = table_lines[2]
+        cells = [
+            cell.strip()
+            for cell in re.split(r"(?<!\\)\|", data_row.strip().strip("|"))
+        ]
+        self.assertEqual(cells, ["docs/notes.md", "markdown", r"A\|B C"])
+
+        parsed_json = json.loads(repo_inventory.render_json(inventory))
+        self.assertEqual(parsed_json["documentation"][0]["evidence"], raw_evidence)
 
 
 if __name__ == "__main__":
