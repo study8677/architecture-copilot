@@ -115,11 +115,20 @@ That makes the skill useful not only before a project starts, but also when onbo
 
 | Tool | Form | Where it goes |
 |---|---|---|
-| **Claude Code** | [`skills/architecture-copilot/SKILL.md`](skills/architecture-copilot/SKILL.md) | `~/.claude/skills/` or project `.claude/skills/` |
+| **Claude Code** | full folder [`skills/architecture-copilot/`](skills/architecture-copilot/) | `~/.claude/skills/architecture-copilot/` (user-level) or project `.claude/skills/architecture-copilot/` (project-level) |
 | **Cursor** | [`.cursor/rules/architecture-copilot.mdc`](.cursor/rules/architecture-copilot.mdc) | your project's `.cursor/rules/` |
 | **OpenAI Codex** | native [`skills/architecture-copilot/`](skills/architecture-copilot/) | `~/.codex/skills/architecture-copilot/` |
 | **Codex project overlay** | [`AGENTS.md`](AGENTS.md) (optional) | merge into the project-root `AGENTS.md` |
 | **Any other AI** | paste `SKILL.md` body as the system prompt | —— |
+
+> **Claude Code note:** Copy the entire `skills/architecture-copilot/` folder, not just `SKILL.md` — a single file omits `references/`, `scripts/`, and the `assets/` templates. After installing, you can verify the key files offline:
+>
+> ```bash
+> # Use ~/.claude/skills/architecture-copilot for user-level, or .claude/skills/architecture-copilot for project-level
+> ls ~/.claude/skills/architecture-copilot/SKILL.md \
+>    ~/.claude/skills/architecture-copilot/references/repository-review.md \
+>    ~/.claude/skills/architecture-copilot/scripts/repo_inventory.py
+> ```
 
 👉 Full install steps in **[INSTALL.md](INSTALL.md)**.
 
