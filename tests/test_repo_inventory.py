@@ -173,7 +173,7 @@ class RepositoryInventoryTests(unittest.TestCase):
                 {
                     "path": "docs/pipe|line\nbreak.md",
                     "type": "file",
-                    "evidence": "first|second\nthird",
+                    "evidence": "A|B\nC",
                 }
             ],
             "ignored_directories": [],
@@ -181,10 +181,15 @@ class RepositoryInventoryTests(unittest.TestCase):
 
         markdown = repo_inventory.render_markdown(inventory)
 
-        expected_row = "| docs/pipe\\|line break.md | file | first\\|second third |"
+        expected_row = "| docs/pipe\\|line break.md | file | A\\|B C |"
         self.assertIn(expected_row, markdown.splitlines())
         self.assertNotIn("docs/pipe|line", markdown)
-        self.assertNotIn("first|second", markdown)
+        self.assertNotIn("A|B", markdown)
+
+        json_payload = json.loads(repo_inventory.render_json(inventory))
+        self.assertEqual(
+            json_payload["documentation"][0]["evidence"], "A|B\nC"
+        )
 
 
 if __name__ == "__main__":
