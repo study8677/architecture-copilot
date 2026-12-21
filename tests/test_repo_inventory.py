@@ -98,6 +98,26 @@ class RepositoryInventoryTests(unittest.TestCase):
                 "docs/architecture.md", evidence_paths(inventory, "documentation")
             )
 
+    def test_only_yaml_compose_files_are_deployment_evidence(self):
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            root = Path(temporary_directory)
+            ordinary = {"src/compose.ts", "src/compose.test.ts", "docs/docker-compose.md"}
+            compose = {
+                "compose.yaml",
+                "docker-compose.yml",
+                "ops/compose.prod.yaml",
+                "ops/Docker-Compose.Override.YML",
+            }
+            for path in ordinary | compose:
+                write_file(root, path)
+
+            inventory = repo_inventory.build_inventory(root)
+
+            self.assertEqual(inventory["summary"]["files_scanned"], len(ordinary | compose))
+            self.assertEqual(evidence_paths(inventory, "deployment_and_ci"), compose)
+            self.assertIn("src/compose.test.ts", evidence_paths(inventory, "tests"))
+            self.assertIn("docs/docker-compose.md", evidence_paths(inventory, "documentation"))
+
     def test_ignored_directories_are_pruned_from_all_evidence(self):
         with tempfile.TemporaryDirectory() as temporary_directory:
             root = Path(temporary_directory)
