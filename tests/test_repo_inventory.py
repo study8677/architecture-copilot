@@ -118,6 +118,24 @@ class RepositoryInventoryTests(unittest.TestCase):
             self.assertIn("src/compose.test.ts", evidence_paths(inventory, "tests"))
             self.assertIn("docs/docker-compose.md", evidence_paths(inventory, "documentation"))
 
+    def test_npm_shrinkwrap_is_npm_lockfile_evidence(self):
+        cases = {
+            "shrinkwrap alone": {"npm-shrinkwrap.json", "apps/web/npm-shrinkwrap.json"},
+            "both npm lockfiles": {"package-lock.json", "npm-shrinkwrap.json"},
+            "unrelated filename": set(),
+        }
+        for case, lockfiles in cases.items():
+            with self.subTest(case=case), tempfile.TemporaryDirectory() as temporary_directory:
+                root = Path(temporary_directory)
+                write_file(root, "src/npm-shrinkwrap.json.bak", "{}\n")
+                for path in lockfiles:
+                    write_file(root, path, "{}\n")
+
+                inventory = repo_inventory.build_inventory(root)
+
+                self.assertEqual(evidence_paths(inventory, "lockfiles"), lockfiles)
+                self.assertEqual({item["ecosystem"] for item in inventory["lockfiles"]}, {"npm"} if lockfiles else set())
+
     def test_dockerfile_ignore_sidecars_are_not_deployment_evidence(self):
         with tempfile.TemporaryDirectory() as temporary_directory:
             root = Path(temporary_directory)
