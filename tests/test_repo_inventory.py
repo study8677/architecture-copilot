@@ -316,6 +316,75 @@ class RepositoryInventoryTests(unittest.TestCase):
             self.assertIn("| Python | 2 | 20 | 66.7% |", markdown)
             self.assertIn("| JavaScript | 1 | 980 | 33.3% |", markdown)
 
+    def test_package_simple_string_exports_entry_candidates(self):
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            root = Path(temporary_directory)
+            # Root decoy sharing the same relative path as the nested package export
+            write_file(root, "src/public.js", "export const decoy = true;\n")
+            # Nested package with a simple string root export
+            write_file(root, "packages/ui/src/public.js", "export const ui = true;\n")
+            write_file(
+                root,
+                "packages/ui/package.json",
+                json.dumps({"name": "ui", "exports": "./src/public.js"}),
+            )
+            # Nested package referencing a missing file
+            write_file(
+                root,
+                "packages/missing/package.json",
+                json.dumps({"name": "missing", "exports": "./src/missing.js"}),
+            )
+            # Nested package with an unsupported conditional export object
+            write_file(root, "packages/cond/src/esm.js", "export const esm = true;\n")
+            write_file(root, "packages/cond/src/cjs.js", "module.exports = {};\n")
+            write_file(
+                root,
+                "packages/cond/package.json",
+                json.dumps(
+                    {
+                        "name": "cond",
+                        "exports": {
+                            "import": "./src/esm.js",
+                            "require": "./src/cjs.js",
+                        },
+                    }
+                ),
+            )
+            # Package where main and exports point to the same file (deduplication & ranking)
+            write_file(root, "packages/both/src/shared.js", "export const shared = true;\n")
+            write_file(
+                root,
+                "packages/both/package.json",
+                json.dumps(
+                    {
+                        "name": "both",
+                        "main": "./src/shared.js",
+                        "exports": "./src/shared.js",
+                    }
+                ),
+            )
+            # Lower-ranked conventional entry file to verify ranking stays unchanged
+            write_file(root, "src/server.js", "export const server = true;\n")
+
+            inventory = repo_inventory.build_inventory(root)
+            self.assertEqual(
+                inventory["entry_candidates"],
+                [
+                    {
+                        "path": "packages/both/src/shared.js",
+                        "evidence": "referenced by main field in packages/both/package.json",
+                    },
+                    {
+                        "path": "packages/ui/src/public.js",
+                        "evidence": "referenced by exports field in packages/ui/package.json",
+                    },
+                    {
+                        "path": "src/server.js",
+                        "evidence": "common server entry filename",
+                    },
+                ],
+            )
+
 
 if __name__ == "__main__":
     unittest.main()
