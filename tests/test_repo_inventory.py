@@ -118,6 +118,34 @@ class RepositoryInventoryTests(unittest.TestCase):
             self.assertIn("src/compose.test.ts", evidence_paths(inventory, "tests"))
             self.assertIn("docs/docker-compose.md", evidence_paths(inventory, "documentation"))
 
+    def test_only_direct_workflow_yaml_files_are_ci_evidence(self):
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            root = Path(temporary_directory)
+            workflows = {
+                ".github/workflows/ci.yml",
+                ".github/workflows/release.yaml",
+            }
+            non_workflows = {
+                ".github/workflows/README.md",
+                ".github/workflows/fixtures/nested.yml",
+            }
+            for path in workflows | non_workflows:
+                write_file(root, path)
+
+            inventory = repo_inventory.build_inventory(root)
+
+            self.assertEqual(
+                inventory["summary"]["files_scanned"],
+                len(workflows | non_workflows),
+            )
+            self.assertEqual(
+                evidence_paths(inventory, "deployment_and_ci"), workflows
+            )
+            self.assertIn(
+                ".github/workflows/README.md",
+                evidence_paths(inventory, "documentation"),
+            )
+
     def test_ignored_directories_are_pruned_from_all_evidence(self):
         with tempfile.TemporaryDirectory() as temporary_directory:
             root = Path(temporary_directory)
