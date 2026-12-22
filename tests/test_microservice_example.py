@@ -48,6 +48,17 @@ class MicroserviceExampleTests(unittest.TestCase):
         trace = microservice.replay((("refused", "ok"),), guarded=True, budget_ms=20)
         self.assertEqual(trace, microservice.Trace(1, 0, 10, ("refused",)))
 
+    def test_hop_budget_boundary_and_per_request_reset(self):
+        requests = (("refused", "ok"), ("refused", "ok"))
+
+        # Just below the 50 ms combined cost (10 ms refused + 40 ms ok), neither request retries.
+        below = microservice.replay(requests, guarded=True, budget_ms=49)
+        self.assertEqual(below, microservice.Trace(2, 0, 20, ("refused", "refused")))
+
+        # At exact equality (50 ms), the retry is permitted and the second request gets a fresh budget.
+        exact = microservice.replay(requests, guarded=True, budget_ms=50)
+        self.assertEqual(exact, microservice.Trace(4, 2, 100, ("ok", "ok")))
+
     def test_persistent_refusals_trip_circuit_breaker(self):
         trace = microservice.replay(
             (("refused", "refused", "refused"), ("refused", "refused", "refused"), ("ok",)),
