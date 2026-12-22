@@ -257,6 +257,12 @@ DOCUMENTATION_FILE_PREFIXES: Tuple[str, ...] = (
     "security",
     "skill",
 )
+STANDALONE_DOCUMENT_NAMES: Set[str] = {"changelog", "contributing", "readme"}
+DOCUMENTATION_MARKUP_SUFFIXES: Set[str] = {".adoc", ".md", ".rst"}
+# These formats can also be documentation when the filename identifies its purpose.
+NAMED_DOCUMENT_SUFFIXES = DOCUMENTATION_MARKUP_SUFFIXES | {
+    ".asciidoc", ".markdown", ".mdc", ".mdx", ".org", ".pdf", ".rdoc", ".textile", ".txt",
+}
 
 
 @dataclass(frozen=True)
@@ -720,12 +726,17 @@ def _documentation_evidence(scan: RepositoryScan) -> List[JSONDict]:
         relative = _relative(path, scan.root)
         lower_name = path.name.casefold()
         parent_parts = tuple(part.casefold() for part in path.relative_to(scan.root).parts[:-1])
+        suffix = path.suffix.casefold()
         reason: Optional[str] = None
         if any(part in DOCUMENTATION_DIRECTORY_NAMES for part in parent_parts):
             reason = "file under documentation or architecture directory"
-        elif lower_name.startswith(DOCUMENTATION_FILE_PREFIXES):
+        elif (
+            suffix in {"", ".html"} and path.stem.casefold() in STANDALONE_DOCUMENT_NAMES
+        ) or (
+            suffix in NAMED_DOCUMENT_SUFFIXES and lower_name.startswith(DOCUMENTATION_FILE_PREFIXES)
+        ):
             reason = "well-known project documentation filename"
-        elif path.suffix.casefold() in {".adoc", ".md", ".rst"}:
+        elif suffix in DOCUMENTATION_MARKUP_SUFFIXES:
             reason = "documentation markup file"
         elif lower_name in {"docusaurus.config.js", "mkdocs.yml", "mkdocs.yaml"}:
             reason = "documentation site configuration"

@@ -98,6 +98,26 @@ class RepositoryInventoryTests(unittest.TestCase):
                 "docs/architecture.md", evidence_paths(inventory, "documentation")
             )
 
+    def test_documentation_filename_prefix_alone_is_not_evidence(self):
+        source = {
+            "src/designTokens.ts", "src/security.py", "src/agents.js",
+            "src/skillTree.rs", "bin/designTool", "bin/security", "src/security.html.ts",
+            "templates/securityForm.html", "src/designTokens.html", "notes.txt",
+        }
+        document_files = {
+            "README", "README_CN.md", "guide/README.html", "CONTRIBUTING.txt",
+            ".cursor/rules/architecture-copilot.mdc", "guide/Design.MARKDOWN",
+            "overview.rst", "notes.adoc", "docs/agents.js", "mkdocs.yml", "docusaurus.config.js",
+        }
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            for path in source | document_files:
+                write_file(root, path)
+
+            inventory = repo_inventory.build_inventory(root)
+
+            self.assertEqual(evidence_paths(inventory, "documentation"), document_files | {"docs"})
+
     def test_only_yaml_compose_files_are_deployment_evidence(self):
         with tempfile.TemporaryDirectory() as temporary_directory:
             root = Path(temporary_directory)
