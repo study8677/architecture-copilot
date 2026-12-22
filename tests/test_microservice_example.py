@@ -66,6 +66,19 @@ class MicroserviceExampleTests(unittest.TestCase):
         )
         self.assertEqual(trace, microservice.Trace(4, 2, 1080, ("uncertain", "uncertain", "ok", "ok")))
 
+    def test_failed_cooldown_probe_reopens_circuit(self):
+        trace = microservice.replay(
+            (("timeout",), ("timeout",), ("timeout",), ("ok",)),
+            guarded=True,
+            cooldown_at=2,
+        )
+        self.assertEqual(
+            trace,
+            microservice.Trace(
+                3, 0, 1500, ("uncertain", "uncertain", "uncertain", "circuit-open")
+            ),
+        )
+
     def test_unknown_downstream_event_fails_loudly(self):
         with self.assertRaises(ValueError):
             microservice.replay((("typo",),), guarded=True)
