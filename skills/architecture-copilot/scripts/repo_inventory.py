@@ -517,27 +517,29 @@ def _entry_candidates(scan: RepositoryScan) -> List[JSONDict]:
         relative = _relative(path, scan.root)
         name = path.name.casefold()
         reason = ENTRY_FILE_REASONS.get(name)
-        if reason is not None:
+        relative_parts = tuple(part.casefold() for part in path.relative_to(scan.root).parts)
+        if len(relative_parts) >= 2 and relative_parts[-2:] in {
+            ("app", "page.js"),
+            ("app", "page.jsx"),
+            ("app", "page.tsx"),
+            ("pages", "index.js"),
+            ("pages", "index.jsx"),
+            ("pages", "index.tsx"),
+        }:
+            add(relative, 85, "framework web route entry")
+        elif reason is not None:
             parent_name = path.parent.name.casefold() if path.parent != scan.root else "."
             if name.startswith("index.") and parent_name not in INDEX_ENTRY_PARENTS:
                 continue
             score = 90 if name in {"__main__.py", "manage.py", "wsgi.py", "asgi.py"} else 70
             add(relative, score, reason)
 
-        relative_parts = tuple(part.casefold() for part in path.relative_to(scan.root).parts)
         if len(relative_parts) >= 2 and relative_parts[0] == "bin":
             add(relative, 75, "file in top-level bin directory")
         if name == "main.go" and "cmd" in relative_parts:
             add(relative, 85, "Go command entry under cmd directory")
         if relative_parts == ("src", "main.rs"):
             add(relative, 85, "Rust binary entry at src/main.rs")
-        if len(relative_parts) >= 2 and relative_parts[-2:] in {
-            ("app", "page.jsx"),
-            ("app", "page.tsx"),
-            ("pages", "index.jsx"),
-            ("pages", "index.tsx"),
-        }:
-            add(relative, 85, "framework web route entry")
 
         if name == "package.json":
             for target, package_reason in _package_entry_targets(path, scan):

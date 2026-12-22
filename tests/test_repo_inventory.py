@@ -98,6 +98,37 @@ class RepositoryInventoryTests(unittest.TestCase):
                 "docs/architecture.md", evidence_paths(inventory, "documentation")
             )
 
+    def test_javascript_framework_routes_are_ranked_once_at_any_depth(self):
+        for prefix in ("", "apps/web/"):
+            with self.subTest(prefix=prefix), tempfile.TemporaryDirectory() as directory:
+                root = Path(directory)
+                routes = [
+                    prefix + path + ext
+                    for path in ("app/page.", "pages/index.")
+                    for ext in ("js", "jsx", "tsx")
+                ]
+                for path in routes + [prefix + "other/index.js", "main.js"]:
+                    write_file(root, path)
+
+                def candidates():
+                    return [
+                        (item["path"], item["evidence"])
+                        for item in repo_inventory.build_inventory(root)["entry_candidates"]
+                    ]
+
+                expected = [(path, "framework web route entry") for path in routes]
+                expected.append(("main.js", "common JavaScript entry filename"))
+                self.assertEqual(candidates(), expected)
+
+                manifest = prefix + "package.json"
+                write_file(root, manifest, json.dumps({"main": "pages/index.js"}))
+                target = prefix + "pages/index.js"
+                self.assertEqual(
+                    candidates(),
+                    [(target, f"referenced by main field in {manifest}")]
+                    + [item for item in expected if item[0] != target],
+                )
+
     def test_documentation_filename_prefix_alone_is_not_evidence(self):
         source = {
             "src/designTokens.ts", "src/security.py", "src/agents.js",
