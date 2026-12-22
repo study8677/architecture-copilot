@@ -795,8 +795,10 @@ def render_markdown(inventory: Mapping[str, Any]) -> str:
         "",
         "## Language distribution",
         "",
+        "Share is calculated over recognized files only; unrecognized file types are excluded from the denominator.",
+        "",
         _markdown_table(
-            ("Language", "Files", "Bytes", "Share"),
+            ("Language", "Files", "Bytes", "Share of recognized files"),
             (
                 (
                     item["language"],
