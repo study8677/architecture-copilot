@@ -604,7 +604,7 @@ def _deployment_and_ci(scan: RepositoryScan) -> List[JSONDict]:
             and suffix in {".yaml", ".yml"}
         ):
             item = {"path": relative, "category": "ci", "evidence": "GitHub Actions workflow"}
-        elif ".circleci" in parts:
+        elif parts in {(".circleci", "config.yml"), (".circleci", "config.yaml")}:
             item = {"path": relative, "category": "ci", "evidence": "CircleCI configuration"}
         elif name in {
             ".gitlab-ci.yml",

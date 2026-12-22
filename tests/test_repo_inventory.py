@@ -146,6 +146,43 @@ class RepositoryInventoryTests(unittest.TestCase):
                 evidence_paths(inventory, "documentation"),
             )
 
+    def test_only_root_circleci_configs_are_ci_evidence(self):
+        for config_name in ("config.yml", "config.yaml"):
+            with self.subTest(config_name=config_name), tempfile.TemporaryDirectory() as directory:
+                root = Path(directory)
+                config = ".circleci/" + config_name
+                ordinary = {
+                    ".circleci/README.md",
+                    ".circleci/scripts/build.sh",
+                    ".circleci/fixtures/example.json",
+                    ".circleci/fixtures/config.yml",
+                    "examples/.circleci/config.yml",
+                }
+                expected = {
+                    config: ("ci", "CircleCI configuration"),
+                    ".github/workflows/ci.yml": ("ci", "GitHub Actions workflow"),
+                    "compose.yaml": ("deployment", "container composition file"),
+                }
+                for path in ordinary | expected.keys():
+                    write_file(root, path)
+
+                inventory = repo_inventory.build_inventory(root)
+                data = json.loads(repo_inventory.render_json(inventory))
+                by_path = {
+                    item["path"]: (item["category"], item["evidence"])
+                    for item in data["deployment_and_ci"]
+                }
+                self.assertEqual(by_path, expected)
+
+                markdown = repo_inventory.render_markdown(inventory)
+                section = markdown.split("## Deployment and CI\n", 1)[1]
+                section = section.split("\n## Tests", 1)[0]
+                for path, (category, evidence) in expected.items():
+                    self.assertIn(f"| {path} | {category} | {evidence} |", section)
+                for path in ordinary:
+                    self.assertNotIn(path, section)
+                self.assertIn(".circleci/README.md", evidence_paths(inventory, "documentation"))
+
     def test_ignored_directories_are_pruned_from_all_evidence(self):
         with tempfile.TemporaryDirectory() as temporary_directory:
             root = Path(temporary_directory)
