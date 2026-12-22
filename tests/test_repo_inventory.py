@@ -218,6 +218,39 @@ class RepositoryInventoryTests(unittest.TestCase):
         parsed_json = json.loads(repo_inventory.render_json(inventory))
         self.assertEqual(parsed_json["documentation"][0]["evidence"], raw_evidence)
 
+    def test_language_distribution_share_is_over_recognized_files_only(self):
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            root = Path(temporary_directory)
+            write_file(root, "a.py", "0123456789")
+            write_file(root, "b.py", "0123456789")
+            write_file(root, "app.js", "x" * 980)
+            write_file(root, "notes.xyz", "unrecognized")
+
+            inventory = repo_inventory.build_inventory(root)
+            self.assertEqual(
+                inventory["language_distribution"],
+                [
+                    {
+                        "language": "Python",
+                        "files": 2,
+                        "bytes": 20,
+                        "share_percent": 66.7,
+                    },
+                    {
+                        "language": "JavaScript",
+                        "files": 1,
+                        "bytes": 980,
+                        "share_percent": 33.3,
+                    },
+                ],
+            )
+
+            markdown = repo_inventory.render_markdown(inventory)
+            self.assertIn("Share of recognized files", markdown)
+            self.assertIn("unrecognized file types are excluded", markdown)
+            self.assertIn("| Python | 2 | 20 | 66.7% |", markdown)
+            self.assertIn("| JavaScript | 1 | 980 | 33.3% |", markdown)
+
 
 if __name__ == "__main__":
     unittest.main()
