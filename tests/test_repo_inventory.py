@@ -118,6 +118,26 @@ class RepositoryInventoryTests(unittest.TestCase):
             self.assertIn("src/compose.test.ts", evidence_paths(inventory, "tests"))
             self.assertIn("docs/docker-compose.md", evidence_paths(inventory, "documentation"))
 
+    def test_dockerfile_ignore_sidecars_are_not_deployment_evidence(self):
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            root = Path(temporary_directory)
+            build_files = {"Dockerfile", "Dockerfile.prod"}
+            ignore_files = {
+                ".dockerignore",
+                "Dockerfile.dockerignore",
+                "Dockerfile.prod.dockerignore",
+                "services/api/DockerFile.Dev.DockerIgnore",
+            }
+            for path in build_files | ignore_files:
+                write_file(root, path)
+
+            inventory = repo_inventory.build_inventory(root)
+
+            self.assertEqual(
+                inventory["summary"]["files_scanned"], len(build_files | ignore_files)
+            )
+            self.assertEqual(evidence_paths(inventory, "deployment_and_ci"), build_files)
+
     def test_only_direct_workflow_yaml_files_are_ci_evidence(self):
         with tempfile.TemporaryDirectory() as temporary_directory:
             root = Path(temporary_directory)
