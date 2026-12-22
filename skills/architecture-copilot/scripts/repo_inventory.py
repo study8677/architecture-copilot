@@ -459,7 +459,7 @@ def _package_entry_targets(path: Path, scan: RepositoryScan) -> Iterable[Tuple[s
         return []
 
     raw_targets: List[Tuple[str, str]] = []
-    for field in ("main", "module"):
+    for field in ("main", "module", "exports"):
         value = payload.get(field)
         if isinstance(value, str):
             raw_targets.append((field, value))
