@@ -21,6 +21,31 @@ def read(relative: str) -> str:
     return path.read_text(encoding="utf-8")
 
 
+def validate_fixture(label: str, fixture: object) -> list[str]:
+    """Validate optional eval case fixture metadata shape without resolving paths."""
+    fixture_errors: list[str] = []
+    if not isinstance(fixture, dict):
+        return [f"{label} fixture must be an object"]
+    for field in ("id", "cwd", "mode"):
+        if field not in fixture:
+            fixture_errors.append(f"{label} fixture is missing field: {field}")
+        elif not isinstance(fixture[field], str) or not fixture[field].strip():
+            fixture_errors.append(f"{label} fixture {field} must be a non-empty string")
+    if "requirements" not in fixture:
+        fixture_errors.append(f"{label} fixture is missing field: requirements")
+    else:
+        requirements = fixture["requirements"]
+        if (
+            not isinstance(requirements, list)
+            or not requirements
+            or not all(isinstance(item, str) and item.strip() for item in requirements)
+        ):
+            fixture_errors.append(
+                f"{label} fixture requirements must be a non-empty list of non-blank strings"
+            )
+    return fixture_errors
+
+
 required_files = [
     "skills/architecture-copilot/SKILL.md",
     "skills/architecture-copilot/agents/openai.yaml",
@@ -164,6 +189,8 @@ for index, case in enumerate(cases):
         value = case[field]
         if not isinstance(value, list) or not value or not all(isinstance(item, str) and item.strip() for item in value):
             errors.append(f"{label} {field} must be a non-empty list of strings")
+    if "fixture" in case:
+        errors.extend(validate_fixture(label, case["fixture"]))
 
 required_category_prefixes = [
     "trigger.forward-design",
