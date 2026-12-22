@@ -616,7 +616,9 @@ def _deployment_and_ci(scan: RepositoryScan) -> List[JSONDict]:
             "jenkinsfile",
         }:
             item = {"path": relative, "category": "ci", "evidence": "CI configuration filename"}
-        elif name == "dockerfile" or name.startswith("dockerfile."):
+        elif name == "dockerfile" or (
+            name.startswith("dockerfile.") and suffix != ".dockerignore"
+        ):
             item = {"path": relative, "category": "deployment", "evidence": "container build file"}
         elif name.startswith(("docker-compose.", "compose.")) and suffix in {".yaml", ".yml"}:
             item = {"path": relative, "category": "deployment", "evidence": "container composition file"}
