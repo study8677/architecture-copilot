@@ -598,7 +598,11 @@ def _deployment_and_ci(scan: RepositoryScan) -> List[JSONDict]:
         suffix = path.suffix.casefold()
         item: Optional[JSONDict] = None
 
-        if len(parts) >= 3 and parts[0:2] == (".github", "workflows"):
+        if (
+            len(parts) == 3
+            and parts[0:2] == (".github", "workflows")
+            and suffix in {".yaml", ".yml"}
+        ):
             item = {"path": relative, "category": "ci", "evidence": "GitHub Actions workflow"}
         elif ".circleci" in parts:
             item = {"path": relative, "category": "ci", "evidence": "CircleCI configuration"}
