@@ -657,14 +657,21 @@ def _deployment_and_ci(scan: RepositoryScan) -> List[JSONDict]:
 
 def _is_test_filename(name: str) -> bool:
     lower = name.casefold()
-    stem = Path(lower).stem
+    raw_stem = Path(name).stem
+    stem = raw_stem.casefold()
     return (
         lower.startswith("test_")
         or stem.endswith("_test")
         or ".test." in lower
         or ".spec." in lower
         or lower.endswith("_spec.rb")
-        or (lower.startswith("test") and lower.endswith(".java"))
+        or (
+            lower.endswith(".java")
+            and (
+                lower.startswith("test")
+                or raw_stem.endswith(("Test", "Tests", "TestCase"))
+            )
+        )
     )
 
 

@@ -406,5 +406,28 @@ class RepositoryInventoryTests(unittest.TestCase):
             )
 
 
+    def test_java_test_filename_suffixes_recognized_outside_test_directories(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            write_file(root, "src/TestCart.java", "class TestCart {}\n")
+            write_file(root, "src/CartTest.java", "class CartTest {}\n")
+            write_file(root, "src/CartTests.java", "class CartTests {}\n")
+            write_file(root, "src/CartTestCase.java", "class CartTestCase {}\n")
+            write_file(root, "src/Cart.java", "class Cart {}\n")
+            write_file(root, "src/Latest.java", "class Latest {}\n")
+
+            inventory = repo_inventory.build_inventory(root)
+            paths = {item["path"] for item in inventory["tests"]}
+            self.assertEqual(
+                paths,
+                {
+                    "src/TestCart.java",
+                    "src/CartTest.java",
+                    "src/CartTests.java",
+                    "src/CartTestCase.java",
+                },
+            )
+
+
 if __name__ == "__main__":
     unittest.main()
