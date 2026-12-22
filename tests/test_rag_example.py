@@ -76,6 +76,22 @@ class RagExampleTests(unittest.TestCase):
             rag.Answer("abstained", (), "insufficient authorized evidence"),
         )
 
+    def test_min_score_boundary_is_inclusive(self):
+        abstained = rag.Answer("abstained", (), "insufficient authorized evidence")
+        grounded = rag.Answer("grounded", ("doc#1",), "Matched text.")
+        cases = (
+            ("default, just below", {}, 0.649, abstained),
+            ("default, exact", {}, 0.65, grounded),
+            ("custom, just below", {"min_score": 0.80}, 0.799, abstained),
+            ("custom, exact", {"min_score": 0.80}, 0.80, grounded),
+        )
+        for name, options, score, expected in cases:
+            with self.subTest(name):
+                chunks = (rag.Chunk("doc#1", "acme", True, score, "Matched text."),)
+                self.assertEqual(
+                    rag.replay("acme", chunks, guarded=True, **options), expected
+                )
+
     def test_invalid_tenant_fails_loudly(self):
         with self.assertRaises(ValueError):
             rag.replay("", (), guarded=True)
