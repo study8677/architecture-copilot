@@ -37,6 +37,10 @@ class GatewayExampleTests(unittest.TestCase):
         trace = gateway.replay(("rejected",), ("timeout",), guarded=True)
         self.assertEqual(trace, (("A", "B"), "", "unknown"))
 
+    def test_backup_timeout_after_visible_output_is_interrupted(self):
+        trace = gateway.replay(("rejected",), ("Blue ", "sky", "timeout"), guarded=True)
+        self.assertEqual(trace, (("A", "B"), "Blue sky", "interrupted"))
+
     def test_unknown_event_type_fails_loudly(self):
         with self.assertRaises(ValueError):
             gateway.replay(("typo",), gateway.BACKUP, guarded=True)
