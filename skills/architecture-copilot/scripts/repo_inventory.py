@@ -138,6 +138,7 @@ LOCK_FILES: Mapping[str, str] = {
     "go.sum": "Go",
     "gradle.lockfile": "Gradle",
     "mix.lock": "Elixir",
+    "npm-shrinkwrap.json": "npm",
     "package-lock.json": "npm",
     "package.resolved": "Swift",
     "packages.lock.json": ".NET",
