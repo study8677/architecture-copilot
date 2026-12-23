@@ -1,12 +1,15 @@
+import errno
 import importlib.util
 import io
 import json
+import os
 import re
 import sys
 import tempfile
 import unittest
-from contextlib import redirect_stdout
+from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
+from unittest import mock
 
 
 SCRIPT_PATH = (
@@ -543,6 +546,63 @@ class RepositoryInventoryTests(unittest.TestCase):
                 },
             )
             self.assertNotIn("lib/index.js", paths)
+
+    def deny_listing(self, *denied):
+        """Make listing the *denied* directories fail, as missing permissions would."""
+        blocked = {str(path) for path in denied}
+        real_scandir = os.scandir
+
+        def scandir(path="."):
+            if str(path) in blocked:
+                raise PermissionError(errno.EACCES, "Permission denied", str(path))
+            return real_scandir(path)
+
+        return mock.patch("os.scandir", scandir)
+
+    def test_unlistable_root_fails_instead_of_looking_empty(self):
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            root = Path(temporary_directory).resolve()
+            stdout, stderr = io.StringIO(), io.StringIO()
+
+            with self.deny_listing(root):
+                with self.assertRaisesRegex(ValueError, "cannot list repository root"):
+                    repo_inventory.scan_repository(root)
+                with redirect_stdout(stdout), redirect_stderr(stderr):
+                    exit_code = repo_inventory.main([str(root)])
+
+            self.assertEqual(exit_code, 1)
+            self.assertEqual(stdout.getvalue(), "")
+            self.assertIn("cannot list repository root", stderr.getvalue())
+
+    def test_unlistable_nested_directory_marks_the_scan_incomplete(self):
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            root = Path(temporary_directory).resolve()
+            write_file(root, "src/main.py", "print('kept')\n")
+            write_file(root, "private/secret.py", "print('unseen')\n")
+            write_file(root, "node_modules/pkg/index.js", "ignored\n")
+
+            with self.deny_listing(root / "private", root / "node_modules"):
+                inventory = repo_inventory.build_inventory(root)
+            markdown = repo_inventory.render_markdown(inventory)
+
+            self.assertEqual(inventory["summary"]["files_scanned"], 1)
+            self.assertFalse(inventory["summary"]["complete"])
+            self.assertEqual(inventory["unreadable_directories"], ["private"])
+            self.assertEqual(inventory["ignored_directories"], ["node_modules"])
+            self.assertIn("Scan coverage: incomplete", markdown)
+            self.assertIn("## Unreadable directories", markdown)
+            self.assertIn("- `private`", markdown)
+
+    def test_empty_repository_is_a_complete_scan(self):
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            inventory = repo_inventory.build_inventory(temporary_directory)
+            markdown = repo_inventory.render_markdown(inventory)
+
+            self.assertEqual(inventory["summary"]["files_scanned"], 0)
+            self.assertTrue(inventory["summary"]["complete"])
+            self.assertEqual(inventory["unreadable_directories"], [])
+            self.assertIn("Scan coverage: complete", markdown)
+            self.assertNotIn("## Unreadable directories", markdown)
 
 
 if __name__ == "__main__":
