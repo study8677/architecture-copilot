@@ -396,13 +396,20 @@ def _top_level_structure(scan: RepositoryScan) -> List[JSONDict]:
     return entries
 
 
+def _is_dockerfile_path(name: str, suffix: str) -> bool:
+    return name == "dockerfile" or (
+        name.startswith("dockerfile.") and suffix != ".dockerignore"
+    )
+
+
 def _language_for_path(path: Path) -> Optional[str]:
     name = path.name.casefold()
+    suffix = path.suffix.casefold()
     if name == "makefile" or name.startswith("makefile."):
         return "Makefile"
-    if name == "dockerfile" or name.startswith("dockerfile."):
+    if _is_dockerfile_path(name, suffix):
         return "Dockerfile"
-    return LANGUAGE_EXTENSIONS.get(path.suffix.casefold())
+    return LANGUAGE_EXTENSIONS.get(suffix)
 
 
 def _language_distribution(scan: RepositoryScan) -> List[JSONDict]:
@@ -646,9 +653,7 @@ def _deployment_and_ci(scan: RepositoryScan) -> List[JSONDict]:
             "jenkinsfile",
         }:
             item = {"path": relative, "category": "ci", "evidence": "CI configuration filename"}
-        elif name == "dockerfile" or (
-            name.startswith("dockerfile.") and suffix != ".dockerignore"
-        ):
+        elif _is_dockerfile_path(name, suffix):
             item = {"path": relative, "category": "deployment", "evidence": "container build file"}
         elif name.startswith(("docker-compose.", "compose.")) and suffix in {".yaml", ".yml"}:
             item = {"path": relative, "category": "deployment", "evidence": "container composition file"}
