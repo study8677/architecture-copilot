@@ -408,6 +408,51 @@ class RepositoryInventoryTests(unittest.TestCase):
             self.assertIn("| Python | 2 | 20 | 66.7% |", markdown)
             self.assertIn("| JavaScript | 1 | 980 | 33.3% |", markdown)
 
+    def test_dockerfile_ignore_sidecars_are_excluded_from_language_distribution(self):
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            root = Path(temporary_directory)
+            source_files = {
+                "src/main.py",
+                "src/util.py",
+                "Dockerfile",
+                "services/api/Dockerfile.prod",
+            }
+            ignore_files = {
+                ".dockerignore",
+                "Dockerfile.dockerignore",
+                "Dockerfile.prod.dockerignore",
+                "services/api/DockerFile.Dev.DockerIgnore",
+            }
+            for path in source_files | ignore_files:
+                write_file(root, path, "12345")
+
+            inventory = repo_inventory.build_inventory(root)
+
+            self.assertEqual(
+                inventory["summary"]["files_scanned"], len(source_files | ignore_files)
+            )
+            self.assertEqual(
+                inventory["language_distribution"],
+                [
+                    {
+                        "language": "Dockerfile",
+                        "files": 2,
+                        "bytes": 10,
+                        "share_percent": 50.0,
+                    },
+                    {
+                        "language": "Python",
+                        "files": 2,
+                        "bytes": 10,
+                        "share_percent": 50.0,
+                    },
+                ],
+            )
+            self.assertEqual(
+                evidence_paths(inventory, "deployment_and_ci"),
+                {"Dockerfile", "services/api/Dockerfile.prod"},
+            )
+
     def test_package_simple_string_exports_entry_candidates(self):
         with tempfile.TemporaryDirectory() as temporary_directory:
             root = Path(temporary_directory)
