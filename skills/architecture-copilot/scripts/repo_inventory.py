@@ -504,12 +504,16 @@ def _package_entry_targets(path: Path, scan: RepositoryScan) -> Iterable[Tuple[s
         target = _normalise_manifest_target(manifest_relative, raw_target)
         if target is None:
             continue
-        candidates = (
-            target,
-            target + ".js",
-            target + ".ts",
-            posixpath.join(target, "index.js"),
-            posixpath.join(target, "index.ts"),
+        candidates: Tuple[str, ...] = (
+            (target,)
+            if field == "exports"
+            else (
+                target,
+                target + ".js",
+                target + ".ts",
+                posixpath.join(target, "index.js"),
+                posixpath.join(target, "index.ts"),
+            )
         )
         for candidate in candidates:
             if candidate in existing:
