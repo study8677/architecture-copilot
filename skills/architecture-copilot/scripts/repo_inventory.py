@@ -226,6 +226,8 @@ TEST_DIRECTORY_NAMES: Set[str] = {
 }
 
 TEST_CONFIG_NAMES: Set[str] = {
+    ".pytest.ini",
+    ".pytest.toml",
     "conftest.py",
     "jest.config.js",
     "jest.config.mjs",
@@ -233,6 +235,7 @@ TEST_CONFIG_NAMES: Set[str] = {
     "playwright.config.js",
     "playwright.config.ts",
     "pytest.ini",
+    "pytest.toml",
     "tox.ini",
     "vitest.config.js",
     "vitest.config.ts",
