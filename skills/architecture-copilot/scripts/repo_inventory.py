@@ -12,6 +12,7 @@ import argparse
 import json
 import os
 import posixpath
+import sys
 from collections import Counter
 from dataclasses import dataclass
 from pathlib import Path
@@ -276,6 +277,7 @@ class RepositoryScan:
     files: Tuple[Path, ...]
     directories: Tuple[Path, ...]
     ignored_directories: Tuple[str, ...]
+    unreadable_directories: Tuple[str, ...] = ()
 
 
 def _relative(path: Path, root: Path) -> str:
@@ -283,7 +285,11 @@ def _relative(path: Path, root: Path) -> str:
 
 
 def scan_repository(root: Union[str, Path]) -> RepositoryScan:
-    """Walk *root* without following symlinks or entering generated trees."""
+    """Walk *root* without following symlinks or entering generated trees.
+
+    Raises ``ValueError`` when the root itself cannot be listed. A nested directory
+    that cannot be listed is skipped and recorded in ``unreadable_directories``.
+    """
 
     root_path = Path(root).expanduser().resolve()
     if not root_path.exists():
@@ -295,11 +301,19 @@ def scan_repository(root: Union[str, Path]) -> RepositoryScan:
     directories: List[Path] = []
     ignored: Set[str] = set()
 
-    def ignore_walk_error(_error: OSError) -> None:
-        return None
+    unreadable: Set[str] = set()
+
+    def record_walk_error(error: OSError) -> None:
+        # An error that names no path cannot be placed, so it counts as the root's.
+        failed_path = Path(error.filename) if error.filename else root_path
+        if failed_path == root_path:
+            raise ValueError(
+                "cannot list repository root: {0} ({1})".format(root_path, error.strerror or error)
+            ) from error
+        unreadable.add(_relative(failed_path, root_path))
 
     for current, dirnames, filenames in os.walk(
-        str(root_path), topdown=True, onerror=ignore_walk_error, followlinks=False
+        str(root_path), topdown=True, onerror=record_walk_error, followlinks=False
     ):
         current_path = Path(current)
         kept_directories: List[str] = []
@@ -334,6 +348,7 @@ def scan_repository(root: Union[str, Path]) -> RepositoryScan:
             sorted(directories, key=lambda path: _relative(path, root_path).casefold())
         ),
         ignored_directories=tuple(sorted(ignored, key=str.casefold)),
+        unreadable_directories=tuple(sorted(unreadable, key=str.casefold)),
     )
 
 
@@ -762,6 +777,8 @@ def build_inventory(root: Union[str, Path]) -> JSONDict:
             "files_scanned": len(scan.files),
             "directories_scanned": len(scan.directories),
             "ignored_directories": len(scan.ignored_directories),
+            "unreadable_directories": len(scan.unreadable_directories),
+            "complete": not scan.unreadable_directories,
         },
         "top_level_structure": _top_level_structure(scan),
         "language_distribution": _language_distribution(scan),
@@ -773,6 +790,7 @@ def build_inventory(root: Union[str, Path]) -> JSONDict:
         "tests": _test_evidence(scan),
         "documentation": _documentation_evidence(scan),
         "ignored_directories": list(scan.ignored_directories),
+        "unreadable_directories": list(scan.unreadable_directories),
         "ignored_directory_names": sorted(IGNORED_DIRECTORY_NAMES, key=str.casefold),
     }
 
@@ -804,6 +822,7 @@ def render_markdown(inventory: Mapping[str, Any]) -> str:
     """Render an inventory as a compact evidence report."""
 
     summary = inventory["summary"]
+    unreadable_directories = inventory.get("unreadable_directories", [])
     sections = [
         "# Repository inventory",
         "",
@@ -811,6 +830,13 @@ def render_markdown(inventory: Mapping[str, Any]) -> str:
         "- Files scanned: {0}".format(summary["files_scanned"]),
         "- Directories scanned: {0}".format(summary["directories_scanned"]),
         "- Ignored directories encountered: {0}".format(summary["ignored_directories"]),
+        "- Scan coverage: {0}".format(
+            "complete"
+            if not unreadable_directories
+            else "incomplete, {0} directories could not be read".format(
+                len(unreadable_directories)
+            )
+        ),
         "",
         "## Top-level structure",
         "",
@@ -903,6 +929,15 @@ def render_markdown(inventory: Mapping[str, Any]) -> str:
         if inventory["ignored_directories"]
         else "_None encountered._",
     ]
+    if unreadable_directories:
+        sections += [
+            "",
+            "## Unreadable directories",
+            "",
+            "Nothing below these directories was scanned, so this report is incomplete.",
+            "",
+            "\n".join("- `{0}`".format(path) for path in unreadable_directories),
+        ]
     return "\n".join(sections) + "\n"
 
 
@@ -937,7 +972,11 @@ def _parse_args(argv: Optional[Sequence[str]] = None) -> argparse.Namespace:
 
 def main(argv: Optional[Sequence[str]] = None) -> int:
     args = _parse_args(argv)
-    inventory = build_inventory(args.root)
+    try:
+        inventory = build_inventory(args.root)
+    except ValueError as error:
+        print("error: {0}".format(error), file=sys.stderr)
+        return 1
     if args.format == "json":
         print(render_json(inventory))
     else:
