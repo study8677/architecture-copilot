@@ -532,10 +532,9 @@ def _entry_candidates(scan: RepositoryScan) -> List[JSONDict]:
             add(relative, 85, "framework web route entry")
         elif reason is not None:
             parent_name = path.parent.name.casefold() if path.parent != scan.root else "."
-            if name.startswith("index.") and parent_name not in INDEX_ENTRY_PARENTS:
-                continue
-            score = 90 if name in {"__main__.py", "manage.py", "wsgi.py", "asgi.py"} else 70
-            add(relative, score, reason)
+            if not (name.startswith("index.") and parent_name not in INDEX_ENTRY_PARENTS):
+                score = 90 if name in {"__main__.py", "manage.py", "wsgi.py", "asgi.py"} else 70
+                add(relative, score, reason)
 
         if len(relative_parts) >= 2 and relative_parts[0] == "bin":
             add(relative, 75, "file in top-level bin directory")

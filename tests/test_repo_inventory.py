@@ -515,6 +515,35 @@ class RepositoryInventoryTests(unittest.TestCase):
                     {path: "test framework configuration" for path in expected},
                 )
 
+    def test_top_level_bin_index_files_keep_bin_evidence(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            for rel in (
+                "bin/cli.js",
+                "src/index.js",
+                "bin/index.js",
+                "bin/index.ts",
+                "bin/index.html",
+                "bin/tools/index.js",
+                "lib/index.js",
+            ):
+                write_file(root, rel)
+
+            inventory = repo_inventory.build_inventory(root)
+            paths = {item["path"] for item in inventory["entry_candidates"]}
+            self.assertEqual(
+                paths,
+                {
+                    "bin/cli.js",
+                    "src/index.js",
+                    "bin/index.js",
+                    "bin/index.ts",
+                    "bin/index.html",
+                    "bin/tools/index.js",
+                },
+            )
+            self.assertNotIn("lib/index.js", paths)
+
 
 if __name__ == "__main__":
     unittest.main()
