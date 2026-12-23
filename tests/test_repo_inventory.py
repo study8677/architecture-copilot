@@ -434,11 +434,11 @@ class RepositoryInventoryTests(unittest.TestCase):
                 json.dumps({"name": "ext", "exports": "./src/public"}),
             )
             # Directory simple string export does not fall back to index.js
-            write_file(root, "packages/dir/dist/index.js", "export const dir = true;\n")
+            write_file(root, "packages/dir/entry/index.js", "export const dir = true;\n")
             write_file(
                 root,
                 "packages/dir/package.json",
-                json.dumps({"name": "dir", "exports": "./dist"}),
+                json.dumps({"name": "dir", "exports": "./entry"}),
             )
             # Legacy extensionless main fallback remains preserved
             write_file(root, "packages/legacy/lib/entry.js", "module.exports = {};\n")
