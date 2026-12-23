@@ -426,6 +426,27 @@ class RepositoryInventoryTests(unittest.TestCase):
                 "packages/missing/package.json",
                 json.dumps({"name": "missing", "exports": "./src/missing.js"}),
             )
+            # Extensionless simple string export does not fall back to .js sibling
+            write_file(root, "packages/ext/src/public.js", "export const ext = true;\n")
+            write_file(
+                root,
+                "packages/ext/package.json",
+                json.dumps({"name": "ext", "exports": "./src/public"}),
+            )
+            # Directory simple string export does not fall back to index.js
+            write_file(root, "packages/dir/dist/index.js", "export const dir = true;\n")
+            write_file(
+                root,
+                "packages/dir/package.json",
+                json.dumps({"name": "dir", "exports": "./dist"}),
+            )
+            # Legacy extensionless main fallback remains preserved
+            write_file(root, "packages/legacy/lib/entry.js", "module.exports = {};\n")
+            write_file(
+                root,
+                "packages/legacy/package.json",
+                json.dumps({"name": "legacy", "main": "./lib/entry"}),
+            )
             # Nested package with an unsupported conditional export object
             write_file(root, "packages/cond/src/esm.js", "export const esm = true;\n")
             write_file(root, "packages/cond/src/cjs.js", "module.exports = {};\n")
@@ -465,6 +486,10 @@ class RepositoryInventoryTests(unittest.TestCase):
                     {
                         "path": "packages/both/src/shared.js",
                         "evidence": "referenced by main field in packages/both/package.json",
+                    },
+                    {
+                        "path": "packages/legacy/lib/entry.js",
+                        "evidence": "referenced by main field in packages/legacy/package.json",
                     },
                     {
                         "path": "packages/ui/src/public.js",
