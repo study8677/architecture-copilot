@@ -497,6 +497,24 @@ class RepositoryInventoryTests(unittest.TestCase):
                 },
             )
 
+    def test_pytest_config_filenames_are_test_framework_evidence(self):
+        config_names = ("pytest.ini", ".pytest.ini", "pytest.toml", ".pytest.toml", "tox.ini")
+        for prefix in ("", "packages/example/"):
+            with self.subTest(prefix=prefix), tempfile.TemporaryDirectory() as directory:
+                root = Path(directory)
+                expected = {prefix + name for name in config_names}
+                for path in expected:
+                    write_file(root, path)
+                for name in ("pytest.ini.bak", ".pytest.toml.bak", "my-pytest.toml", "pyproject.toml"):
+                    write_file(root, prefix + name)
+
+                inventory = repo_inventory.build_inventory(root)
+
+                self.assertEqual(
+                    {item["path"]: item["evidence"] for item in inventory["tests"]},
+                    {path: "test framework configuration" for path in expected},
+                )
+
 
 if __name__ == "__main__":
     unittest.main()
