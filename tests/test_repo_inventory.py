@@ -172,6 +172,40 @@ class RepositoryInventoryTests(unittest.TestCase):
             self.assertIn("src/compose.test.ts", evidence_paths(inventory, "tests"))
             self.assertIn("docs/docker-compose.md", evidence_paths(inventory, "documentation"))
 
+    def test_terraform_json_configuration_is_explicit_deployment_evidence(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            terraform = {
+                "main.tf",
+                "main.tf.json",
+                "modules/web/backend.tf.json",
+                "modules/web/EXTRA.TF.JSON",
+                "infra/main.tf.json",
+            }
+            generic = {"infra/settings.json", "infra/variables.tfvars.json"}
+            ordinary = {
+                "settings.json",
+                "terraform.tfvars.json",
+                "modules/web/variables.tfvars.json",
+                "modules/web/backend.tf.json.bak",
+            }
+            for path in terraform | generic | ordinary:
+                write_file(root, path)
+
+            inventory = repo_inventory.build_inventory(root)
+
+            evidence = {
+                item["path"]: (item["category"], item["evidence"])
+                for item in inventory["deployment_and_ci"]
+            }
+            expected = {path: ("deployment", "Terraform configuration") for path in terraform}
+            expected.update({
+                path: ("deployment", "configuration under infrastructure directory")
+                for path in generic
+            })
+            expected["infra"] = ("deployment", "infrastructure or deployment directory name")
+            self.assertEqual(evidence, expected)
+
     def test_dotnet_solution_manifests_include_slnx(self):
         manifests = {
             "src/app.csproj",
