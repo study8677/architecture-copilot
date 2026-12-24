@@ -555,6 +555,52 @@ class RepositoryInventoryTests(unittest.TestCase):
                 {"Dockerfile", "services/api/Dockerfile.prod"},
             )
 
+    def test_package_entries_reuse_file_index_across_manifests(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            manifests = {
+                "package.json": {
+                    "main": "./src/boot", "exports": "./src/boot.js", "bin": "./cli",
+                },
+                "packages/api/package.json": {
+                    "module": "./entry", "bin": {"start": "./tools/run.js", "missing": "./tools/missing"},
+                },
+                "packages/ui/package.json": {"exports": "./src/public.js"},
+                "packages/missing/package.json": {"exports": "./src/public"},
+            }
+            for path, payload in manifests.items():
+                write_file(root, path, json.dumps(payload))
+            for path in (
+                "src/boot.js", "cli.js", "src/public.js", "src/server.js",
+                "packages/api/entry.ts", "packages/api/tools/run.js", "packages/api/tools/missing.js",
+                "packages/ui/src/public.js", "packages/missing/src/public.js",
+            ):
+                write_file(root, path)
+            scan = repo_inventory.scan_repository(root)
+            with mock.patch.object(repo_inventory, "_relative", wraps=repo_inventory._relative) as relative:
+                candidates = repo_inventory._entry_candidates(scan)
+
+            self.assertEqual(candidates, [
+                {"path": "packages/api/entry.ts", "evidence": "referenced by module field in packages/api/package.json"},
+                {"path": "packages/api/tools/run.js", "evidence": "referenced by bin field in packages/api/package.json"},
+                {"path": "packages/ui/src/public.js", "evidence": "referenced by exports field in packages/ui/package.json"},
+                {"path": "src/boot.js", "evidence": "referenced by main field in package.json"},
+                {"path": "src/server.js", "evidence": "common server entry filename"},
+            ])
+            self.assertLessEqual(relative.call_count, 2 * len(scan.files) + len(manifests))
+
+    def test_entry_scan_without_package_manifest_avoids_file_index(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            write_file(root, "src/main.py")
+            write_file(root, "notes.txt")
+            scan = repo_inventory.scan_repository(root)
+            with mock.patch.object(repo_inventory, "_relative", wraps=repo_inventory._relative) as relative:
+                candidates = repo_inventory._entry_candidates(scan)
+
+            self.assertEqual([item["path"] for item in candidates], ["src/main.py"])
+            self.assertLessEqual(relative.call_count, len(scan.files))
+
     def test_package_simple_string_exports_entry_candidates(self):
         with tempfile.TemporaryDirectory() as temporary_directory:
             root = Path(temporary_directory)
