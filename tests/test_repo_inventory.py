@@ -4,6 +4,7 @@ import io
 import json
 import os
 import re
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -725,6 +726,63 @@ class RepositoryInventoryTests(unittest.TestCase):
             self.assertEqual(inventory["unreadable_directories"], [])
             self.assertIn("Scan coverage: complete", markdown)
             self.assertNotIn("## Unreadable directories", markdown)
+
+    def test_paths_differing_only_by_case_keep_a_stable_order(self):
+        # Ignored and unreadable paths are collected in sets, so equal case-folded
+        # names must not fall back to hash order. Each run uses its own hash seed.
+        script = """
+import importlib.util, json, sys
+from pathlib import Path
+from unittest import mock
+
+spec = importlib.util.spec_from_file_location("repo_inventory", sys.argv[1])
+repo_inventory = importlib.util.module_from_spec(spec)
+sys.modules[spec.name] = repo_inventory
+spec.loader.exec_module(repo_inventory)
+root = Path(sys.argv[2])
+
+
+def walk(top, topdown=True, onerror=None, followlinks=False):
+    for name in ("private", "PRIVATE"):
+        onerror(PermissionError(13, "Permission denied", str(root / name)))
+    yield str(root), ["node_modules", "NODE_MODULES"], []
+
+
+with mock.patch("os.walk", walk):
+    inventory = repo_inventory.build_inventory(root)
+print(json.dumps({
+    "ignored": inventory["ignored_directories"],
+    "unreadable": inventory["unreadable_directories"],
+    "json": repo_inventory.render_json(inventory),
+    "markdown": repo_inventory.render_markdown(inventory),
+}))
+"""
+        outputs = []
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            root = Path(temporary_directory).resolve()
+            for seed in ("1", "2"):
+                completed = subprocess.run(
+                    [sys.executable, "-c", script, str(SCRIPT_PATH), str(root)],
+                    capture_output=True,
+                    text=True,
+                    env=dict(os.environ, PYTHONHASHSEED=seed),
+                    check=True,
+                )
+                outputs.append(json.loads(completed.stdout))
+
+        for output in outputs:
+            self.assertEqual(output["ignored"], ["NODE_MODULES", "node_modules"])
+            self.assertEqual(output["unreadable"], ["PRIVATE", "private"])
+            self.assertLess(
+                output["markdown"].index("- `NODE_MODULES`"),
+                output["markdown"].index("- `node_modules`"),
+            )
+            self.assertLess(
+                output["markdown"].index("- `PRIVATE`"),
+                output["markdown"].index("- `private`"),
+            )
+        self.assertEqual(outputs[0]["json"], outputs[1]["json"])
+        self.assertEqual(outputs[0]["markdown"], outputs[1]["markdown"])
 
 
 if __name__ == "__main__":
