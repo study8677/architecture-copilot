@@ -120,6 +120,7 @@ MANIFEST_FILES: Mapping[str, str] = {
     "environment.yaml": "Python",
     "gemfile": "Ruby",
     "go.mod": "Go",
+    "go.work": "Go",
     "mix.exs": "Elixir",
     "package.json": "Node.js",
     "package.swift": "Swift",

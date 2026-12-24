@@ -193,6 +193,29 @@ class RepositoryInventoryTests(unittest.TestCase):
                 {path: ".NET" for path in manifests},
             )
 
+    def test_go_workspace_manifests_in_json_and_markdown(self):
+        manifests = {"go.work", "nested/go.work", "app/go.mod", "lib/go.mod"}
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            for path in manifests | {"lib/go.sum", "go.work.bak", "nested/notgo.work"}:
+                write_file(root, path)
+
+            with redirect_stdout(io.StringIO()) as output:
+                self.assertEqual(repo_inventory.main([str(root), "--format", "json"]), 0)
+            inventory = json.loads(output.getvalue())
+            self.assertEqual(
+                {item["path"]: item["ecosystem"] for item in inventory["manifests"]},
+                {path: "Go" for path in manifests},
+            )
+            self.assertEqual(evidence_paths(inventory, "lockfiles"), {"lib/go.sum"})
+
+            markdown = repo_inventory.render_markdown(inventory)
+            for path in manifests:
+                self.assertIn(f"| {path} | manifest | Go |", markdown)
+            self.assertIn("| lib/go.sum | lockfile | Go |", markdown)
+            self.assertNotIn("| go.work.bak | manifest |", markdown)
+            self.assertNotIn("| nested/notgo.work | manifest |", markdown)
+
     def test_npm_shrinkwrap_is_npm_lockfile_evidence(self):
         cases = {
             "shrinkwrap alone": {"npm-shrinkwrap.json", "apps/web/npm-shrinkwrap.json"},
