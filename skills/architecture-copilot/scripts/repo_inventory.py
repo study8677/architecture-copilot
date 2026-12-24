@@ -681,7 +681,7 @@ def _deployment_and_ci(scan: RepositoryScan) -> List[JSONDict]:
             item = {"path": relative, "category": "deployment", "evidence": "container build file"}
         elif name.startswith(("docker-compose.", "compose.")) and suffix in {".yaml", ".yml"}:
             item = {"path": relative, "category": "deployment", "evidence": "container composition file"}
-        elif suffix == ".tf":
+        elif suffix == ".tf" or name.endswith(".tf.json"):
             item = {"path": relative, "category": "deployment", "evidence": "Terraform configuration"}
         elif name in {
             "app.yaml",
