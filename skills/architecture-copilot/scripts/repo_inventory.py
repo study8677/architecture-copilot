@@ -495,7 +495,9 @@ def _normalise_manifest_target(manifest_path: str, target: str) -> Optional[str]
     return normalised.removeprefix("./")
 
 
-def _package_entry_targets(path: Path, scan: RepositoryScan) -> Iterable[Tuple[str, str]]:
+def _package_entry_targets(
+    path: Path, scan: RepositoryScan, existing: Optional[Set[str]] = None
+) -> Iterable[Tuple[str, str]]:
     """Yield existing files referenced by simple package.json entry fields."""
 
     try:
@@ -522,7 +524,8 @@ def _package_entry_targets(path: Path, scan: RepositoryScan) -> Iterable[Tuple[s
                 raw_targets.append(("bin", value))
 
     manifest_relative = _relative(path, scan.root)
-    existing = {_relative(candidate, scan.root) for candidate in scan.files}
+    if existing is None:
+        existing = {_relative(candidate, scan.root) for candidate in scan.files}
     results: List[Tuple[str, str]] = []
     for field, raw_target in raw_targets:
         target = _normalise_manifest_target(manifest_relative, raw_target)
@@ -553,6 +556,7 @@ def _package_entry_targets(path: Path, scan: RepositoryScan) -> Iterable[Tuple[s
 
 def _entry_candidates(scan: RepositoryScan) -> List[JSONDict]:
     candidates: Dict[str, Tuple[int, str]] = {}
+    existing: Optional[Set[str]] = None
 
     def add(path: str, score: int, reason: str) -> None:
         current = candidates.get(path)
@@ -587,7 +591,9 @@ def _entry_candidates(scan: RepositoryScan) -> List[JSONDict]:
             add(relative, 85, "Rust binary entry at src/main.rs")
 
         if name == "package.json":
-            for target, package_reason in _package_entry_targets(path, scan):
+            if existing is None:
+                existing = {_relative(candidate, scan.root) for candidate in scan.files}
+            for target, package_reason in _package_entry_targets(path, scan, existing):
                 add(target, 100, package_reason)
 
     return [
