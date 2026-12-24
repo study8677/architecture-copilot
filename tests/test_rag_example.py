@@ -63,11 +63,32 @@ class RagExampleTests(unittest.TestCase):
             rag.Answer("grounded", ("ok#1",), "Dual approval required."),
         )
 
+    def test_one_shot_iterator_preserves_ranking_and_citations(self):
+        chunks = (
+            rag.Chunk("doc#1", "acme", True, 0.70, "First result."),
+            rag.Chunk("doc#2", "acme", True, 0.92, "Best result."),
+        )
+        for guarded, expected in (
+            (True, rag.Answer("grounded", ("doc#2",), "Best result.")),
+            (False, rag.Answer("answered", (), "Best result.")),
+        ):
+            with self.subTest(guarded=guarded):
+                self.assertEqual(rag.replay("acme", chunks, guarded=guarded), expected)
+                self.assertEqual(
+                    rag.replay("acme", iter(chunks), guarded=guarded), expected
+                )
+
     def test_empty_corpus_abstains_cleanly(self):
         self.assertEqual(
             rag.replay("acme", (), guarded=True),
             rag.Answer("abstained", (), "insufficient authorized evidence"),
         )
+        for guarded in (True, False):
+            with self.subTest(guarded=guarded):
+                self.assertEqual(
+                    rag.replay("acme", iter(()), guarded=guarded),
+                    rag.replay("acme", (), guarded=guarded),
+                )
 
     def test_custom_min_score_threshold_enforced(self):
         chunks = (rag.Chunk("doc#1", "acme", True, 0.72, "Matched text."),)
@@ -100,6 +121,9 @@ class RagExampleTests(unittest.TestCase):
         bad_chunks = (rag.Chunk("doc#1", "acme", True, 1.5, "Text"),)
         with self.assertRaises(ValueError):
             rag.replay("acme", bad_chunks, guarded=True)
+        for guarded in (True, False):
+            with self.subTest(guarded=guarded), self.assertRaises(ValueError):
+                rag.replay("acme", iter(bad_chunks), guarded=guarded)
 
 
 if __name__ == "__main__":
