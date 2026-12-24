@@ -172,6 +172,27 @@ class RepositoryInventoryTests(unittest.TestCase):
             self.assertIn("src/compose.test.ts", evidence_paths(inventory, "tests"))
             self.assertIn("docs/docker-compose.md", evidence_paths(inventory, "documentation"))
 
+    def test_dotnet_solution_manifests_include_slnx(self):
+        manifests = {
+            "src/app.csproj",
+            "src/library.fsproj",
+            "src/legacy.sln",
+            "src/tools.vbproj",
+            "modern.slnx",
+            "nested/Modern.SLNX",
+        }
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            for path in manifests | {"solution.slnx.txt", "notes.txt"}:
+                write_file(root, path)
+
+            inventory = repo_inventory.build_inventory(root)
+
+            self.assertEqual(
+                {item["path"]: item["ecosystem"] for item in inventory["manifests"]},
+                {path: ".NET" for path in manifests},
+            )
+
     def test_npm_shrinkwrap_is_npm_lockfile_evidence(self):
         cases = {
             "shrinkwrap alone": {"npm-shrinkwrap.json", "apps/web/npm-shrinkwrap.json"},

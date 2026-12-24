@@ -464,7 +464,7 @@ def _manifest_kind(path: Path) -> Optional[Tuple[str, str]]:
         return "lockfile", LOCK_FILES[name]
     if name.startswith("requirements") and path.suffix.casefold() in {".in", ".txt"}:
         return "manifest", "Python"
-    if path.suffix.casefold() in {".csproj", ".fsproj", ".sln", ".vbproj"}:
+    if path.suffix.casefold() in {".csproj", ".fsproj", ".sln", ".slnx", ".vbproj"}:
         return "manifest", ".NET"
     return None
 
