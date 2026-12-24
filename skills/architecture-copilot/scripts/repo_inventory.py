@@ -362,8 +362,10 @@ def scan_repository(root: Union[str, Path]) -> RepositoryScan:
         directories=tuple(
             sorted(directories, key=lambda path: _relative(path, root_path).casefold())
         ),
-        ignored_directories=tuple(sorted(ignored, key=str.casefold)),
-        unreadable_directories=tuple(sorted(unreadable, key=str.casefold)),
+        ignored_directories=tuple(sorted(ignored, key=lambda path: (path.casefold(), path))),
+        unreadable_directories=tuple(
+            sorted(unreadable, key=lambda path: (path.casefold(), path))
+        ),
     )
 
 
