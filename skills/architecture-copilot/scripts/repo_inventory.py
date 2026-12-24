@@ -125,6 +125,7 @@ MANIFEST_FILES: Mapping[str, str] = {
     "package.json": "Node.js",
     "package.swift": "Swift",
     "pipfile": "Python",
+    "pnpm-workspace.yaml": "pnpm",
     "podfile": "CocoaPods",
     "pom.xml": "Maven",
     "pubspec.yaml": "Dart",
