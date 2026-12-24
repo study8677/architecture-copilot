@@ -306,6 +306,87 @@ class RepositoryInventoryTests(unittest.TestCase):
             )
             self.assertEqual(inventory["language_distribution"][0]["files"], 1)
 
+    def test_python_virtualenv_with_pyvenv_cfg_is_pruned(self):
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            root = Path(temporary_directory)
+            write_file(root, "app.ts", "export const ok = true;\n")
+            pruned_files = (
+                "venv/pyvenv.cfg",
+                "venv/lib/site-packages/demo/__init__.py",
+                "venv/lib/site-packages/demo/__main__.py",
+                "services/api/venv/pyvenv.cfg",
+                "services/api/venv/lib/site-packages/pkg/main.py",
+                "env/pyvenv.cfg",
+                "env/lib/site-packages/other/__main__.py",
+            )
+            for relative_path in pruned_files:
+                write_file(root, relative_path, "ignored\n")
+
+            inventory = repo_inventory.build_inventory(root)
+            serialised = repo_inventory.render_json(inventory)
+
+            for relative_path in pruned_files:
+                self.assertNotIn(relative_path, serialised)
+            self.assertEqual(inventory["summary"]["files_scanned"], 1)
+            self.assertEqual(inventory["summary"]["ignored_directories"], 3)
+            self.assertEqual(
+                set(inventory["ignored_directories"]),
+                {"env", "services/api/venv", "venv"},
+            )
+            self.assertEqual(
+                [item["path"] for item in inventory["top_level_structure"]],
+                ["app.ts", "services"],
+            )
+            self.assertEqual(
+                [
+                    (item["language"], item["files"], item["share_percent"])
+                    for item in inventory["language_distribution"]
+                ],
+                [("TypeScript", 1, 100.0)],
+            )
+            self.assertEqual(
+                inventory["entry_candidates"],
+                [{"path": "app.ts", "evidence": "common application entry filename"}],
+            )
+            markdown = repo_inventory.render_markdown(inventory)
+            self.assertIn("- `venv`", markdown)
+            self.assertIn("- `services/api/venv`", markdown)
+            self.assertIn("- `env`", markdown)
+
+    def test_ordinary_venv_directory_without_pyvenv_cfg_is_preserved(self):
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            root = Path(temporary_directory)
+            write_file(root, "app.ts", "export const ok = true;\n")
+            write_file(root, "venv/helper.py", "def helper():\n    return 1\n")
+            write_file(root, "venv/main.py", "print('hello')\n")
+            write_file(
+                root,
+                "nested/venv/pyvenv.cfg/not_a_marker.py",
+                "VALUE = 1\n",
+            )
+
+            inventory = repo_inventory.build_inventory(root)
+
+            self.assertEqual(inventory["ignored_directories"], [])
+            self.assertEqual(inventory["summary"]["files_scanned"], 4)
+            self.assertEqual(inventory["summary"]["ignored_directories"], 0)
+            top_level = {
+                item["path"]: item["files"]
+                for item in inventory["top_level_structure"]
+            }
+            self.assertEqual(top_level["venv"], 2)
+            self.assertEqual(
+                [
+                    (item["language"], item["files"], item["share_percent"])
+                    for item in inventory["language_distribution"]
+                ],
+                [("Python", 3, 75.0), ("TypeScript", 1, 25.0)],
+            )
+            self.assertEqual(
+                evidence_paths(inventory, "entry_candidates"),
+                {"app.ts", "venv/main.py"},
+            )
+
     def test_cli_supports_json_and_markdown_output(self):
         with tempfile.TemporaryDirectory() as temporary_directory:
             root = Path(temporary_directory)

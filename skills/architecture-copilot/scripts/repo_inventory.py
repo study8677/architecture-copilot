@@ -42,6 +42,8 @@ IGNORED_DIRECTORY_NAMES: Set[str] = {
     "vendor",
 }
 
+PYTHON_VIRTUALENV_MARKER = "pyvenv.cfg"
+
 LANGUAGE_EXTENSIONS: Mapping[str, str] = {
     ".adoc": "AsciiDoc",
     ".astro": "Astro",
@@ -284,6 +286,14 @@ def _relative(path: Path, root: Path) -> str:
     return path.relative_to(root).as_posix()
 
 
+def _is_python_virtualenv(directory: Path) -> bool:
+    marker = directory / PYTHON_VIRTUALENV_MARKER
+    try:
+        return not marker.is_symlink() and marker.is_file()
+    except OSError:
+        return False
+
+
 def scan_repository(root: Union[str, Path]) -> RepositoryScan:
     """Walk *root* without following symlinks or entering generated trees.
 
@@ -325,6 +335,9 @@ def scan_repository(root: Union[str, Path]) -> RepositoryScan:
                 ignored.add(relative)
                 continue
             if candidate.is_symlink():
+                continue
+            if _is_python_virtualenv(candidate):
+                ignored.add(relative)
                 continue
             kept_directories.append(name)
             directories.append(candidate)
@@ -374,8 +387,12 @@ def _top_level_structure(scan: RepositoryScan) -> List[JSONDict]:
     except OSError:
         children = []
 
+    ignored_top_level = set(scan.ignored_directories)
     for child in children:
-        if child.name.casefold() in IGNORED_DIRECTORY_NAMES:
+        if (
+            child.name.casefold() in IGNORED_DIRECTORY_NAMES
+            or child.name in ignored_top_level
+        ):
             continue
         if child.is_symlink():
             kind = "symlink"
