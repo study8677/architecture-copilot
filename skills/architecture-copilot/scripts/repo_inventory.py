@@ -530,7 +530,7 @@ def _package_entry_targets(path: Path, scan: RepositoryScan) -> Iterable[Tuple[s
             continue
         candidates: Tuple[str, ...] = (
             (target,)
-            if field == "exports"
+            if field in ("exports", "bin")
             else (
                 target,
                 target + ".js",
