@@ -61,13 +61,15 @@ def replay(tenant, chunks, *, guarded, min_score=MIN_SCORE):
     """Select grounded context and synthesize an answer without external LLMs."""
     if not tenant:
         raise ValueError("tenant must be a non-empty string")
+    ranked = []
     for chunk in chunks:
         if not chunk.chunk_id:
             raise ValueError("chunk_id must be a non-empty string")
         if not 0.0 <= chunk.score <= 1.0:
             raise ValueError(f"chunk score out of range [0, 1]: {chunk.score}")
+        ranked.append(chunk)
 
-    ranked = sorted(chunks, key=lambda chunk: chunk.score, reverse=True)
+    ranked.sort(key=lambda chunk: chunk.score, reverse=True)
     if not guarded:
         if not ranked:
             return Answer("abstained", (), "no evidence")
