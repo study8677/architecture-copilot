@@ -628,18 +628,43 @@ class RepositoryInventoryTests(unittest.TestCase):
                 ],
             )
 
+    def test_package_bin_requires_an_exact_file_without_affecting_main(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            write_file(root, "package.json", json.dumps({"bin": "./cli", "main": "./lib"}))
+            write_file(root, "cli.js")
+            write_file(root, "lib/index.js")
+            write_file(root, "tools/package.json", json.dumps({"bin": {"start": "./runner"}}))
+            write_file(root, "tools/runner/index.js")
+            write_file(root, "app/package.json", json.dumps({"bin": "./scripts/run.js"}))
+            write_file(root, "app/scripts/run.js")
+
+            self.assertEqual(
+                repo_inventory.build_inventory(root)["entry_candidates"],
+                [
+                    {
+                        "path": "app/scripts/run.js",
+                        "evidence": "referenced by bin field in app/package.json",
+                    },
+                    {
+                        "path": "lib/index.js",
+                        "evidence": "referenced by main field in package.json",
+                    },
+                ],
+            )
+
     def test_nested_package_resolves_module_and_named_bin_relative_to_manifest(self):
         with tempfile.TemporaryDirectory() as temporary_directory:
             root = Path(temporary_directory)
             # Same-named files at repo root must not be attributed to the nested package
             write_file(root, "entry/module.mjs", "export const rootControl = true;\n")
             write_file(root, "cli/alpha.js", "console.log('root alpha');\n")
-            write_file(root, "cli/beta.js", "console.log('root beta');\n")
+            write_file(root, "cli/beta", "console.log('root beta');\n")
 
             # Nested package with module, two named bin targets, and a missing target
             write_file(root, "packages/widget/entry/module.mjs", "export const widget = true;\n")
             write_file(root, "packages/widget/cli/alpha.js", "console.log('alpha');\n")
-            write_file(root, "packages/widget/cli/beta.js", "console.log('beta');\n")
+            write_file(root, "packages/widget/cli/beta", "console.log('beta');\n")
             write_file(
                 root,
                 "packages/widget/package.json",
@@ -665,7 +690,7 @@ class RepositoryInventoryTests(unittest.TestCase):
                         "evidence": "referenced by bin field in packages/widget/package.json",
                     },
                     {
-                        "path": "packages/widget/cli/beta.js",
+                        "path": "packages/widget/cli/beta",
                         "evidence": "referenced by bin field in packages/widget/package.json",
                     },
                     {
@@ -677,7 +702,7 @@ class RepositoryInventoryTests(unittest.TestCase):
             entry_paths = evidence_paths(inventory, "entry_candidates")
             self.assertNotIn("entry/module.mjs", entry_paths)
             self.assertNotIn("cli/alpha.js", entry_paths)
-            self.assertNotIn("cli/beta.js", entry_paths)
+            self.assertNotIn("cli/beta", entry_paths)
             self.assertNotIn("packages/widget/entry/missing.js", entry_paths)
 
 
