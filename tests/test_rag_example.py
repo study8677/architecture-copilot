@@ -78,6 +78,28 @@ class RagExampleTests(unittest.TestCase):
                     rag.replay("acme", iter(chunks), guarded=guarded), expected
                 )
 
+    def test_blank_chunks_are_not_grounded_evidence(self):
+        usable = rag.Chunk("usable", "acme", True, 0.81, "Open Monday")
+        lower = rag.Chunk("lower", "acme", True, 0.70, "Open Tuesday")
+        abstained = rag.Answer("abstained", (), "insufficient authorized evidence")
+        for text in ("", " \n\t"):
+            blank = rag.Chunk("blank", "acme", True, 0.99, text)
+            with self.subTest(text=text):
+                self.assertEqual(
+                    rag.replay("acme", (lower, blank, usable), guarded=True),
+                    rag.Answer("grounded", ("usable",), "Open Monday"),
+                )
+                self.assertEqual(rag.replay("acme", (blank,), guarded=True), abstained)
+                self.assertEqual(
+                    rag.replay("acme", (blank, usable), guarded=True, min_score=0.9),
+                    abstained,
+                )
+                # Legacy keeps returning the top score, blank or not.
+                self.assertEqual(
+                    rag.replay("acme", (blank, usable), guarded=False),
+                    rag.Answer("answered", (), text),
+                )
+
     def test_empty_corpus_abstains_cleanly(self):
         self.assertEqual(
             rag.replay("acme", (), guarded=True),
