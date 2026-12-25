@@ -80,7 +80,7 @@ def replay(tenant, chunks, *, guarded, min_score=MIN_SCORE):
     eligible = [
         chunk
         for chunk in ranked
-        if chunk.tenant == tenant and chunk.fresh and chunk.score >= min_score
+        if chunk.tenant == tenant and chunk.fresh and chunk.score >= min_score and chunk.text.strip()
     ]
     if not eligible:
         return Answer("abstained", (), "insufficient authorized evidence")
