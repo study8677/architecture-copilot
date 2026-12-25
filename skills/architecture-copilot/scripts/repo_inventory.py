@@ -45,6 +45,13 @@ IGNORED_DIRECTORY_NAMES: Set[str] = {
 
 PYTHON_VIRTUALENV_MARKER = "pyvenv.cfg"
 
+# The locations `buildkite-agent pipeline upload` looks in when no file is given.
+BUILDKITE_DEFAULT_PIPELINE_PATHS: Set[Tuple[str, ...]] = {
+    (*directory, stem + suffix)
+    for directory, stem in (((), "buildkite"), ((".buildkite",), "pipeline"), (("buildkite",), "pipeline"))
+    for suffix in (".yml", ".yaml", ".json")
+}
+
 LANGUAGE_EXTENSIONS: Mapping[str, str] = {
     ".adoc": "AsciiDoc",
     ".astro": "Astro",
@@ -676,6 +683,8 @@ def _deployment_and_ci(scan: RepositoryScan) -> List[JSONDict]:
             item = {"path": relative, "category": "ci", "evidence": "GitHub Actions workflow"}
         elif parts in {(".circleci", "config.yml"), (".circleci", "config.yaml")}:
             item = {"path": relative, "category": "ci", "evidence": "CircleCI configuration"}
+        elif parts in BUILDKITE_DEFAULT_PIPELINE_PATHS:
+            item = {"path": relative, "category": "ci", "evidence": "Buildkite pipeline configuration"}
         elif name in {
             ".gitlab-ci.yml",
             ".gitlab-ci.yaml",
