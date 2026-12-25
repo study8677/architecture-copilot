@@ -715,6 +715,8 @@ def _deployment_and_ci(scan: RepositoryScan) -> List[JSONDict]:
             "serverless.yaml",
             "serverless.yml",
             "vercel.json",
+            "wrangler.json",
+            "wrangler.jsonc",
             "wrangler.toml",
         }:
             item = {"path": relative, "category": "deployment", "evidence": "deployment platform configuration"}
