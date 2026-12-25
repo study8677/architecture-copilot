@@ -417,6 +417,41 @@ class RepositoryInventoryTests(unittest.TestCase):
                     self.assertNotIn(path, section)
                 self.assertIn(".circleci/README.md", evidence_paths(inventory, "documentation"))
 
+    def test_buildkite_default_pipeline_paths_are_ci_evidence(self):
+        default_paths = {
+            stem + suffix
+            for stem in ("buildkite", ".buildkite/pipeline", "buildkite/pipeline")
+            for suffix in (".yml", ".yaml", ".json")
+        }
+        # Matched by filename at any depth before the default paths were added.
+        nested_filename = "services/api/buildkite.yml"
+        unrelated_paths = {
+            "docs/pipeline.yml",
+            "pipeline.yml",
+            ".buildkite/README.md",
+            ".buildkite/deploy.yml",
+            ".buildkite/fixtures/pipeline.yml",
+            "buildkite/fixtures/pipeline.json",
+            "examples/.buildkite/pipeline.yml",
+            "examples/buildkite.json",
+        }
+
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            root = Path(temporary_directory)
+            for relative_path in default_paths | {nested_filename} | unrelated_paths:
+                write_file(root, relative_path)
+
+            inventory = repo_inventory.build_inventory(root)
+
+        ci_evidence = {
+            item["path"]: item["evidence"]
+            for item in inventory["deployment_and_ci"]
+            if item["category"] == "ci"
+        }
+        expected = {path: "Buildkite pipeline configuration" for path in default_paths}
+        expected[nested_filename] = "CI configuration filename"
+        self.assertEqual(ci_evidence, expected)
+
     def test_ignored_directories_are_pruned_from_all_evidence(self):
         with tempfile.TemporaryDirectory() as temporary_directory:
             root = Path(temporary_directory)
