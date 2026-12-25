@@ -12,6 +12,7 @@ import argparse
 import json
 import os
 import posixpath
+import re
 import sys
 from collections import Counter
 from dataclasses import dataclass
@@ -460,13 +461,18 @@ def _language_distribution(scan: RepositoryScan) -> List[JSONDict]:
     )
 
 
+# requirements, optionally followed by digits (requirements3.txt), then an
+# optional -, _ or . separated qualifier; rejects names like RequirementsReview.
+_PYTHON_REQUIREMENTS_NAME = re.compile(r"^requirements\d*(?:[-_.].*)?\.(?:in|txt)$")
+
+
 def _manifest_kind(path: Path) -> Optional[Tuple[str, str]]:
     name = path.name.casefold()
     if name in MANIFEST_FILES:
         return "manifest", MANIFEST_FILES[name]
     if name in LOCK_FILES:
         return "lockfile", LOCK_FILES[name]
-    if name.startswith("requirements") and path.suffix.casefold() in {".in", ".txt"}:
+    if _PYTHON_REQUIREMENTS_NAME.match(name):
         return "manifest", "Python"
     if path.suffix.casefold() in {".csproj", ".fsproj", ".sln", ".slnx", ".vbproj"}:
         return "manifest", ".NET"

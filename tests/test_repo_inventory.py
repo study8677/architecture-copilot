@@ -207,6 +207,32 @@ class RepositoryInventoryTests(unittest.TestCase):
             expected["infra"] = ("deployment", "infrastructure or deployment directory name")
             self.assertEqual(evidence, expected)
 
+    def test_python_requirements_manifests_exclude_requirements_documents(self):
+        manifests = {
+            "requirements.txt",
+            "requirements-dev.in",
+            "requirements.prod.txt",
+            "requirements_test.txt",
+            "requirements3.txt",
+            "nested/Requirements.TXT",
+        }
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            for path in manifests | {
+                "docs/RequirementsAnalysis.txt",
+                "docs/RequirementsReview.txt",
+                "requirementsdoc.in",
+                "requirements.md",
+            }:
+                write_file(root, path)
+
+            inventory = repo_inventory.build_inventory(root)
+
+            self.assertEqual(
+                {item["path"]: item["ecosystem"] for item in inventory["manifests"]},
+                {path: "Python" for path in manifests},
+            )
+
     def test_dotnet_solution_manifests_include_slnx(self):
         manifests = {
             "src/app.csproj",
