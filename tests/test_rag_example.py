@@ -139,6 +139,35 @@ class RagExampleTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             rag.replay("", (), guarded=True)
 
+    def test_blank_chunk_id_fails_loudly(self):
+        for chunk_id in ("", " ", "   ", "\t\n"):
+            bad_chunks = (rag.Chunk(chunk_id, "acme", True, 0.9, "Text"),)
+            for guarded in (True, False):
+                for source_name, chunks in (
+                    ("sequence", bad_chunks),
+                    ("iterator", iter(bad_chunks)),
+                ):
+                    with self.subTest(
+                        chunk_id=chunk_id, guarded=guarded, source=source_name
+                    ):
+                        with self.assertRaises(ValueError):
+                            rag.replay("acme", chunks, guarded=guarded)
+
+        valid_id = " doc#2 "
+        valid_chunks = (
+            rag.Chunk("doc#1", "acme", True, 0.75, "Lower score."),
+            rag.Chunk(valid_id, "acme", True, 0.92, "Best score."),
+        )
+        for source_name, chunks in (
+            ("sequence", valid_chunks),
+            ("iterator", iter(valid_chunks)),
+        ):
+            with self.subTest(source=source_name, valid=True):
+                self.assertEqual(
+                    rag.replay("acme", chunks, guarded=True),
+                    rag.Answer("grounded", (valid_id,), "Best score."),
+                )
+
     def test_out_of_range_score_fails_loudly(self):
         bad_chunks = (rag.Chunk("doc#1", "acme", True, 1.5, "Text"),)
         with self.assertRaises(ValueError):

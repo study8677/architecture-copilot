@@ -63,7 +63,7 @@ def replay(tenant, chunks, *, guarded, min_score=MIN_SCORE):
         raise ValueError("tenant must be a non-empty string")
     ranked = []
     for chunk in chunks:
-        if not chunk.chunk_id:
+        if not chunk.chunk_id or not chunk.chunk_id.strip():
             raise ValueError("chunk_id must be a non-empty string")
         if not 0.0 <= chunk.score <= 1.0:
             raise ValueError(f"chunk score out of range [0, 1]: {chunk.score}")
