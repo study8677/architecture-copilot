@@ -513,7 +513,7 @@ def _package_entry_targets(
     try:
         if _safe_size(path) > 1_000_000:
             return []
-        payload = json.loads(path.read_text(encoding="utf-8"))
+        payload = json.loads(path.read_text(encoding="utf-8-sig"))
     except (OSError, UnicodeDecodeError, json.JSONDecodeError):
         return []
     if not isinstance(payload, dict):

@@ -893,6 +893,115 @@ class RepositoryInventoryTests(unittest.TestCase):
             self.assertNotIn("cli/beta", entry_paths)
             self.assertNotIn("packages/widget/entry/missing.js", entry_paths)
 
+    def test_utf8_bom_package_manifests_preserve_entry_evidence_and_guards(self):
+        expected_entries = [
+            {
+                "path": "cli/run.js",
+                "evidence": "referenced by bin field in package.json",
+            },
+            {
+                "path": "lib/launch.js",
+                "evidence": "referenced by main field in package.json",
+            },
+            {
+                "path": "packages/nested/bin/tool.js",
+                "evidence": "referenced by bin field in packages/nested/package.json",
+            },
+            {
+                "path": "packages/nested/esm/index.mjs",
+                "evidence": "referenced by module field in packages/nested/package.json",
+            },
+            {
+                "path": "packages/nested/lib/launch.js",
+                "evidence": "referenced by main field in packages/nested/package.json",
+            },
+            {
+                "path": "packages/ui/src/public.js",
+                "evidence": "referenced by exports field in packages/ui/package.json",
+            },
+        ]
+
+        inventories = {}
+        for label, prefix in (("utf8", ""), ("utf8_bom", "\ufeff")):
+            with self.subTest(encoding=label), tempfile.TemporaryDirectory() as directory:
+                root = Path(directory)
+                for target in (
+                    "lib/launch.js",
+                    "cli/run.js",
+                    "packages/nested/lib/launch.js",
+                    "packages/nested/esm/index.mjs",
+                    "packages/nested/bin/tool.js",
+                    "packages/ui/src/public.js",
+                    "packages/malformed/lib/broken.js",
+                    "packages/bom_only/lib/broken.js",
+                    "packages/oversized/lib/huge.js",
+                ):
+                    write_file(root, target, "export const ok = true;\n")
+
+                write_file(
+                    root,
+                    "package.json",
+                    prefix
+                    + json.dumps(
+                        {
+                            "name": "root-pkg",
+                            "main": "./lib/launch.js",
+                            "module": "./lib/missing.mjs",
+                            "bin": "./cli/run.js",
+                        }
+                    ),
+                )
+                write_file(
+                    root,
+                    "packages/nested/package.json",
+                    prefix
+                    + json.dumps(
+                        {
+                            "name": "nested-pkg",
+                            "main": "./lib/launch",
+                            "module": "./esm/index.mjs",
+                            "bin": {
+                                "nested-tool": "./bin/tool.js",
+                                "missing-tool": "./bin/missing.js",
+                            },
+                        }
+                    ),
+                )
+                write_file(
+                    root,
+                    "packages/ui/package.json",
+                    prefix + json.dumps({"name": "ui-pkg", "exports": "./src/public.js"}),
+                )
+                write_file(
+                    root,
+                    "packages/missing/package.json",
+                    prefix + json.dumps({"name": "missing-pkg", "main": "./lib/missing.js"}),
+                )
+                write_file(
+                    root,
+                    "packages/malformed/package.json",
+                    prefix + '{"main": "./lib/broken.js"',
+                )
+                write_file(root, "packages/bom_only/package.json", prefix)
+                oversized_payload = json.dumps(
+                    {
+                        "name": "oversized-pkg",
+                        "main": "./lib/huge.js",
+                        "padding": "x" * 1_000_100,
+                    }
+                )
+                write_file(
+                    root,
+                    "packages/oversized/package.json",
+                    prefix + oversized_payload,
+                )
+
+                inventory = repo_inventory.build_inventory(root)
+                inventories[label] = inventory["entry_candidates"]
+                self.assertEqual(inventory["entry_candidates"], expected_entries)
+
+        self.assertEqual(inventories["utf8"], inventories["utf8_bom"])
+
 
     def test_java_test_filename_suffixes_recognized_outside_test_directories(self):
         with tempfile.TemporaryDirectory() as tmp:
