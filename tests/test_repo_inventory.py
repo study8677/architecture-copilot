@@ -893,6 +893,31 @@ class RepositoryInventoryTests(unittest.TestCase):
             self.assertNotIn("cli/beta", entry_paths)
             self.assertNotIn("packages/widget/entry/missing.js", entry_paths)
 
+    def test_nested_package_with_utf8_bom_preserves_entry_evidence(self):
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            root = Path(temporary_directory)
+            write_file(root, "packages/widget/lib/launch.js", "export default 1;\n")
+            manifest = root / "packages/widget/package.json"
+            manifest.write_bytes(
+                ("\ufeff" + json.dumps({"main": "./lib/launch.js", "module": "./lib/missing.js"})).encode("utf-8")
+            )
+            write_file(root, "packages/broken/package.json", "\ufeff{invalid json")
+            write_file(root, "packages/huge/lib/launch.js", "export default 1;\n")
+            (root / "packages/huge/package.json").write_bytes(
+                ("\ufeff" + json.dumps({"main": "./lib/launch.js"}) + " " * 1_000_000).encode("utf-8")
+            )
+
+            inventory = repo_inventory.build_inventory(root)
+            self.assertEqual(
+                inventory["entry_candidates"],
+                [
+                    {
+                        "path": "packages/widget/lib/launch.js",
+                        "evidence": "referenced by main field in packages/widget/package.json",
+                    }
+                ],
+            )
+
 
     def test_java_test_filename_suffixes_recognized_outside_test_directories(self):
         with tempfile.TemporaryDirectory() as tmp:
