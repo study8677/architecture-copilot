@@ -1,9 +1,11 @@
 """The worked review and decision record must agree with the offline traces."""
 
 import importlib.util
+import io
 import unittest
+from contextlib import redirect_stdout
 from pathlib import Path
-
+from types import MappingProxyType
 
 EXAMPLE = Path(__file__).resolve().parents[1] / "examples" / "ai-gateway"
 spec = importlib.util.spec_from_file_location("gateway_demo", EXAMPLE / "main.py")
@@ -44,6 +46,30 @@ class GatewayExampleTests(unittest.TestCase):
     def test_unknown_event_type_fails_loudly(self):
         with self.assertRaises(ValueError):
             gateway.replay(("typo",), gateway.BACKUP, guarded=True)
+
+    def test_invalid_streams_fail_on_attempt(self):
+        for stream in ((), "done", b"done", None, (1, "done"), (None,),
+                       {"done": False}, MappingProxyType({"done": False})):
+            with self.subTest(primary=stream), self.assertRaises(ValueError):
+                gateway.replay(stream, gateway.BACKUP, guarded=True)
+            with self.subTest(backup=stream), self.assertRaises(ValueError):
+                gateway.replay(("rejected",), stream, guarded=True)
+        self.assertEqual(gateway.replay(("done",), (), guarded=True).attempts, ("A",))
+
+    def test_one_shot_streams_and_visible_whitespace(self):
+        trace = gateway.replay(iter(["", "rejected"]), iter(gateway.BACKUP), guarded=True)
+        self.assertEqual(trace, (("A", "B"), "Blue sky", "complete"))
+        self.assertEqual(gateway.replay((" ", "timeout"), gateway.BACKUP, guarded=True),
+                         (("A",), " ", "interrupted"))
+
+    def test_main_prints_both_policies_for_each_case(self):
+        output = io.StringIO()
+        with redirect_stdout(output):
+            gateway.main()
+        rows = [line.split()[:2] for line in output.getvalue().splitlines()]
+        self.assertEqual(rows, [
+            [case, policy] for case in gateway.CASES for policy in ("legacy", "guarded")
+        ])
 
 
 if __name__ == "__main__":

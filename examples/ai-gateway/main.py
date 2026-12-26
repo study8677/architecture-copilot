@@ -1,5 +1,6 @@
 """Offline exercise. Replay two routing policies against the same scripted streams."""
 
+from collections.abc import Iterable, Mapping
 from typing import NamedTuple
 
 
@@ -26,10 +27,15 @@ def replay(primary, backup, *, guarded):
     attempts = []
     visible = ""
     for name, script in (("A", primary), ("B", backup)):
+        # Do not consume a backup iterator unless routing actually reaches B.
+        if not isinstance(script, Iterable) or isinstance(script, (str, bytes, Mapping)):
+            raise ValueError("expected a stream of text chunks and a terminal event")  # noqa: TRY004
+        events = tuple(script)
+        if not events or not all(isinstance(event, str) for event in events):
+            raise ValueError("stream must contain text and end with a terminal event")
         attempts.append(name)
-        for chunk in script[:-1]:
-            visible += chunk
-        outcome = script[-1]
+        visible += "".join(events[:-1])
+        outcome = events[-1]
         if outcome == "done":
             return Trace(tuple(attempts), visible, "complete")
         if outcome not in ("rejected", "timeout"):

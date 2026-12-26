@@ -14,7 +14,7 @@ python3 examples/rag/main.py
 python3 -m unittest discover -s tests -p 'test_rag_example.py' -v
 ```
 
-The inventory identifies `main.py` as an entry point. The replay prints the scenario, policy, status, cited chunks, and output text. The last command runs [seven tests](../../tests/test_rag_example.py). Compare these eight lines.
+The inventory identifies `main.py` as an entry point. The replay prints the scenario, policy, status, cited chunks, and output text. The last command runs [the regression tests](../../tests/test_rag_example.py). Compare these eight lines.
 
 ```text
 cross-tenant   legacy  answered  cites=-          'M&A budget is $50M.'
@@ -43,9 +43,9 @@ main -> CASES -> replay -> [ACL + fresh + MIN_SCORE] -> [quarantine injected] ->
 
 | Confidence | Evidence | Consequence |
 |---|---|---|
-| Observed | `main.py:24-57` defines five scenarios; lines `70-76` sort by raw `score` and return `top.text` without ACL, freshness, injection, or citation checks | `cross-tenant` leaks private data, `stale-index` serves outdated rules, and `low-relevance` answers from noise |
-| Observed | `main.py:78-84` enforces `tenant == tenant`, `fresh`, and `score >= min_score`, abstaining otherwise | Stops unauthorized access, stale index entries, and low-score hallucinations |
-| Observed | `main.py:86-91` quarantines `injected=True` chunks and emits `grounded` with explicit `chunk_id` citations only for clean chunks | `injection` returns `blocked` instead of echoing the injected payload |
+| Observed | The legacy branch of `replay` returns `top.text` by raw score without checking tenant access, freshness, injection or citations | `cross-tenant` leaks private data, `stale-index` serves outdated rules, and `low-relevance` answers from noise |
+| Observed | In `replay`, `eligible` requires matching tenants, fresh content, a score at or above `min_score` and nonblank text. An empty list yields `abstained` | Stops unauthorized access, stale index entries, and low-score hallucinations |
+| Observed | The replay rejects duplicate `chunk_id` values and excludes injected chunks before citing the original ID of the highest-scoring chunk in `safe`. Retrieval order breaks ties | `injection` returns `blocked` instead of echoing the injected payload |
 | Inferred | If document edits do not invalidate old index entries promptly, the `fresh` flag can lag behind source truth | Audit ingestion pipelines (CDC / re-indexing) to verify old chunks are tombstoned atomically |
 | Unknown | The replay models no chunking window, hybrid BM25+vector fusion, reranker latency, or LLM faithfulness rate | Live `MIN_SCORE` tuning and recall impact remain unknown |
 

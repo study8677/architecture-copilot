@@ -1,5 +1,6 @@
 """Offline exercise. Replay two RAG retrieval policies against scripted chunks."""
 
+from collections.abc import Iterable, Mapping
 from typing import NamedTuple
 
 
@@ -57,16 +58,36 @@ CASES = {
 }
 
 
+def _validate_score(value, field):
+    # The closed interval also excludes NaN and both infinities.
+    if isinstance(value, bool) or not isinstance(value, (int, float)) or not 0 <= value <= 1:
+        raise ValueError(f"{field} must be a number in [0, 1]")
+
+
 def replay(tenant, chunks, *, guarded, min_score=MIN_SCORE):
-    """Select grounded context and synthesize an answer without external LLMs."""
-    if not tenant:
+    """Rank validated candidates, preserving retrieval order for equal scores."""
+    if not isinstance(tenant, str) or not tenant.strip():
         raise ValueError("tenant must be a non-empty string")
+    _validate_score(min_score, "min_score")
+    if not isinstance(chunks, Iterable) or isinstance(chunks, (str, bytes, Mapping)):
+        raise ValueError("expected an iterable of chunks")  # noqa: TRY004
     ranked = []
+    seen = set()
     for chunk in chunks:
-        if not chunk.chunk_id or not chunk.chunk_id.strip():
+        if not isinstance(chunk, Chunk):
+            raise ValueError("expected a Chunk")  # noqa: TRY004
+        if not isinstance(chunk.chunk_id, str) or not chunk.chunk_id.strip():
             raise ValueError("chunk_id must be a non-empty string")
-        if not 0.0 <= chunk.score <= 1.0:
-            raise ValueError(f"chunk score out of range [0, 1]: {chunk.score}")
+        if chunk.chunk_id in seen:
+            raise ValueError(f"duplicate chunk_id: {chunk.chunk_id}")
+        seen.add(chunk.chunk_id)
+        if not isinstance(chunk.tenant, str) or not chunk.tenant.strip():
+            raise ValueError("chunk tenant must be a non-empty string")
+        if not isinstance(chunk.text, str):
+            raise ValueError("invalid chunk text")  # noqa: TRY004
+        if not isinstance(chunk.fresh, bool) or not isinstance(chunk.injected, bool):
+            raise ValueError("invalid freshness or injection flag")  # noqa: TRY004
+        _validate_score(chunk.score, "chunk score")
         ranked.append(chunk)
 
     ranked.sort(key=lambda chunk: chunk.score, reverse=True)
