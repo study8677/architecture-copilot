@@ -671,6 +671,25 @@ class RepositoryInventoryTests(unittest.TestCase):
         parsed_json = json.loads(repo_inventory.render_json(inventory))
         self.assertEqual(parsed_json["documentation"][0]["evidence"], raw_evidence)
 
+    def test_language_distribution_counts_javascript_and_typescript_modules(self):
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            root = Path(temporary_directory)
+            write_file(root, "index.cjs", "x" * 10)
+            write_file(root, "entry.mjs", "x" * 20)
+            write_file(root, "config.cts", "x" * 30)
+            write_file(root, "module.MTS", "x" * 40)
+            write_file(root, "types.ts", "x" * 50)
+            write_file(root, "unknown.xyz", "x" * 60)
+
+            inventory = repo_inventory.build_inventory(root)
+            self.assertEqual(
+                inventory["language_distribution"],
+                [
+                    {"language": "TypeScript", "files": 3, "bytes": 120, "share_percent": 60.0},
+                    {"language": "JavaScript", "files": 2, "bytes": 30, "share_percent": 40.0},
+                ],
+            )
+
     def test_language_distribution_share_is_over_recognized_files_only(self):
         with tempfile.TemporaryDirectory() as temporary_directory:
             root = Path(temporary_directory)
