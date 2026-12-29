@@ -758,7 +758,8 @@ def _is_test_filename(name: str) -> bool:
                     # expand one character (e.g. the st ligature) so the
                     # folded stem may start with "test" while raw_stem has
                     # fewer than four characters, and indexing it would fail.
-                    raw_stem[:4].casefold() == "test"
+                    len(raw_stem) >= 4
+                    and raw_stem[:4].casefold() == "test"
                     and (
                         len(raw_stem) == 4
                         or raw_stem[4].isupper()
