@@ -710,6 +710,8 @@ def _deployment_and_ci(scan: RepositoryScan) -> List[JSONDict]:
             item = {"path": relative, "category": "deployment", "evidence": "container composition file"}
         elif suffix == ".tf" or name.endswith(".tf.json"):
             item = {"path": relative, "category": "deployment", "evidence": "Terraform configuration"}
+        elif parts == (".railway", "railway.ts"):
+            item = {"path": relative, "category": "deployment", "evidence": "deployment platform configuration"}
         elif name in {
             "app.yaml",
             "cloudbuild.yaml",
@@ -719,6 +721,7 @@ def _deployment_and_ci(scan: RepositoryScan) -> List[JSONDict]:
             "nixpacks.toml",
             "procfile",
             "railway.json",
+            "railway.toml",
             "render.yaml",
             "render.yml",
             "serverless.yaml",
