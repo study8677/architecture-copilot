@@ -164,6 +164,7 @@ LOCK_FILES: Mapping[str, str] = {
     "podfile.lock": "CocoaPods",
     "poetry.lock": "Python",
     "pubspec.lock": "Dart",
+    "pylock.toml": "Python",
     "uv.lock": "Python",
     "yarn.lock": "Yarn",
 }
@@ -475,6 +476,8 @@ def _language_distribution(scan: RepositoryScan) -> List[JSONDict]:
 # requirements, optionally followed by digits (requirements3.txt), then an
 # optional -, _ or . separated qualifier; rejects names like RequirementsReview.
 _PYTHON_REQUIREMENTS_NAME = re.compile(r"^requirements\d*(?:[-_.].*)?\.(?:in|txt)$")
+# PEP 751 named lockfiles: pylock.<identifier>.toml, nonempty dot-free identifier.
+_PYTHON_PYLOCK_NAME = re.compile(r"^pylock\.[^.]+\.toml\Z")
 
 
 def _manifest_kind(path: Path) -> Optional[Tuple[str, str]]:
@@ -483,6 +486,8 @@ def _manifest_kind(path: Path) -> Optional[Tuple[str, str]]:
         return "manifest", MANIFEST_FILES[name]
     if name in LOCK_FILES:
         return "lockfile", LOCK_FILES[name]
+    if _PYTHON_PYLOCK_NAME.match(name):
+        return "lockfile", "Python"
     if _PYTHON_REQUIREMENTS_NAME.match(name):
         return "manifest", "Python"
     if path.suffix.casefold() in {".csproj", ".fsproj", ".sln", ".slnx", ".vbproj"}:

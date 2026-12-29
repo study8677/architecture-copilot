@@ -404,6 +404,85 @@ class RepositoryInventoryTests(unittest.TestCase):
                 self.assertNotIn("| deno.lock.example | lockfile |", markdown)
                 self.assertNotIn("| custom.lock | lockfile |", markdown)
 
+    def test_pep751_pylock_files_are_python_lockfile_evidence(self):
+        lockfiles = {
+            "app/PYLOCK.TEST.TOML": "Python",
+            "Pipfile.lock": "Python",
+            "poetry.lock": "Python",
+            "project/pylock.ci.toml": "Python",
+            "pylock.toml": "Python",
+            "uv.lock": "Python",
+        }
+        manifests = {"pyproject.toml": "Python"}
+        excluded = {
+            "pylock..toml",
+            "pylock.ci.toml.bak",
+            "pylock.md",
+        }
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            root = Path(temporary_directory)
+            for path in set(lockfiles) | set(manifests) | excluded:
+                write_file(root, path)
+
+            json_stdout = io.StringIO()
+            with redirect_stdout(json_stdout):
+                self.assertEqual(repo_inventory.main([str(root), "--format", "json"]), 0)
+            inventory = json.loads(json_stdout.getvalue())
+
+            self.assertEqual(
+                inventory["summary"]["files_scanned"],
+                len(lockfiles) + len(manifests) + len(excluded),
+            )
+            self.assertEqual(
+                {item["path"]: item["ecosystem"] for item in inventory["manifests"]},
+                manifests,
+            )
+            self.assertEqual(
+                {item["path"]: item["ecosystem"] for item in inventory["lockfiles"]},
+                lockfiles,
+            )
+            self.assertEqual(
+                [item["path"] for item in inventory["lockfiles"]],
+                [
+                    "app/PYLOCK.TEST.TOML",
+                    "Pipfile.lock",
+                    "poetry.lock",
+                    "project/pylock.ci.toml",
+                    "pylock.toml",
+                    "uv.lock",
+                ],
+            )
+            self.assertEqual(
+                evidence_paths(inventory, "documentation"),
+                {"pylock.md"},
+            )
+
+            markdown_stdout = io.StringIO()
+            with redirect_stdout(markdown_stdout):
+                self.assertEqual(
+                    repo_inventory.main([str(root), "--format", "markdown"]), 0
+                )
+            markdown = markdown_stdout.getvalue()
+            section = markdown.split("## Manifests and lockfiles\n", 1)[1]
+            section = section.split("\n## Entry candidates", 1)[0]
+            table_lines = [line for line in section.splitlines() if line.startswith("|")]
+            self.assertEqual(
+                table_lines,
+                [
+                    "| Path | Kind | Ecosystem |",
+                    "| --- | --- | --- |",
+                    "| pyproject.toml | manifest | Python |",
+                    "| app/PYLOCK.TEST.TOML | lockfile | Python |",
+                    "| Pipfile.lock | lockfile | Python |",
+                    "| poetry.lock | lockfile | Python |",
+                    "| project/pylock.ci.toml | lockfile | Python |",
+                    "| pylock.toml | lockfile | Python |",
+                    "| uv.lock | lockfile | Python |",
+                ],
+            )
+            for path in excluded:
+                self.assertNotIn(path, section)
+
     def test_exact_containerfile_names_are_container_build_evidence(self):
         with tempfile.TemporaryDirectory() as temporary_directory:
             root = Path(temporary_directory)
