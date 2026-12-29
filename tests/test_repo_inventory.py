@@ -245,6 +245,47 @@ class RepositoryInventoryTests(unittest.TestCase):
             for path in ordinary:
                 self.assertNotIn(path, section)
 
+    def test_railway_configuration_formats_are_deployment_evidence(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            railway = {
+                "railway.json",
+                "railway.toml",
+                "Railway.TOML",
+                ".railway/railway.ts",
+                "RAILWAY.JSON",
+            }
+            ordinary = {
+                "src/railway.ts",
+                "railway.ts",
+                "railway.example.toml",
+                "railway.json.example",
+                "railway.ts.example",
+                "apps/api/.railway/railway.ts",
+            }
+            for path in railway | ordinary:
+                write_file(root, path)
+
+            inventory = repo_inventory.build_inventory(root)
+
+            evidence = {
+                item["path"]: (item["category"], item["evidence"])
+                for item in inventory["deployment_and_ci"]
+            }
+            expected = {
+                path: ("deployment", "deployment platform configuration")
+                for path in railway
+            }
+            self.assertEqual(evidence, expected)
+
+            markdown = repo_inventory.render_markdown(inventory)
+            section = markdown.split("## Deployment and CI\n", 1)[1]
+            section = section.split("\n## Tests", 1)[0]
+            for path in railway:
+                self.assertIn(f"| {path} | deployment | deployment platform configuration |", section)
+            for path in ordinary:
+                self.assertNotIn(f"| {path} |", section)
+
     def test_python_requirements_manifests_exclude_requirements_documents(self):
         manifests = {
             "requirements.txt",
