@@ -754,7 +754,11 @@ def _is_test_filename(name: str) -> bool:
                 # test, ordinary domain classes such as Testimonial, Testimony
                 # and Testament (Test followed by a lowercase letter) are not.
                 (
-                    stem.startswith("test")
+                    # Check the prefix on raw_stem itself: casefolding can
+                    # expand one character (e.g. the st ligature) so the
+                    # folded stem may start with "test" while raw_stem has
+                    # fewer than four characters, and indexing it would fail.
+                    raw_stem[:4].casefold() == "test"
                     and (
                         len(raw_stem) == 4
                         or raw_stem[4].isupper()

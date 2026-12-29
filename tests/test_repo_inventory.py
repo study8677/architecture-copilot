@@ -1108,6 +1108,11 @@ class RepositoryInventoryTests(unittest.TestCase):
             write_file(root, "src/Testimonial.java", "class Testimonial {}\n")
             write_file(root, "src/Testimony.java", "class Testimony {}\n")
             write_file(root, "src/Testament.java", "class Testament {}\n")
+            # Casefolding expands the st ligature (U+FB06) to "st", so the
+            # folded stem reads "test" although the raw stem is 3 chars;
+            # this must neither crash nor classify as a test.
+            write_file(root, "src/Te\ufb06.java", "class TeSt {}\n")
+            write_file(root, "src/Te\ufb06Cart.java", "class TeStCart {}\n")
 
             inventory = repo_inventory.build_inventory(root)
             paths = {item["path"] for item in inventory["tests"]}
