@@ -404,6 +404,29 @@ class RepositoryInventoryTests(unittest.TestCase):
                 self.assertNotIn("| deno.lock.example | lockfile |", markdown)
                 self.assertNotIn("| custom.lock | lockfile |", markdown)
 
+    def test_exact_containerfile_names_are_container_build_evidence(self):
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            root = Path(temporary_directory)
+            build_files = {"Containerfile", "services/api/CONTAINERFILE"}
+            excluded_files = {
+                "Containerfile.md",
+                ".containerignore",
+                "services/api/.containerignore",
+            }
+            for path in build_files | excluded_files:
+                write_file(root, path)
+
+            inventory = repo_inventory.build_inventory(root)
+
+            self.assertEqual(
+                evidence_paths(inventory, "deployment_and_ci"), build_files
+            )
+            languages = {
+                item["language"]: item["files"]
+                for item in inventory["language_distribution"]
+            }
+            self.assertEqual(languages.get("Dockerfile"), 2)
+
     def test_dockerfile_ignore_sidecars_are_not_deployment_evidence(self):
         with tempfile.TemporaryDirectory() as temporary_directory:
             root = Path(temporary_directory)

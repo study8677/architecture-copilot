@@ -430,7 +430,7 @@ def _top_level_structure(scan: RepositoryScan) -> List[JSONDict]:
 
 
 def _is_dockerfile_path(name: str, suffix: str) -> bool:
-    return name == "dockerfile" or (
+    return name in {"dockerfile", "containerfile"} or (
         name.startswith("dockerfile.") and suffix != ".dockerignore"
     )
 
