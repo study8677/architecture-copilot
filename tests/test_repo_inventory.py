@@ -370,6 +370,40 @@ class RepositoryInventoryTests(unittest.TestCase):
                 self.assertEqual(evidence_paths(inventory, "lockfiles"), lockfiles)
                 self.assertEqual({item["ecosystem"] for item in inventory["lockfiles"]}, {"npm"} if lockfiles else set())
 
+    def test_deno_lock_is_deno_lockfile_evidence(self):
+        cases = {
+            "root lockfile": ("deno.lock", "deno.lock"),
+            "nested uppercase lockfile": ("app/DENO.LOCK", "app/DENO.LOCK"),
+        }
+        for case, (rel_path, expected_path) in cases.items():
+            with self.subTest(case=case), tempfile.TemporaryDirectory() as temporary_directory:
+                root = Path(temporary_directory)
+                write_file(root, "deno.json", "{}\n")
+                write_file(root, "pnpm-lock.yaml", "lockfileVersion: 9\n")
+                write_file(root, "deno.lock.example", "{}\n")
+                write_file(root, "custom.lock", "{}\n")
+                write_file(root, rel_path, "{}\n")
+
+                inventory = repo_inventory.build_inventory(root)
+                rendered_json = json.loads(repo_inventory.render_json(inventory))
+                markdown = repo_inventory.render_markdown(inventory)
+
+                expected_locks = {expected_path: "Deno", "pnpm-lock.yaml": "pnpm"}
+                self.assertEqual(
+                    {item["path"]: item["ecosystem"] for item in inventory["lockfiles"]},
+                    expected_locks,
+                )
+                self.assertEqual(
+                    {item["path"]: item["ecosystem"] for item in rendered_json["lockfiles"]},
+                    expected_locks,
+                )
+                self.assertEqual(evidence_paths(inventory, "manifests"), {"deno.json"})
+                self.assertIn(f"| {expected_path} | lockfile | Deno |", markdown)
+                self.assertIn("| pnpm-lock.yaml | lockfile | pnpm |", markdown)
+                self.assertIn("| deno.json | manifest | Deno |", markdown)
+                self.assertNotIn("| deno.lock.example | lockfile |", markdown)
+                self.assertNotIn("| custom.lock | lockfile |", markdown)
+
     def test_dockerfile_ignore_sidecars_are_not_deployment_evidence(self):
         with tempfile.TemporaryDirectory() as temporary_directory:
             root = Path(temporary_directory)

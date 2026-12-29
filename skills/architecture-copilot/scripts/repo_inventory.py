@@ -150,6 +150,7 @@ LOCK_FILES: Mapping[str, str] = {
     "bun.lockb": "Bun",
     "cargo.lock": "Rust",
     "composer.lock": "PHP",
+    "deno.lock": "Deno",
     "gemfile.lock": "Ruby",
     "go.sum": "Go",
     "gradle.lockfile": "Gradle",
