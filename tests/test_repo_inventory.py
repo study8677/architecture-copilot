@@ -1314,6 +1314,31 @@ class RepositoryInventoryTests(unittest.TestCase):
                     {path: "test framework configuration" for path in expected},
                 )
 
+    def test_jest_config_filenames_are_test_framework_evidence(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            config_paths = {
+                f"{prefix}jest.config.{extension}"
+                for prefix in ("", "packages/example/")
+                for extension in ("js", "mjs", "cjs", "ts", "mts", "cts", "json")
+            }
+            ordinary_paths = {"jest.config.ts.example", "packages/example/jest.config.example.json"}
+            generic_test_path = "packages/example/tests/jest.config.cjs.example"
+            for path in config_paths | ordinary_paths | {generic_test_path}:
+                write_file(root, path)
+
+            inventory = repo_inventory.build_inventory(root)
+            reasons = {item["path"]: item["evidence"] for item in inventory["tests"]}
+            markdown_tests = repo_inventory.render_markdown(inventory).split("## Tests\n", 1)[1]
+            for path in config_paths:
+                self.assertEqual(reasons.get(path), "test framework configuration", path)
+                self.assertIn(f"| {path} | file | test framework configuration |", markdown_tests)
+            for path in ordinary_paths:
+                self.assertNotIn(path, reasons)
+                self.assertNotIn(path, markdown_tests)
+            self.assertEqual(reasons.get(generic_test_path), "file under test directory")
+            self.assertIn(f"| {generic_test_path} | file | file under test directory |", markdown_tests)
+
     def test_top_level_bin_index_files_keep_bin_evidence(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
