@@ -1104,6 +1104,10 @@ class RepositoryInventoryTests(unittest.TestCase):
             write_file(root, "src/CartTestCase.java", "class CartTestCase {}\n")
             write_file(root, "src/Cart.java", "class Cart {}\n")
             write_file(root, "src/Latest.java", "class Latest {}\n")
+            # Ordinary domain classes that merely begin with the letters "test".
+            write_file(root, "src/Testimonial.java", "class Testimonial {}\n")
+            write_file(root, "src/Testimony.java", "class Testimony {}\n")
+            write_file(root, "src/Testament.java", "class Testament {}\n")
 
             inventory = repo_inventory.build_inventory(root)
             paths = {item["path"] for item in inventory["tests"]}

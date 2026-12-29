@@ -750,7 +750,17 @@ def _is_test_filename(name: str) -> bool:
         or (
             lower.endswith(".java")
             and (
-                lower.startswith("test")
+                # A recognizable boundary after the Test prefix: TestCart is a
+                # test, ordinary domain classes such as Testimonial, Testimony
+                # and Testament (Test followed by a lowercase letter) are not.
+                (
+                    stem.startswith("test")
+                    and (
+                        len(raw_stem) == 4
+                        or raw_stem[4].isupper()
+                        or raw_stem[4] in "_0123456789"
+                    )
+                )
                 or raw_stem.endswith(("Test", "Tests", "TestCase"))
             )
         )
