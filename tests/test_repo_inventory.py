@@ -684,6 +684,40 @@ class RepositoryInventoryTests(unittest.TestCase):
                     self.assertNotIn(path, section)
                 self.assertIn(".circleci/README.md", evidence_paths(inventory, "documentation"))
 
+    def test_only_root_travis_yml_is_ci_evidence(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            for path in (
+                ".travis.yml",
+                "examples/.travis.yml",
+                ".travis.yml.bak",
+                "travis.yml",
+                ".travis.yaml",
+                "infra/.travis.yml",
+                "vendor/.travis.yml",
+            ):
+                write_file(root, path)
+
+            inventory = repo_inventory.build_inventory(root)
+
+        data = json.loads(repo_inventory.render_json(inventory))
+        self.assertIn("vendor", data["ignored_directories"])
+        expected = [
+            (".travis.yml", "ci", "Travis CI configuration filename"),
+            ("infra", "deployment", "infrastructure or deployment directory name"),
+            ("infra/.travis.yml", "deployment", "configuration under infrastructure directory"),
+        ]
+        self.assertEqual(
+            [(item["path"], item["category"], item["evidence"]) for item in data["deployment_and_ci"]],
+            expected,
+        )
+        markdown = repo_inventory.render_markdown(inventory)
+        section = markdown.split("## Deployment and CI\n", 1)[1].split("\n## Tests", 1)[0]
+        self.assertEqual(
+            section.strip().splitlines()[2:],
+            [f"| {path} | {category} | {evidence} |" for path, category, evidence in expected],
+        )
+
     def test_buildkite_default_pipeline_paths_are_ci_evidence(self):
         default_paths = {
             stem + suffix
