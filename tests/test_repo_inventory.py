@@ -376,9 +376,15 @@ class RepositoryInventoryTests(unittest.TestCase):
 
     def test_go_workspace_manifests_in_json_and_markdown(self):
         manifests = {"go.work", "nested/go.work", "app/go.mod", "lib/go.mod"}
+        lockfiles = {
+            "lib/go.sum", "go.work.sum", "nested/go.work.sum", "app/GO.WORK.SUM",
+        }
+        lookalikes = {
+            "go.work.bak", "nested/notgo.work", "go.work.sum.bak", "nested/notgo.work.sum",
+        }
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
-            for path in manifests | {"lib/go.sum", "go.work.bak", "nested/notgo.work"}:
+            for path in manifests | lockfiles | lookalikes:
                 write_file(root, path)
 
             with redirect_stdout(io.StringIO()) as output:
@@ -388,14 +394,19 @@ class RepositoryInventoryTests(unittest.TestCase):
                 {item["path"]: item["ecosystem"] for item in inventory["manifests"]},
                 {path: "Go" for path in manifests},
             )
-            self.assertEqual(evidence_paths(inventory, "lockfiles"), {"lib/go.sum"})
+            self.assertEqual(
+                {item["path"]: item["ecosystem"] for item in inventory["lockfiles"]},
+                {path: "Go" for path in lockfiles},
+            )
 
             markdown = repo_inventory.render_markdown(inventory)
             for path in manifests:
                 self.assertIn(f"| {path} | manifest | Go |", markdown)
-            self.assertIn("| lib/go.sum | lockfile | Go |", markdown)
-            self.assertNotIn("| go.work.bak | manifest |", markdown)
-            self.assertNotIn("| nested/notgo.work | manifest |", markdown)
+            for path in lockfiles:
+                self.assertIn(f"| {path} | lockfile | Go |", markdown)
+            for path in lookalikes:
+                self.assertNotIn(f"| {path} | manifest |", markdown)
+                self.assertNotIn(f"| {path} | lockfile |", markdown)
 
     def test_pnpm_workspace_manifests_in_json_and_markdown(self):
         manifests = {
