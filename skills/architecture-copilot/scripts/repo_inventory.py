@@ -582,7 +582,7 @@ def _package_entry_targets(
     manifest_relative = _relative(path, scan.root)
     if existing is None:
         existing = {_relative(candidate, scan.root) for candidate in scan.files}
-    results: List[Tuple[str, str]] = []
+    fields_by_candidate: Dict[str, List[str]] = {}
     for field, raw_target in raw_targets:
         target = _normalise_manifest_target(manifest_relative, raw_target)
         if target is None:
@@ -600,13 +600,24 @@ def _package_entry_targets(
         )
         for candidate in candidates:
             if candidate in existing:
-                results.append(
-                    (
-                        candidate,
-                        "referenced by {0} field in {1}".format(field, manifest_relative),
-                    )
-                )
+                fields = fields_by_candidate.setdefault(candidate, [])
+                if field not in fields:
+                    fields.append(field)
                 break
+
+    results: List[Tuple[str, str]] = []
+    for candidate, fields in fields_by_candidate.items():
+        if len(fields) == 1:
+            reason = "referenced by {0} field in {1}".format(fields[0], manifest_relative)
+        elif len(fields) == 2:
+            reason = "referenced by {0} and {1} fields in {2}".format(
+                fields[0], fields[1], manifest_relative
+            )
+        else:
+            reason = "referenced by {0}, and {1} fields in {2}".format(
+                ", ".join(fields[:-1]), fields[-1], manifest_relative
+            )
+        results.append((candidate, reason))
     return results
 
 
