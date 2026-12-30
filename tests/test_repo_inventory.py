@@ -372,6 +372,38 @@ class RepositoryInventoryTests(unittest.TestCase):
             for path in ordinary:
                 self.assertNotIn(path, section)
 
+    def test_helm_chart_manifest_is_explicit_deployment_evidence(self):
+        charts = {"Chart.yaml", "services/web/Chart.yaml", "charts/api/Chart.yaml"}
+        ordinary = {
+            "Chart.yml", "lower/chart.yaml", "Chart.yaml.bak", "Chart.example.yaml",
+            "services/web/values.yaml", "services/web/Chart.yml",
+        }
+        generic = {"charts/api/values.yaml", "charts/api/Chart.yml"}
+        ignored = {"node_modules/pkg/Chart.yaml", ".git/Chart.yaml"}
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            for path in charts | ordinary | generic | ignored:
+                write_file(root, path)
+
+            inventory = repo_inventory.build_inventory(root)
+            expected = {path: "Helm chart manifest" for path in charts}
+            expected.update({
+                path: "configuration under infrastructure directory" for path in generic
+            })
+            expected["charts"] = "infrastructure or deployment directory name"
+            data = json.loads(repo_inventory.render_json(inventory))
+            self.assertEqual(data["summary"]["files_scanned"], len(charts | ordinary | generic))
+            self.assertEqual(
+                {item["path"]: item["evidence"] for item in data["deployment_and_ci"]},
+                expected,
+            )
+            markdown = repo_inventory.render_markdown(inventory)
+            section = markdown.split("## Deployment and CI\n", 1)[1].split("\n## Tests", 1)[0]
+            for path, reason in expected.items():
+                self.assertIn(f"| {path} | deployment | {reason} |", section)
+            for path in ordinary | ignored:
+                self.assertNotIn(f"| {path} |", section)
+
     def test_wrangler_json_configurations_are_deployment_evidence(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
