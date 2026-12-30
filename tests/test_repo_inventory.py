@@ -1610,5 +1610,129 @@ print(json.dumps({
             self.assertNotIn("docusaurus.config.ts.example", doc_section)
 
 
+
+    def test_readable_paths_differing_only_by_case_keep_a_stable_order(self):
+        # Simulate reversed filesystem enumeration order without requiring a
+        # case-sensitive filesystem so case-only ties produce identical JSON and
+        # Markdown regardless of directory iteration order.
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            root = Path(temporary_directory).resolve()
+            dir_names = ["docs", "Docs", "migrations", "Migrations", "tests", "Tests"]
+            file_names = [
+                "main.py",
+                "Main.py",
+                "dockerfile",
+                "Dockerfile",
+                "readme.md",
+                "README.md",
+            ]
+            nested_files = {
+                "docs": ["guide.md"],
+                "Docs": ["Guide.md"],
+                "migrations": ["001.sql"],
+                "Migrations": ["001.SQL"],
+                "tests": ["test_a.py"],
+                "Tests": ["test_b.py"],
+            }
+
+            # Keep case-distinct synthetic paths separate on case-insensitive filesystems.
+            all_dirs = set(dir_names)
+            all_files = set(file_names)
+            for d, flist in nested_files.items():
+                for f in flist:
+                    all_files.add(f"{d}/{f}")
+
+            def relative_name(path):
+                try:
+                    relative = path.relative_to(root)
+                except ValueError:
+                    return None
+                return relative.as_posix()
+
+            def run_with_order(reverse: bool):
+                d_order = list(reversed(dir_names)) if reverse else list(dir_names)
+                f_order = list(reversed(file_names)) if reverse else list(file_names)
+                top_children = [root / name for name in (d_order + f_order)]
+
+                def fake_walk(top, topdown=True, onerror=None, followlinks=False):
+                    root_dirs = list(d_order)
+                    yield str(root), root_dirs, list(f_order)
+                    for d in root_dirs:
+                        yield str(root / d), [], list(nested_files[d])
+
+                real_iterdir = Path.iterdir
+                real_is_dir = Path.is_dir
+                real_is_file = Path.is_file
+                real_is_symlink = Path.is_symlink
+
+                def fake_iterdir(self_path):
+                    if self_path == root:
+                        return iter(top_children)
+                    return real_iterdir(self_path)
+
+                def fake_is_dir(self_path):
+                    if self_path == root or relative_name(self_path) in all_dirs:
+                        return True
+                    if relative_name(self_path) in all_files:
+                        return False
+                    return real_is_dir(self_path)
+
+                def fake_is_file(self_path):
+                    if relative_name(self_path) in all_files:
+                        return True
+                    if relative_name(self_path) in all_dirs:
+                        return False
+                    return real_is_file(self_path)
+
+                def fake_is_symlink(self_path):
+                    if relative_name(self_path) in all_files or relative_name(self_path) in all_dirs:
+                        return False
+                    return real_is_symlink(self_path)
+
+                with (
+                    mock.patch("os.walk", fake_walk),
+                    mock.patch.object(Path, "iterdir", fake_iterdir),
+                    mock.patch.object(Path, "is_dir", fake_is_dir),
+                    mock.patch.object(Path, "is_file", fake_is_file),
+                    mock.patch.object(Path, "is_symlink", fake_is_symlink),
+                ):
+                    scan = repo_inventory.scan_repository(root)
+                    inventory = repo_inventory.build_inventory(root)
+                    return {
+                        "scan_files": [p.relative_to(root).as_posix() for p in scan.files],
+                        "scan_dirs": [p.relative_to(root).as_posix() for p in scan.directories],
+                        "inventory": inventory,
+                        "json": repo_inventory.render_json(inventory),
+                        "markdown": repo_inventory.render_markdown(inventory),
+                    }
+
+            forward = run_with_order(reverse=False)
+            backward = run_with_order(reverse=True)
+
+            self.assertEqual(forward["scan_files"], backward["scan_files"])
+            self.assertEqual(forward["scan_dirs"], backward["scan_dirs"])
+            self.assertEqual(forward["json"], backward["json"])
+            self.assertEqual(forward["markdown"], backward["markdown"])
+
+            # Distinct paths and counts stay intact (no deduplication).
+            self.assertEqual(forward["inventory"]["summary"]["files_scanned"], len(all_files))
+            self.assertEqual(
+                [item["path"] for item in forward["inventory"]["entry_candidates"]],
+                ["Main.py", "main.py"],
+            )
+            top_paths = [item["path"] for item in forward["inventory"]["top_level_structure"]]
+            self.assertLess(top_paths.index("Main.py"), top_paths.index("main.py"))
+            self.assertLess(top_paths.index("Docs"), top_paths.index("docs"))
+            data_paths = [item["path"] for item in forward["inventory"]["data_and_migrations"]]
+            self.assertLess(data_paths.index("Migrations"), data_paths.index("migrations"))
+            deploy_paths = [item["path"] for item in forward["inventory"]["deployment_and_ci"]]
+            self.assertEqual(deploy_paths, ["Dockerfile", "dockerfile"])
+            test_paths = [item["path"] for item in forward["inventory"]["tests"]]
+            self.assertLess(test_paths.index("Tests"), test_paths.index("tests"))
+            doc_paths = [item["path"] for item in forward["inventory"]["documentation"]]
+            self.assertLess(doc_paths.index("Docs"), doc_paths.index("docs"))
+            self.assertLess(doc_paths.index("README.md"), doc_paths.index("readme.md"))
+
+
 if __name__ == "__main__":
     unittest.main()
