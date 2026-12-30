@@ -770,6 +770,8 @@ def _deployment_and_ci(scan: RepositoryScan) -> List[JSONDict]:
             item = {"path": relative, "category": "deployment", "evidence": "container composition file"}
         elif suffix == ".tf" or name.endswith(".tf.json"):
             item = {"path": relative, "category": "deployment", "evidence": "Terraform configuration"}
+        elif path.name == "Chart.yaml":
+            item = {"path": relative, "category": "deployment", "evidence": "Helm chart manifest"}
         elif path.name in {"Pulumi.yaml", "Pulumi.yml"}:
             item = {"path": relative, "category": "deployment", "evidence": "Pulumi project configuration"}
         elif parts == (".railway", "railway.ts"):
