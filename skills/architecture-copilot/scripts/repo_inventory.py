@@ -144,6 +144,7 @@ MANIFEST_FILES: Mapping[str, str] = {
     "go.mod": "Go",
     "go.work": "Go",
     "mix.exs": "Elixir",
+    "module.bazel": "Bazel",
     "package.json": "Node.js",
     "package.swift": "Swift",
     "pipfile": "Python",
