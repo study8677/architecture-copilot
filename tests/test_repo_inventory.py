@@ -1167,6 +1167,41 @@ class RepositoryInventoryTests(unittest.TestCase):
             self.assertIn("| Zig | 2 | 30 | 66.7% |", markdown)
             self.assertIn("| Python | 1 | 50 | 33.3% |", markdown)
 
+    def test_language_distribution_counts_groovy_and_gradle_scripts(self):
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            root = Path(temporary_directory)
+            write_file(root, "main.groovy", "x" * 10)
+            write_file(root, "src/Worker.GROOVY", "x" * 20)
+            write_file(root, "build.gradle", "x" * 30)
+            write_file(root, "scripts/custom.GRADLE", "x" * 40)
+            write_file(root, "app/build.gradle.kts", "x" * 50)
+            write_file(root, "helper.py", "x" * 60)
+            write_file(root, "sample.gradle.example", "x" * 70)
+            write_file(root, "sample.groovy.bak", "x" * 80)
+            write_file(root, "node_modules/ignored.groovy", "x" * 90)
+
+            inventory = repo_inventory.build_inventory(root)
+            expected = [
+                {"language": "Groovy", "files": 4, "bytes": 100, "share_percent": 66.7},
+                {"language": "Python", "files": 1, "bytes": 60, "share_percent": 16.7},
+                {"language": "Kotlin", "files": 1, "bytes": 50, "share_percent": 16.7},
+            ]
+            self.assertEqual(inventory["summary"]["files_scanned"], 8)
+            self.assertEqual(
+                json.loads(repo_inventory.render_json(inventory))["language_distribution"],
+                expected,
+            )
+            self.assertEqual(
+                evidence_paths(inventory, "manifests"),
+                {"build.gradle", "app/build.gradle.kts"},
+            )
+            markdown = repo_inventory.render_markdown(inventory)
+            for row in expected:
+                self.assertIn(
+                    f"| {row['language']} | {row['files']} | {row['bytes']} | {row['share_percent']}% |",
+                    markdown,
+                )
+
     def test_language_distribution_counts_fsharp_signature_files(self):
         with tempfile.TemporaryDirectory() as temporary_directory:
             root = Path(temporary_directory)

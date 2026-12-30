@@ -77,6 +77,8 @@ LANGUAGE_EXTENSIONS: Mapping[str, str] = {
     ".fsi": "F#",
     ".fsx": "F#",
     ".go": "Go",
+    ".gradle": "Groovy",
+    ".groovy": "Groovy",
     ".h": "C/C++ Header",
     ".hh": "C/C++ Header",
     ".hpp": "C/C++ Header",
