@@ -308,6 +308,10 @@ def _relative(path: Path, root: Path) -> str:
     return path.relative_to(root).as_posix()
 
 
+def _path_sort_key(value: str) -> Tuple[str, str]:
+    return (value.casefold(), value)
+
+
 def _is_python_virtualenv(directory: Path) -> bool:
     marker = directory / PYTHON_VIRTUALENV_MARKER
     try:
@@ -350,7 +354,7 @@ def scan_repository(root: Union[str, Path]) -> RepositoryScan:
         current_path = Path(current)
         kept_directories: List[str] = []
 
-        for name in sorted(dirnames, key=str.casefold):
+        for name in sorted(dirnames, key=_path_sort_key):
             candidate = current_path / name
             relative = _relative(candidate, root_path)
             if name.casefold() in IGNORED_DIRECTORY_NAMES:
@@ -366,7 +370,7 @@ def scan_repository(root: Union[str, Path]) -> RepositoryScan:
 
         dirnames[:] = kept_directories
 
-        for name in sorted(filenames, key=str.casefold):
+        for name in sorted(filenames, key=_path_sort_key):
             candidate = current_path / name
             if candidate.is_symlink():
                 continue
@@ -378,13 +382,15 @@ def scan_repository(root: Union[str, Path]) -> RepositoryScan:
 
     return RepositoryScan(
         root=root_path,
-        files=tuple(sorted(files, key=lambda path: _relative(path, root_path).casefold())),
-        directories=tuple(
-            sorted(directories, key=lambda path: _relative(path, root_path).casefold())
+        files=tuple(
+            sorted(files, key=lambda path: _path_sort_key(_relative(path, root_path)))
         ),
-        ignored_directories=tuple(sorted(ignored, key=lambda path: (path.casefold(), path))),
+        directories=tuple(
+            sorted(directories, key=lambda path: _path_sort_key(_relative(path, root_path)))
+        ),
+        ignored_directories=tuple(sorted(ignored, key=_path_sort_key)),
         unreadable_directories=tuple(
-            sorted(unreadable, key=lambda path: (path.casefold(), path))
+            sorted(unreadable, key=_path_sort_key)
         ),
     )
 
@@ -407,7 +413,7 @@ def _top_level_structure(scan: RepositoryScan) -> List[JSONDict]:
 
     entries: List[JSONDict] = []
     try:
-        children = sorted(scan.root.iterdir(), key=lambda path: path.name.casefold())
+        children = sorted(scan.root.iterdir(), key=lambda path: _path_sort_key(path.name))
     except OSError:
         children = []
 
@@ -632,7 +638,7 @@ def _entry_candidates(scan: RepositoryScan) -> List[JSONDict]:
     return [
         {"path": path, "evidence": score_and_reason[1]}
         for path, score_and_reason in sorted(
-            candidates.items(), key=lambda item: (-item[1][0], item[0].casefold())
+            candidates.items(), key=lambda item: (-item[1][0], *_path_sort_key(item[0]))
         )
     ]
 
@@ -658,7 +664,7 @@ def _data_and_migrations(scan: RepositoryScan) -> List[JSONDict]:
         if reason is not None:
             evidence[relative] = {"path": relative, "type": "file", "evidence": reason}
 
-    return [evidence[path] for path in sorted(evidence, key=str.casefold)]
+    return [evidence[path] for path in sorted(evidence, key=_path_sort_key)]
 
 
 def _deployment_and_ci(scan: RepositoryScan) -> List[JSONDict]:
@@ -752,7 +758,7 @@ def _deployment_and_ci(scan: RepositoryScan) -> List[JSONDict]:
         if item is not None:
             evidence[relative] = item
 
-    return [evidence[path] for path in sorted(evidence, key=str.casefold)]
+    return [evidence[path] for path in sorted(evidence, key=_path_sort_key)]
 
 
 def _is_test_filename(name: str) -> bool:
@@ -800,7 +806,7 @@ def _test_evidence(scan: RepositoryScan) -> List[JSONDict]:
             continue
         evidence[relative] = {"path": relative, "type": "file", "evidence": reason}
 
-    return [evidence[path] for path in sorted(evidence, key=str.casefold)]
+    return [evidence[path] for path in sorted(evidence, key=_path_sort_key)]
 
 
 def _documentation_evidence(scan: RepositoryScan) -> List[JSONDict]:
@@ -836,7 +842,7 @@ def _documentation_evidence(scan: RepositoryScan) -> List[JSONDict]:
         if reason is not None:
             evidence[relative] = {"path": relative, "type": "file", "evidence": reason}
 
-    return [evidence[path] for path in sorted(evidence, key=str.casefold)]
+    return [evidence[path] for path in sorted(evidence, key=_path_sort_key)]
 
 
 def build_inventory(root: Union[str, Path]) -> JSONDict:
