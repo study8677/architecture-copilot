@@ -1635,11 +1635,19 @@ print(json.dumps({
                 "Tests": ["test_b.py"],
             }
 
-            all_dirs = {root / d for d in dir_names}
-            all_files = {root / f for f in file_names}
+            # Keep case-distinct synthetic paths separate on case-insensitive filesystems.
+            all_dirs = set(dir_names)
+            all_files = set(file_names)
             for d, flist in nested_files.items():
                 for f in flist:
-                    all_files.add(root / d / f)
+                    all_files.add(f"{d}/{f}")
+
+            def relative_name(path):
+                try:
+                    relative = path.relative_to(root)
+                except ValueError:
+                    return None
+                return relative.as_posix()
 
             def run_with_order(reverse: bool):
                 d_order = list(reversed(dir_names)) if reverse else list(dir_names)
@@ -1663,21 +1671,21 @@ print(json.dumps({
                     return real_iterdir(self_path)
 
                 def fake_is_dir(self_path):
-                    if self_path == root or self_path in all_dirs:
+                    if self_path == root or relative_name(self_path) in all_dirs:
                         return True
-                    if self_path in all_files:
+                    if relative_name(self_path) in all_files:
                         return False
                     return real_is_dir(self_path)
 
                 def fake_is_file(self_path):
-                    if self_path in all_files:
+                    if relative_name(self_path) in all_files:
                         return True
-                    if self_path in all_dirs:
+                    if relative_name(self_path) in all_dirs:
                         return False
                     return real_is_file(self_path)
 
                 def fake_is_symlink(self_path):
-                    if self_path in all_files or self_path in all_dirs:
+                    if relative_name(self_path) in all_files or relative_name(self_path) in all_dirs:
                         return False
                     return real_is_symlink(self_path)
 
