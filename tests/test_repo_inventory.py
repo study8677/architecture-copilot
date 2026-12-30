@@ -1288,6 +1288,172 @@ class RepositoryInventoryTests(unittest.TestCase):
                 ],
             )
 
+    def test_package_root_export_map_entry_candidates(self):
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            root = Path(temporary_directory)
+            # Root decoy sharing the same relative path as the nested package export
+            write_file(root, "src/public.js", "export const decoy = true;\n")
+            # Root package with a simple root export map
+            write_file(root, "src/root.js", "export const root = true;\n")
+            write_file(
+                root,
+                "package.json",
+                json.dumps({"name": "root", "exports": {".": "./src/root.js"}}),
+            )
+            # Nested package with a simple root export map
+            write_file(root, "packages/ui/src/public.js", "export const ui = true;\n")
+            write_file(
+                root,
+                "packages/ui/package.json",
+                json.dumps({"name": "ui", "exports": {".": "./src/public.js"}}),
+            )
+            # Nested package with simple string export alongside root export maps
+            write_file(root, "packages/str/src/public.js", "export const s = true;\n")
+            write_file(
+                root,
+                "packages/str/package.json",
+                json.dumps({"name": "str", "exports": "./src/public.js"}),
+            )
+            # Root export map with an additional subpath key only recognizes "."
+            write_file(root, "packages/sub/src/public.js", "export const sub = true;\n")
+            write_file(root, "packages/sub/src/utils.js", "export const utils = true;\n")
+            write_file(
+                root,
+                "packages/sub/package.json",
+                json.dumps(
+                    {
+                        "name": "sub",
+                        "exports": {".": "./src/public.js", "./utils": "./src/utils.js"},
+                    }
+                ),
+            )
+            # Missing file target is ignored
+            write_file(
+                root,
+                "packages/missing/package.json",
+                json.dumps({"name": "missing", "exports": {".": "./src/missing.js"}}),
+            )
+            # Extensionless target does not fall back to .js sibling
+            write_file(root, "packages/ext/src/public.js", "export const ext = true;\n")
+            write_file(
+                root,
+                "packages/ext/package.json",
+                json.dumps({"name": "ext", "exports": {".": "./src/public"}}),
+            )
+            # Directory target does not fall back to index.js
+            write_file(root, "packages/dir/entry/index.js", "export const dir = true;\n")
+            write_file(
+                root,
+                "packages/dir/package.json",
+                json.dumps({"name": "dir", "exports": {".": "./entry"}}),
+            )
+            # Ignored path target is excluded
+            write_file(root, "packages/ign/dist/public.js", "export const ign = true;\n")
+            write_file(
+                root,
+                "packages/ign/package.json",
+                json.dumps({"name": "ign", "exports": {".": "./dist/public.js"}}),
+            )
+            # Unsupported nested condition object, array, wildcard, and mixed keys
+            write_file(root, "packages/cond/src/esm.js", "export const esm = true;\n")
+            write_file(
+                root,
+                "packages/cond/package.json",
+                json.dumps({"name": "cond", "exports": {".": {"import": "./src/esm.js"}}}),
+            )
+            write_file(root, "packages/arr/src/a.js", "export const a = true;\n")
+            write_file(
+                root,
+                "packages/arr/package.json",
+                json.dumps({"name": "arr", "exports": {".": ["./src/a.js"]}}),
+            )
+            write_file(root, "packages/wild/src/foo.js", "export const foo = true;\n")
+            write_file(
+                root,
+                "packages/wild/package.json",
+                json.dumps({"name": "wild", "exports": {".": "./src/*.js"}}),
+            )
+            write_file(root, "packages/mixed/src/public.js", "export const m = true;\n")
+            write_file(root, "packages/mixed/src/esm.js", "export const e = true;\n")
+            write_file(
+                root,
+                "packages/mixed/package.json",
+                json.dumps(
+                    {
+                        "name": "mixed",
+                        "exports": {".": "./src/public.js", "import": "./src/esm.js"},
+                    }
+                ),
+            )
+            # Target escaping repository root is rejected
+            write_file(
+                root,
+                "packages/escape/package.json",
+                json.dumps({"name": "escape", "exports": {".": "../../../outside.js"}}),
+            )
+            # Duplicate entries preserve main > exports > bin evidence ordering
+            write_file(root, "packages/dup-main/src/shared.js", "export const d1 = true;\n")
+            write_file(
+                root,
+                "packages/dup-main/package.json",
+                json.dumps(
+                    {
+                        "name": "dup-main",
+                        "main": "./src/shared.js",
+                        "exports": {".": "./src/shared.js"},
+                    }
+                ),
+            )
+            write_file(root, "packages/dup-bin/src/shared.js", "export const d2 = true;\n")
+            write_file(
+                root,
+                "packages/dup-bin/package.json",
+                json.dumps(
+                    {
+                        "name": "dup-bin",
+                        "exports": {".": "./src/shared.js"},
+                        "bin": "./src/shared.js",
+                    }
+                ),
+            )
+            # Lower-ranked conventional entry stays after manifest entries
+            write_file(root, "src/server.js", "export const server = true;\n")
+
+            inventory = repo_inventory.build_inventory(root)
+            self.assertEqual(
+                inventory["entry_candidates"],
+                [
+                    {
+                        "path": "packages/dup-bin/src/shared.js",
+                        "evidence": "referenced by exports field in packages/dup-bin/package.json",
+                    },
+                    {
+                        "path": "packages/dup-main/src/shared.js",
+                        "evidence": "referenced by main field in packages/dup-main/package.json",
+                    },
+                    {
+                        "path": "packages/str/src/public.js",
+                        "evidence": "referenced by exports field in packages/str/package.json",
+                    },
+                    {
+                        "path": "packages/sub/src/public.js",
+                        "evidence": "referenced by exports field in packages/sub/package.json",
+                    },
+                    {
+                        "path": "packages/ui/src/public.js",
+                        "evidence": "referenced by exports field in packages/ui/package.json",
+                    },
+                    {
+                        "path": "src/root.js",
+                        "evidence": "referenced by exports field in package.json",
+                    },
+                    {
+                        "path": "src/server.js",
+                        "evidence": "common server entry filename",
+                    },
+                ],
+            )
+
     def test_package_bin_requires_an_exact_file_without_affecting_main(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)

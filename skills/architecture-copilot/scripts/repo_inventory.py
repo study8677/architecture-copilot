@@ -554,10 +554,20 @@ def _package_entry_targets(
         return []
 
     raw_targets: List[Tuple[str, str]] = []
-    for field in ("main", "module", "exports"):
+    for field in ("main", "module"):
         value = payload.get(field)
         if isinstance(value, str):
             raw_targets.append((field, value))
+
+    exports_value = payload.get("exports")
+    if isinstance(exports_value, str):
+        raw_targets.append(("exports", exports_value))
+    elif isinstance(exports_value, dict) and all(
+        isinstance(key, str) and key.startswith(".") for key in exports_value
+    ):
+        root_export = exports_value.get(".")
+        if isinstance(root_export, str):
+            raw_targets.append(("exports", root_export))
 
     bin_value = payload.get("bin")
     if isinstance(bin_value, str):
