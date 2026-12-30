@@ -500,6 +500,48 @@ class RepositoryInventoryTests(unittest.TestCase):
                 {path: ".NET" for path in manifests},
             )
 
+    def test_ruby_gemspec_manifests_in_json_and_markdown(self):
+        manifests = {
+            "example.gemspec",
+            "nested/other.gemspec",
+            "GEM.GEMSPEC",
+            "Gemfile",
+            "nested/Gemfile",
+        }
+        lockfiles = {"Gemfile.lock", "nested/Gemfile.lock"}
+        excluded = {
+            ".gemspec",
+            "example.gemspec.bak",
+            "nested/example.gemspec~",
+            "vendor/ignored.gemspec",
+            "node_modules/pkg/ignored.gemspec",
+        }
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            for path in manifests | lockfiles | excluded:
+                write_file(root, path)
+
+            with redirect_stdout(io.StringIO()) as output:
+                self.assertEqual(repo_inventory.main([str(root), "--format", "json"]), 0)
+            inventory = json.loads(output.getvalue())
+            self.assertEqual(
+                {item["path"]: item["ecosystem"] for item in inventory["manifests"]},
+                {path: "Ruby" for path in manifests},
+            )
+            self.assertEqual(
+                {item["path"]: item["ecosystem"] for item in inventory["lockfiles"]},
+                {path: "Ruby" for path in lockfiles},
+            )
+
+            markdown = repo_inventory.render_markdown(inventory)
+            for path in manifests:
+                self.assertIn(f"| {path} | manifest | Ruby |", markdown)
+            for path in lockfiles:
+                self.assertIn(f"| {path} | lockfile | Ruby |", markdown)
+            for path in excluded:
+                self.assertNotIn(f"| {path} | manifest |", markdown)
+                self.assertNotIn(f"| {path} | lockfile |", markdown)
+
     def test_go_workspace_manifests_in_json_and_markdown(self):
         manifests = {"go.work", "nested/go.work", "app/go.mod", "lib/go.mod"}
         lockfiles = {
