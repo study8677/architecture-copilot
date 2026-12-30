@@ -73,6 +73,7 @@ LANGUAGE_EXTENSIONS: Mapping[str, str] = {
     ".exs": "Elixir",
     ".fish": "Shell",
     ".fs": "F#",
+    ".fsi": "F#",
     ".fsx": "F#",
     ".go": "Go",
     ".h": "C/C++ Header",
