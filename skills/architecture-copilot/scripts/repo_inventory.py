@@ -95,6 +95,7 @@ LANGUAGE_EXTENSIONS: Mapping[str, str] = {
     ".lua": "Lua",
     ".markdown": "Markdown",
     ".md": "Markdown",
+    ".mdx": "MDX",
     ".mjs": "JavaScript",
     ".mm": "Objective-C++",
     ".m": "Objective-C",
