@@ -1018,6 +1018,34 @@ class RepositoryInventoryTests(unittest.TestCase):
                 self.assertIn("| F# | 4 | 64 | 80.0% |", markdown)
                 self.assertIn("| Python | 1 | 16 | 20.0% |", markdown)
 
+    def test_language_distribution_counts_python_type_stubs(self):
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            root = Path(temporary_directory)
+            write_file(root, "main.py", "x" * 10)
+            write_file(root, "src/types.pyi", "x" * 20)
+            write_file(root, "src/other.PYI", "x" * 30)
+            write_file(root, "stubs.pyi.example", "x" * 100)
+            write_file(root, "other.ts", "x" * 40)
+            write_file(root, "node_modules/vendor.pyi", "x" * 200)
+
+            with self.subTest(format="json"), redirect_stdout(io.StringIO()) as output:
+                self.assertEqual(repo_inventory.main([str(root), "--format", "json"]), 0)
+                inventory = json.loads(output.getvalue())
+                self.assertEqual(inventory["summary"]["files_scanned"], 5)
+                self.assertEqual(
+                    inventory["language_distribution"],
+                    [
+                        {"language": "Python", "files": 3, "bytes": 60, "share_percent": 75.0},
+                        {"language": "TypeScript", "files": 1, "bytes": 40, "share_percent": 25.0},
+                    ],
+                )
+
+            with self.subTest(format="markdown"), redirect_stdout(io.StringIO()) as output:
+                self.assertEqual(repo_inventory.main([str(root), "--format", "markdown"]), 0)
+                markdown = output.getvalue()
+                self.assertIn("| Python | 3 | 60 | 75.0% |", markdown)
+                self.assertIn("| TypeScript | 1 | 40 | 25.0% |", markdown)
+
     def test_visual_basic_sources_and_dotnet_manifest_in_mixed_project(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
