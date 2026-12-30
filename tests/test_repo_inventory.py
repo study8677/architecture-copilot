@@ -164,7 +164,15 @@ class RepositoryInventoryTests(unittest.TestCase):
 
             inventory = repo_inventory.build_inventory(root)
             json_tests = json.loads(repo_inventory.render_json(inventory))["tests"]
-            expected_paths = configs + ["jest.config.ts"]
+            expected_paths = [
+                "apps/web/vitest.config.cjs",
+                "apps/web/vitest.config.cts",
+                "apps/web/vitest.config.mjs",
+                "apps/web/VITEST.CONFIG.MTS",
+                "jest.config.ts",
+                "vitest.config.js",
+                "vitest.config.ts",
+            ]
             self.assertEqual(
                 json_tests,
                 [
