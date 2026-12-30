@@ -102,6 +102,46 @@ class RepositoryInventoryTests(unittest.TestCase):
                 "docs/architecture.md", evidence_paths(inventory, "documentation")
             )
 
+    def test_cypress_configuration_filenames_are_test_evidence(self):
+        configs = [
+            "apps/web/cypress.config.cjs",
+            "apps/web/cypress.config.cts",
+            "apps/web/cypress.config.mjs",
+            "apps/web/CYPRESS.CONFIG.MTS",
+            "cypress.config.js",
+            "cypress.config.ts",
+        ]
+        lookalikes = [
+            "apps/web/cypress.config.ts.bak",
+            "cypress.config.example.js",
+            "cypress.json",
+            "node_modules/pkg/cypress.config.ts",
+        ]
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            root = Path(temporary_directory)
+            for path in configs + lookalikes + ["vitest.config.ts"]:
+                write_file(root, path)
+
+            inventory = repo_inventory.build_inventory(root)
+            json_tests = json.loads(repo_inventory.render_json(inventory))["tests"]
+            expected_paths = configs + ["vitest.config.ts"]
+            self.assertEqual(
+                json_tests,
+                [
+                    {"path": path, "type": "file", "evidence": "test framework configuration"}
+                    for path in expected_paths
+                ],
+            )
+            markdown_rows = [
+                line
+                for line in repo_inventory.render_markdown(inventory).splitlines()
+                if line.endswith("| test framework configuration |")
+            ]
+            self.assertEqual(
+                markdown_rows,
+                [f"| {path} | file | test framework configuration |" for path in expected_paths],
+            )
+
     def test_javascript_framework_routes_are_ranked_once_at_any_depth(self):
         for prefix in ("", "apps/web/"):
             with self.subTest(prefix=prefix), tempfile.TemporaryDirectory() as directory:
