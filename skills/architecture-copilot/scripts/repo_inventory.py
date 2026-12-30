@@ -98,6 +98,7 @@ LANGUAGE_EXTENSIONS: Mapping[str, str] = {
     ".pm": "Perl",
     ".proto": "Protocol Buffers",
     ".py": "Python",
+    ".pyi": "Python",
     ".r": "R",
     ".rb": "Ruby",
     ".rs": "Rust",
