@@ -133,6 +133,44 @@ class RepositoryInventoryTests(unittest.TestCase):
                     + [item for item in expected if item[0] != target],
                 )
 
+    def test_cargo_bin_layout_requires_a_root_manifest(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            for path in (
+                "src/main.rs",
+                "src/bin/check.rs",
+                "src/bin/render/main.rs",
+                "src/bin/render/helper.rs",
+                "src/bin/README.md",
+                "src/bin/check.rs.bak",
+                "docs/src/bin/example.rs",
+                "nested/Cargo.toml",
+                "target/src/bin/ignored/main.rs",
+            ):
+                write_file(root, path)
+
+            def assert_candidates(expected):
+                inventory = repo_inventory.build_inventory(root)
+                data = json.loads(repo_inventory.render_json(inventory))
+                self.assertEqual(
+                    [(item["path"], item["evidence"]) for item in data["entry_candidates"]],
+                    expected,
+                )
+                self.assertIn("target", data["ignored_directories"])
+                markdown = repo_inventory.render_markdown(inventory)
+                section = markdown.split("## Entry candidates\n", 1)[1].split("\n## ", 1)[0]
+                self.assertEqual(
+                    section.strip().splitlines()[2:],
+                    [f"| {path} | {evidence} |" for path, evidence in expected],
+                )
+
+            main = ("src/main.rs", "Rust binary entry at src/main.rs")
+            assert_candidates([main, ("src/bin/render/main.rs", "Rust executable entry filename")])
+
+            write_file(root, "Cargo.toml")
+            reason = "conventional Cargo binary layout under src/bin"
+            assert_candidates([("src/bin/check.rs", reason), ("src/bin/render/main.rs", reason), main])
+
     def test_documentation_filename_prefix_alone_is_not_evidence(self):
         source = {
             "src/designTokens.ts", "src/security.py", "src/agents.js",
