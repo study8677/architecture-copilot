@@ -68,6 +68,7 @@ LANGUAGE_EXTENSIONS: Mapping[str, str] = {
     ".cxx": "C++",
     ".dart": "Dart",
     ".eex": "Elixir",
+    ".erl": "Erlang",
     ".ex": "Elixir",
     ".exs": "Elixir",
     ".fish": "Shell",
@@ -247,8 +248,12 @@ TEST_CONFIG_NAMES: Set[str] = {
     ".pytest.ini",
     ".pytest.toml",
     "conftest.py",
+    "jest.config.cjs",
+    "jest.config.cts",
     "jest.config.js",
+    "jest.config.json",
     "jest.config.mjs",
+    "jest.config.mts",
     "jest.config.ts",
     "playwright.config.js",
     "playwright.config.ts",
@@ -710,6 +715,8 @@ def _deployment_and_ci(scan: RepositoryScan) -> List[JSONDict]:
             item = {"path": relative, "category": "deployment", "evidence": "container composition file"}
         elif suffix == ".tf" or name.endswith(".tf.json"):
             item = {"path": relative, "category": "deployment", "evidence": "Terraform configuration"}
+        elif path.name in {"Pulumi.yaml", "Pulumi.yml"}:
+            item = {"path": relative, "category": "deployment", "evidence": "Pulumi project configuration"}
         elif parts == (".railway", "railway.ts"):
             item = {"path": relative, "category": "deployment", "evidence": "deployment platform configuration"}
         elif name in {
@@ -822,7 +829,7 @@ def _documentation_evidence(scan: RepositoryScan) -> List[JSONDict]:
             reason = "well-known project documentation filename"
         elif suffix in DOCUMENTATION_MARKUP_SUFFIXES:
             reason = "documentation markup file"
-        elif lower_name in {"docusaurus.config.js", "mkdocs.yml", "mkdocs.yaml"}:
+        elif lower_name in {"docusaurus.config.js", "docusaurus.config.ts", "mkdocs.yml", "mkdocs.yaml"}:
             reason = "documentation site configuration"
         if reason is not None:
             evidence[relative] = {"path": relative, "type": "file", "evidence": reason}
