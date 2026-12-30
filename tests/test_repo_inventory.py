@@ -919,6 +919,31 @@ class RepositoryInventoryTests(unittest.TestCase):
                 ],
             )
 
+    def test_language_distribution_counts_python_stubs(self):
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            root = Path(temporary_directory)
+            write_file(root, "server.py", "x" * 10)
+            write_file(root, "src/worker.PYI", "x" * 20)
+            write_file(root, "defs.pyi", "x" * 30)
+            write_file(root, "module.pyi.example", "x" * 40)
+            write_file(root, "other.js", "x" * 50)
+
+            write_file(root, "node_modules/ignored.pyi", "x" * 60)
+
+            inventory = repo_inventory.build_inventory(root)
+            distribution = [
+                {"language": "Python", "files": 3, "bytes": 60, "share_percent": 75.0},
+                {"language": "JavaScript", "files": 1, "bytes": 50, "share_percent": 25.0},
+            ]
+            self.assertEqual(inventory["summary"]["files_scanned"], 5)
+            self.assertEqual(
+                json.loads(repo_inventory.render_json(inventory))["language_distribution"],
+                distribution,
+            )
+            markdown = repo_inventory.render_markdown(inventory)
+            self.assertIn("| Python | 3 | 60 | 75.0% |", markdown)
+            self.assertIn("| JavaScript | 1 | 50 | 25.0% |", markdown)
+
     def test_language_distribution_counts_erlang_modules_and_headers(self):
         with tempfile.TemporaryDirectory() as temporary_directory:
             root = Path(temporary_directory)
