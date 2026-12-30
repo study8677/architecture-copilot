@@ -1984,6 +1984,33 @@ class RepositoryInventoryTests(unittest.TestCase):
             self.assertEqual(reasons.get(generic_test_path), "file under test directory")
             self.assertIn(f"| {generic_test_path} | file | file under test directory |", markdown_tests)
 
+    def test_playwright_config_module_extensions_are_test_framework_evidence(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            configs = [
+                f"{prefix}playwright.config.{ext}"
+                for prefix in ("", "apps/web/")
+                for ext in ("js", "ts", "cjs", "cts", "mjs", "mts")
+            ]
+            configs.append("tests/Playwright.Config.MTS")
+            generic = "tests/playwright.config.ts.bak"
+            excluded = ["node_modules/playwright.config.cts", "playwright.config.mjs.bak", "playwright.config.json"]
+            for path in configs + [generic] + excluded:
+                write_file(root, path)
+
+            inventory = repo_inventory.build_inventory(root)
+            evidence = {item["path"]: item["evidence"] for item in inventory["tests"]}
+            markdown = repo_inventory.render_markdown(inventory).split("## Tests\n", 1)[1]
+            for path in configs:
+                self.assertEqual(evidence.get(path), "test framework configuration", path)
+                self.assertIn(f"| {path} | file | test framework configuration |", markdown)
+            self.assertEqual(evidence.get(generic), "file under test directory")
+            self.assertIn(f"| {generic} | file | file under test directory |", markdown)
+            for path in excluded:
+                self.assertNotIn(path, evidence)
+                self.assertNotIn(path, markdown)
+            self.assertEqual(inventory["tests"], repo_inventory.build_inventory(root)["tests"])
+
     def test_top_level_bin_index_files_keep_bin_evidence(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
