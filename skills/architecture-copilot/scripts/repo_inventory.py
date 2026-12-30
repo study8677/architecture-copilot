@@ -741,6 +741,8 @@ def _deployment_and_ci(scan: RepositoryScan) -> List[JSONDict]:
             "wrangler.toml",
         }:
             item = {"path": relative, "category": "deployment", "evidence": "deployment platform configuration"}
+        elif path.name in {"kustomization.yaml", "kustomization.yml", "Kustomization"}:
+            item = {"path": relative, "category": "deployment", "evidence": "Kustomize configuration"}
         elif any(part in infrastructure_directories for part in parts[:-1]) and suffix in {
             ".json",
             ".toml",
