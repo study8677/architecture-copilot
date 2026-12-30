@@ -1177,7 +1177,7 @@ class RepositoryInventoryTests(unittest.TestCase):
                 {"path": "packages/api/entry.ts", "evidence": "referenced by module field in packages/api/package.json"},
                 {"path": "packages/api/tools/run.js", "evidence": "referenced by bin field in packages/api/package.json"},
                 {"path": "packages/ui/src/public.js", "evidence": "referenced by exports field in packages/ui/package.json"},
-                {"path": "src/boot.js", "evidence": "referenced by main field in package.json"},
+                {"path": "src/boot.js", "evidence": "referenced by main and exports fields in package.json"},
                 {"path": "src/server.js", "evidence": "common server entry filename"},
             ])
             self.assertLessEqual(relative.call_count, 2 * len(scan.files) + len(manifests))
@@ -1271,7 +1271,7 @@ class RepositoryInventoryTests(unittest.TestCase):
                 [
                     {
                         "path": "packages/both/src/shared.js",
-                        "evidence": "referenced by main field in packages/both/package.json",
+                        "evidence": "referenced by main and exports fields in packages/both/package.json",
                     },
                     {
                         "path": "packages/legacy/lib/entry.js",
@@ -1425,11 +1425,11 @@ class RepositoryInventoryTests(unittest.TestCase):
                 [
                     {
                         "path": "packages/dup-bin/src/shared.js",
-                        "evidence": "referenced by exports field in packages/dup-bin/package.json",
+                        "evidence": "referenced by exports and bin fields in packages/dup-bin/package.json",
                     },
                     {
                         "path": "packages/dup-main/src/shared.js",
-                        "evidence": "referenced by main field in packages/dup-main/package.json",
+                        "evidence": "referenced by main and exports fields in packages/dup-main/package.json",
                     },
                     {
                         "path": "packages/str/src/public.js",
@@ -2139,6 +2139,100 @@ print(json.dumps({
             self.assertIn(f"| AsciiDoc | 3 | {asciidoc_bytes} | 42.9% |", section)
             self.assertIn(f"| Markdown | 3 | {markdown_bytes} | 42.9% |", section)
             self.assertIn(f"| Python | 1 | {python_bytes} | 14.3% |", section)
+
+    def test_package_overlapping_main_and_root_exports_preserves_both_evidence(self):
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            root = Path(temporary_directory)
+            # 1. Root package: main + string exports pointing to the same file
+            write_file(root, "src/public.js", "export const root = true;\n")
+            write_file(
+                root,
+                "package.json",
+                json.dumps(
+                    {
+                        "name": "root-pkg",
+                        "main": "./src/public.js",
+                        "exports": "./src/public.js",
+                    }
+                ),
+            )
+            # 2. Nested package: main + root export map pointing to the same file
+            write_file(root, "packages/map/src/public.js", "export const mapped = true;\n")
+            write_file(
+                root,
+                "packages/map/package.json",
+                json.dumps(
+                    {
+                        "name": "map-pkg",
+                        "main": "./src/public.js",
+                        "exports": {".": "./src/public.js"},
+                    }
+                ),
+            )
+            # 3. Nested package: distinct main and exports targets remain separate candidates
+            write_file(root, "packages/split/src/cjs.js", "module.exports = {};\n")
+            write_file(root, "packages/split/src/esm.js", "export const esm = true;\n")
+            write_file(
+                root,
+                "packages/split/package.json",
+                json.dumps(
+                    {
+                        "name": "split-pkg",
+                        "main": "./src/cjs.js",
+                        "exports": {".": "./src/esm.js"},
+                    }
+                ),
+            )
+            # 4. Main-only control stays single-field wording
+            write_file(root, "packages/main-only/index.js", "module.exports = {};\n")
+            write_file(
+                root,
+                "packages/main-only/package.json",
+                json.dumps({"name": "main-only", "main": "./index.js"}),
+            )
+
+            expected = [
+                {
+                    "path": "packages/main-only/index.js",
+                    "evidence": "referenced by main field in packages/main-only/package.json",
+                },
+                {
+                    "path": "packages/map/src/public.js",
+                    "evidence": "referenced by main and exports fields in packages/map/package.json",
+                },
+                {
+                    "path": "packages/split/src/cjs.js",
+                    "evidence": "referenced by main field in packages/split/package.json",
+                },
+                {
+                    "path": "packages/split/src/esm.js",
+                    "evidence": "referenced by exports field in packages/split/package.json",
+                },
+                {
+                    "path": "src/public.js",
+                    "evidence": "referenced by main and exports fields in package.json",
+                },
+            ]
+
+            json_out = io.StringIO()
+            with redirect_stdout(json_out):
+                self.assertEqual(repo_inventory.main([str(root), "--format", "json"]), 0)
+            payload = json.loads(json_out.getvalue())
+            self.assertEqual(payload["entry_candidates"], expected)
+
+            md_out = io.StringIO()
+            with redirect_stdout(md_out):
+                self.assertEqual(repo_inventory.main([str(root), "--format", "markdown"]), 0)
+            markdown = md_out.getvalue()
+            self.assertIn("referenced by main and exports fields in package.json", markdown)
+            self.assertIn(
+                "referenced by main and exports fields in packages/map/package.json",
+                markdown,
+            )
+            self.assertIn(
+                "referenced by main field in packages/main-only/package.json",
+                markdown,
+            )
 
 
 if __name__ == "__main__":
