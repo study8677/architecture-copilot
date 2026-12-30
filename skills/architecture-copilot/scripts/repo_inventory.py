@@ -255,6 +255,8 @@ TEST_CONFIG_NAMES: Set[str] = {
     "jest.config.mjs",
     "jest.config.mts",
     "jest.config.ts",
+    "phpunit.xml",
+    "phpunit.xml.dist",
     "playwright.config.js",
     "playwright.config.ts",
     "pytest.ini",
