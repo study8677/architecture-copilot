@@ -207,6 +207,45 @@ class RepositoryInventoryTests(unittest.TestCase):
             expected["infra"] = ("deployment", "infrastructure or deployment directory name")
             self.assertEqual(evidence, expected)
 
+    def test_pulumi_project_manifests_in_json_and_markdown(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            projects = {
+                "Pulumi.yaml",
+                "Pulumi.yml",
+                "apps/web/Pulumi.yaml",
+                "apps/api/Pulumi.yml",
+                "infra/Pulumi.yaml",
+            }
+            ordinary = {
+                "Pulumi.dev.yaml",
+                "apps/api/Pulumi.yml.example",
+                "examples/pulumi.yaml",
+                "Pulumi.json",
+            }
+            stack = "infra/Pulumi.prod.yml"
+            for path in projects | ordinary | {stack}:
+                write_file(root, path)
+
+            output = io.StringIO()
+            with redirect_stdout(output):
+                self.assertEqual(repo_inventory.main([str(root), "--format", "json"]), 0)
+            inventory = json.loads(output.getvalue())
+            expected = {path: "Pulumi project configuration" for path in projects}
+            expected[stack] = "configuration under infrastructure directory"
+            expected["infra"] = "infrastructure or deployment directory name"
+            self.assertEqual(
+                {item["path"]: item["evidence"] for item in inventory["deployment_and_ci"]},
+                expected,
+            )
+
+            markdown = repo_inventory.render_markdown(inventory)
+            section = markdown.split("## Deployment and CI\n", 1)[1].split("\n## Tests", 1)[0]
+            for path, reason in expected.items():
+                self.assertIn(f"| {path} | deployment | {reason} |", section)
+            for path in ordinary:
+                self.assertNotIn(path, section)
+
     def test_wrangler_json_configurations_are_deployment_evidence(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
