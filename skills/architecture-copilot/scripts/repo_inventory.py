@@ -54,6 +54,7 @@ BUILDKITE_DEFAULT_PIPELINE_PATHS: Set[Tuple[str, ...]] = {
 
 LANGUAGE_EXTENSIONS: Mapping[str, str] = {
     ".adoc": "AsciiDoc",
+    ".asciidoc": "AsciiDoc",
     ".astro": "Astro",
     ".bash": "Shell",
     ".c": "C",
@@ -90,6 +91,7 @@ LANGUAGE_EXTENSIONS: Mapping[str, str] = {
     ".kts": "Kotlin",
     ".less": "Less",
     ".lua": "Lua",
+    ".markdown": "Markdown",
     ".md": "Markdown",
     ".mjs": "JavaScript",
     ".mm": "Objective-C++",
