@@ -566,6 +566,39 @@ class RepositoryInventoryTests(unittest.TestCase):
                 self.assertNotIn(f"| {path} | manifest |", markdown)
                 self.assertNotIn(f"| {path} | lockfile |", markdown)
 
+    def test_bazel_module_files_in_json_and_markdown(self):
+        manifests = {"MODULE.bazel", "nested/MODULE.bazel", "app/module.BAZEL"}
+        lockfiles = {"MODULE.bazel.lock", "nested/MODULE.bazel.lock"}
+        lookalikes = {
+            "MODULE.bazel.bak", "nested/notMODULE.bazel",
+            "MODULE.bazel.lock.bak", "nested/MODULE.bazel.lock.example",
+        }
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            for path in manifests | lockfiles | lookalikes | {"go.mod", "go.sum"}:
+                write_file(root, path)
+
+            with redirect_stdout(io.StringIO()) as output:
+                self.assertEqual(repo_inventory.main([str(root), "--format", "json"]), 0)
+            inventory = json.loads(output.getvalue())
+            self.assertEqual(
+                {item["path"]: item["ecosystem"] for item in inventory["manifests"]},
+                {**{path: "Bazel" for path in manifests}, "go.mod": "Go"},
+            )
+            self.assertEqual(
+                {item["path"]: item["ecosystem"] for item in inventory["lockfiles"]},
+                {**{path: "Bazel" for path in lockfiles}, "go.sum": "Go"},
+            )
+
+            markdown = repo_inventory.render_markdown(inventory)
+            for path in manifests:
+                self.assertIn(f"| {path} | manifest | Bazel |", markdown)
+            for path in lockfiles:
+                self.assertIn(f"| {path} | lockfile | Bazel |", markdown)
+            for path in lookalikes:
+                self.assertNotIn(f"| {path} | manifest |", markdown)
+                self.assertNotIn(f"| {path} | lockfile |", markdown)
+
     def test_pnpm_workspace_manifests_in_json_and_markdown(self):
         manifests = {
             "pnpm-workspace.yaml",
