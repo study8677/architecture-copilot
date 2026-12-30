@@ -155,6 +155,7 @@ MANIFEST_FILES: Mapping[str, str] = {
 }
 
 LOCK_FILES: Mapping[str, str] = {
+    ".terraform.lock.hcl": "Terraform",
     "bun.lock": "Bun",
     "bun.lockb": "Bun",
     "cargo.lock": "Rust",
