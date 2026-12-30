@@ -993,6 +993,34 @@ class RepositoryInventoryTests(unittest.TestCase):
                 self.assertIn("| F# | 4 | 64 | 80.0% |", markdown)
                 self.assertIn("| Python | 1 | 16 | 20.0% |", markdown)
 
+    def test_visual_basic_sources_and_dotnet_manifest_in_mixed_project(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            write_file(root, "app.vbproj", "<Project />")
+            write_file(root, "Main.vb", "x" * 12)
+            write_file(root, "src/Library.VB", "x" * 18)
+            write_file(root, "src/Helper.cs", "x" * 45)
+            write_file(root, "template.vb.example", "x" * 50)
+            write_file(root, "node_modules/ignored.vb", "x" * 100)
+
+            inventory = repo_inventory.build_inventory(root)
+            data = json.loads(repo_inventory.render_json(inventory))
+            self.assertEqual(data["summary"]["files_scanned"], 5)
+            self.assertEqual(
+                {item["path"]: item["ecosystem"] for item in data["manifests"]},
+                {"app.vbproj": ".NET"},
+            )
+            self.assertEqual(
+                data["language_distribution"],
+                [
+                    {"language": "Visual Basic", "files": 2, "bytes": 30, "share_percent": 66.7},
+                    {"language": "C#", "files": 1, "bytes": 45, "share_percent": 33.3},
+                ],
+            )
+            markdown = repo_inventory.render_markdown(inventory)
+            self.assertIn("| Visual Basic | 2 | 30 | 66.7% |", markdown)
+            self.assertIn("| C# | 1 | 45 | 33.3% |", markdown)
+
     def test_language_distribution_share_is_over_recognized_files_only(self):
         with tempfile.TemporaryDirectory() as temporary_directory:
             root = Path(temporary_directory)
