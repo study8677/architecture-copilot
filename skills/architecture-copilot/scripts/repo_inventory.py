@@ -154,6 +154,7 @@ LOCK_FILES: Mapping[str, str] = {
     "deno.lock": "Deno",
     "gemfile.lock": "Ruby",
     "go.sum": "Go",
+    "go.work.sum": "Go",
     "gradle.lockfile": "Gradle",
     "mix.lock": "Elixir",
     "npm-shrinkwrap.json": "npm",
