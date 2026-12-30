@@ -2076,6 +2076,70 @@ print(json.dumps({
             self.assertIn(f"| C++ | 1 | {cpp_bytes} | 12.5% |", section)
             self.assertIn(f"| Python | 1 | {py_bytes} | 12.5% |", section)
 
+    def test_markdown_and_asciidoc_aliases_in_json_and_markdown(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            markdown_files = {
+                "docs/guide.md": "# Guide\n",
+                "docs/overview.markdown": "# Overview\n",
+                "docs/NOTES.MARKDOWN": "# Notes\n",
+            }
+            asciidoc_files = {
+                "docs/manual.adoc": "= Manual\n",
+                "docs/reference.asciidoc": "= Reference\n",
+                "docs/SPEC.ASCIIDOC": "= Spec\n",
+            }
+            other_recognized = {
+                "src/app.py": "print('ok')\n",
+            }
+            unrecognized = {
+                "docs/template.markdown.example": "# Not Markdown\n",
+            }
+            for group in (markdown_files, asciidoc_files, other_recognized, unrecognized):
+                for path, content in group.items():
+                    write_file(root, path, content)
+
+            output = io.StringIO()
+            with redirect_stdout(output):
+                self.assertEqual(repo_inventory.main([str(root), "--format", "json"]), 0)
+            inventory = json.loads(output.getvalue())
+
+            markdown_bytes = sum((root / path).stat().st_size for path in markdown_files)
+            asciidoc_bytes = sum((root / path).stat().st_size for path in asciidoc_files)
+            python_bytes = (root / "src/app.py").stat().st_size
+
+            # 3 Markdown + 3 AsciiDoc + 1 Python = 7 recognized files (.markdown.example excluded).
+            self.assertEqual(inventory["summary"]["files_scanned"], 8)
+            expected = [
+                {
+                    "language": "AsciiDoc",
+                    "files": 3,
+                    "bytes": asciidoc_bytes,
+                    "share_percent": round(3 * 100 / 7, 1),
+                },
+                {
+                    "language": "Markdown",
+                    "files": 3,
+                    "bytes": markdown_bytes,
+                    "share_percent": round(3 * 100 / 7, 1),
+                },
+                {
+                    "language": "Python",
+                    "files": 1,
+                    "bytes": python_bytes,
+                    "share_percent": round(1 * 100 / 7, 1),
+                },
+            ]
+            self.assertEqual(inventory["language_distribution"], expected)
+
+            rendered = repo_inventory.render_markdown(inventory)
+            section = rendered.split("## Language distribution\n", 1)[1].split(
+                "\n## Manifests and lockfiles", 1
+            )[0]
+            self.assertIn(f"| AsciiDoc | 3 | {asciidoc_bytes} | 42.9% |", section)
+            self.assertIn(f"| Markdown | 3 | {markdown_bytes} | 42.9% |", section)
+            self.assertIn(f"| Python | 1 | {python_bytes} | 14.3% |", section)
+
 
 if __name__ == "__main__":
     unittest.main()
