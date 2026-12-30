@@ -207,6 +207,45 @@ class RepositoryInventoryTests(unittest.TestCase):
             expected["infra"] = ("deployment", "infrastructure or deployment directory name")
             self.assertEqual(evidence, expected)
 
+    def test_pulumi_project_manifests_in_json_and_markdown(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            projects = {
+                "Pulumi.yaml",
+                "Pulumi.yml",
+                "apps/web/Pulumi.yaml",
+                "apps/api/Pulumi.yml",
+                "infra/Pulumi.yaml",
+            }
+            ordinary = {
+                "Pulumi.dev.yaml",
+                "apps/api/Pulumi.yml.example",
+                "examples/pulumi.yaml",
+                "Pulumi.json",
+            }
+            stack = "infra/Pulumi.prod.yml"
+            for path in projects | ordinary | {stack}:
+                write_file(root, path)
+
+            output = io.StringIO()
+            with redirect_stdout(output):
+                self.assertEqual(repo_inventory.main([str(root), "--format", "json"]), 0)
+            inventory = json.loads(output.getvalue())
+            expected = {path: "Pulumi project configuration" for path in projects}
+            expected[stack] = "configuration under infrastructure directory"
+            expected["infra"] = "infrastructure or deployment directory name"
+            self.assertEqual(
+                {item["path"]: item["evidence"] for item in inventory["deployment_and_ci"]},
+                expected,
+            )
+
+            markdown = repo_inventory.render_markdown(inventory)
+            section = markdown.split("## Deployment and CI\n", 1)[1].split("\n## Tests", 1)[0]
+            for path, reason in expected.items():
+                self.assertIn(f"| {path} | deployment | {reason} |", section)
+            for path in ordinary:
+                self.assertNotIn(path, section)
+
     def test_wrangler_json_configurations_are_deployment_evidence(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
@@ -869,6 +908,29 @@ class RepositoryInventoryTests(unittest.TestCase):
                 ],
             )
 
+    def test_language_distribution_counts_erlang_modules_and_headers(self):
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            root = Path(temporary_directory)
+            write_file(root, "server.erl", "x" * 10)
+            write_file(root, "src/worker.ERL", "x" * 20)
+            write_file(root, "defs.hrl", "x" * 30)
+            write_file(root, "module.erl.example", "x" * 40)
+            write_file(root, "other.py", "x" * 50)
+
+            inventory = repo_inventory.build_inventory(root)
+            distribution = [
+                {"language": "Erlang", "files": 3, "bytes": 60, "share_percent": 75.0},
+                {"language": "Python", "files": 1, "bytes": 50, "share_percent": 25.0},
+            ]
+            self.assertEqual(inventory["summary"]["files_scanned"], 5)
+            self.assertEqual(
+                json.loads(repo_inventory.render_json(inventory))["language_distribution"],
+                distribution,
+            )
+            markdown = repo_inventory.render_markdown(inventory)
+            self.assertIn("| Erlang | 3 | 60 | 75.0% |", markdown)
+            self.assertIn("| Python | 1 | 50 | 25.0% |", markdown)
+
     def test_language_distribution_share_is_over_recognized_files_only(self):
         with tempfile.TemporaryDirectory() as temporary_directory:
             root = Path(temporary_directory)
@@ -1314,6 +1376,31 @@ class RepositoryInventoryTests(unittest.TestCase):
                     {path: "test framework configuration" for path in expected},
                 )
 
+    def test_jest_config_filenames_are_test_framework_evidence(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            config_paths = {
+                f"{prefix}jest.config.{extension}"
+                for prefix in ("", "packages/example/")
+                for extension in ("js", "mjs", "cjs", "ts", "mts", "cts", "json")
+            }
+            ordinary_paths = {"jest.config.ts.example", "packages/example/jest.config.example.json"}
+            generic_test_path = "packages/example/tests/jest.config.cjs.example"
+            for path in config_paths | ordinary_paths | {generic_test_path}:
+                write_file(root, path)
+
+            inventory = repo_inventory.build_inventory(root)
+            reasons = {item["path"]: item["evidence"] for item in inventory["tests"]}
+            markdown_tests = repo_inventory.render_markdown(inventory).split("## Tests\n", 1)[1]
+            for path in config_paths:
+                self.assertEqual(reasons.get(path), "test framework configuration", path)
+                self.assertIn(f"| {path} | file | test framework configuration |", markdown_tests)
+            for path in ordinary_paths:
+                self.assertNotIn(path, reasons)
+                self.assertNotIn(path, markdown_tests)
+            self.assertEqual(reasons.get(generic_test_path), "file under test directory")
+            self.assertIn(f"| {generic_test_path} | file | file under test directory |", markdown_tests)
+
     def test_top_level_bin_index_files_keep_bin_evidence(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
@@ -1456,6 +1543,38 @@ print(json.dumps({
             )
         self.assertEqual(outputs[0]["json"], outputs[1]["json"])
         self.assertEqual(outputs[0]["markdown"], outputs[1]["markdown"])
+
+    def test_typescript_docusaurus_config_evidence(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            for rel in (
+                "docusaurus.config.ts",
+                "website/docusaurus.config.ts",
+                "docs-site/Docusaurus.Config.TS",
+                "docusaurus.config.js",
+                "mkdocs.yml",
+                "docusaurus.config.ts.example",
+            ):
+                write_file(root, rel)
+
+            inventory = repo_inventory.build_inventory(root)
+            doc_paths = evidence_paths(inventory, "documentation")
+            self.assertEqual(
+                doc_paths,
+                {
+                    "docusaurus.config.ts",
+                    "website/docusaurus.config.ts",
+                    "docs-site/Docusaurus.Config.TS",
+                    "docusaurus.config.js",
+                    "mkdocs.yml",
+                },
+            )
+            markdown = repo_inventory.render_markdown(inventory)
+            doc_section = markdown.split("## Documentation", 1)[1].split("## ", 1)[0]
+            self.assertIn("docusaurus.config.ts", doc_section)
+            self.assertIn("website/docusaurus.config.ts", doc_section)
+            self.assertIn("docs-site/Docusaurus.Config.TS", doc_section)
+            self.assertNotIn("docusaurus.config.ts.example", doc_section)
 
 
 if __name__ == "__main__":
