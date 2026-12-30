@@ -117,6 +117,7 @@ LANGUAGE_EXTENSIONS: Mapping[str, str] = {
     ".xml": "XML",
     ".yaml": "YAML",
     ".yml": "YAML",
+    ".zig": "Zig",
     ".zsh": "Shell",
 }
 

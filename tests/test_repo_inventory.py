@@ -942,6 +942,28 @@ class RepositoryInventoryTests(unittest.TestCase):
             self.assertIn("| Erlang | 3 | 60 | 75.0% |", markdown)
             self.assertIn("| Python | 1 | 50 | 25.0% |", markdown)
 
+    def test_language_distribution_counts_zig_source_files(self):
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            root = Path(temporary_directory)
+            write_file(root, "main.zig", "x" * 10)
+            write_file(root, "src/io.ZIG", "x" * 20)
+            write_file(root, "module.zig.example", "x" * 40)
+            write_file(root, "other.py", "x" * 50)
+
+            inventory = repo_inventory.build_inventory(root)
+            distribution = [
+                {"language": "Zig", "files": 2, "bytes": 30, "share_percent": 66.7},
+                {"language": "Python", "files": 1, "bytes": 50, "share_percent": 33.3},
+            ]
+            self.assertEqual(inventory["summary"]["files_scanned"], 4)
+            self.assertEqual(
+                json.loads(repo_inventory.render_json(inventory))["language_distribution"],
+                distribution,
+            )
+            markdown = repo_inventory.render_markdown(inventory)
+            self.assertIn("| Zig | 2 | 30 | 66.7% |", markdown)
+            self.assertIn("| Python | 1 | 50 | 33.3% |", markdown)
+
     def test_language_distribution_share_is_over_recognized_files_only(self):
         with tempfile.TemporaryDirectory() as temporary_directory:
             root = Path(temporary_directory)
