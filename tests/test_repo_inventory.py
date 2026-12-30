@@ -1021,6 +1021,30 @@ class RepositoryInventoryTests(unittest.TestCase):
             self.assertIn("| Visual Basic | 2 | 30 | 66.7% |", markdown)
             self.assertIn("| C# | 1 | 45 | 33.3% |", markdown)
 
+    def test_language_distribution_counts_gnumakefile_by_exact_name(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            write_file(root, "GNUmakefile", "x" * 11)
+            write_file(root, "src/GnuMakeFile", "x" * 12)
+            write_file(root, "Makefile", "x" * 13)
+            write_file(root, "src/Makefile.debug", "x" * 14)
+            write_file(root, "GNUmakefile.example", "x" * 99)
+            write_file(root, "main.py", "x" * 20)
+
+            inventory = repo_inventory.build_inventory(root)
+            data = json.loads(repo_inventory.render_json(inventory))
+            self.assertEqual(data["summary"]["files_scanned"], 6)
+            self.assertEqual(
+                data["language_distribution"],
+                [
+                    {"language": "Makefile", "files": 4, "bytes": 50, "share_percent": 80.0},
+                    {"language": "Python", "files": 1, "bytes": 20, "share_percent": 20.0},
+                ],
+            )
+            markdown = repo_inventory.render_markdown(inventory)
+            self.assertIn("| Makefile | 4 | 50 | 80.0% |", markdown)
+            self.assertIn("| Python | 1 | 20 | 20.0% |", markdown)
+
     def test_language_distribution_share_is_over_recognized_files_only(self):
         with tempfile.TemporaryDirectory() as temporary_directory:
             root = Path(temporary_directory)
