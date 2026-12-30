@@ -624,6 +624,9 @@ def _package_entry_targets(
 def _entry_candidates(scan: RepositoryScan) -> List[JSONDict]:
     candidates: Dict[str, Tuple[int, str]] = {}
     existing: Optional[Set[str]] = None
+    has_root_cargo = any(
+        path.name.casefold() == "cargo.toml" and path.parent == scan.root for path in scan.files
+    )
 
     def add(path: str, score: int, reason: str) -> None:
         current = candidates.get(path)
@@ -656,6 +659,11 @@ def _entry_candidates(scan: RepositoryScan) -> List[JSONDict]:
             add(relative, 85, "Go command entry under cmd directory")
         if relative_parts == ("src", "main.rs"):
             add(relative, 85, "Rust binary entry at src/main.rs")
+        if has_root_cargo and relative_parts[:2] == ("src", "bin") and (
+            (len(relative_parts) == 3 and path.suffix.casefold() == ".rs")
+            or (len(relative_parts) == 4 and name == "main.rs")
+        ):
+            add(relative, 85, "conventional Cargo binary layout under src/bin")
 
         if name == "package.json":
             if existing is None:
