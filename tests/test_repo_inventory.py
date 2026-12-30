@@ -908,6 +908,29 @@ class RepositoryInventoryTests(unittest.TestCase):
                 ],
             )
 
+    def test_language_distribution_counts_erlang_modules_and_headers(self):
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            root = Path(temporary_directory)
+            write_file(root, "server.erl", "x" * 10)
+            write_file(root, "src/worker.ERL", "x" * 20)
+            write_file(root, "defs.hrl", "x" * 30)
+            write_file(root, "module.erl.example", "x" * 40)
+            write_file(root, "other.py", "x" * 50)
+
+            inventory = repo_inventory.build_inventory(root)
+            distribution = [
+                {"language": "Erlang", "files": 3, "bytes": 60, "share_percent": 75.0},
+                {"language": "Python", "files": 1, "bytes": 50, "share_percent": 25.0},
+            ]
+            self.assertEqual(inventory["summary"]["files_scanned"], 5)
+            self.assertEqual(
+                json.loads(repo_inventory.render_json(inventory))["language_distribution"],
+                distribution,
+            )
+            markdown = repo_inventory.render_markdown(inventory)
+            self.assertIn("| Erlang | 3 | 60 | 75.0% |", markdown)
+            self.assertIn("| Python | 1 | 50 | 25.0% |", markdown)
+
     def test_language_distribution_share_is_over_recognized_files_only(self):
         with tempfile.TemporaryDirectory() as temporary_directory:
             root = Path(temporary_directory)
