@@ -142,6 +142,54 @@ class RepositoryInventoryTests(unittest.TestCase):
                 [f"| {path} | file | test framework configuration |" for path in expected_paths],
             )
 
+    def test_vitest_configuration_filenames_are_test_evidence(self):
+        configs = [
+            "apps/web/vitest.config.cjs",
+            "apps/web/vitest.config.cts",
+            "apps/web/vitest.config.mjs",
+            "apps/web/VITEST.CONFIG.MTS",
+            "vitest.config.js",
+            "vitest.config.ts",
+        ]
+        lookalikes = [
+            "apps/web/vitest.config.ts.bak",
+            "vitest.config.json",
+            "vitest.config.example.js",
+            "node_modules/pkg/vitest.config.mts",
+        ]
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            root = Path(temporary_directory)
+            for path in configs + lookalikes + ["jest.config.ts"]:
+                write_file(root, path)
+
+            inventory = repo_inventory.build_inventory(root)
+            json_tests = json.loads(repo_inventory.render_json(inventory))["tests"]
+            expected_paths = [
+                "apps/web/vitest.config.cjs",
+                "apps/web/vitest.config.cts",
+                "apps/web/vitest.config.mjs",
+                "apps/web/VITEST.CONFIG.MTS",
+                "jest.config.ts",
+                "vitest.config.js",
+                "vitest.config.ts",
+            ]
+            self.assertEqual(
+                json_tests,
+                [
+                    {"path": path, "type": "file", "evidence": "test framework configuration"}
+                    for path in expected_paths
+                ],
+            )
+            markdown_rows = [
+                line
+                for line in repo_inventory.render_markdown(inventory).splitlines()
+                if line.endswith("| test framework configuration |")
+            ]
+            self.assertEqual(
+                markdown_rows,
+                [f"| {path} | file | test framework configuration |" for path in expected_paths],
+            )
+
     def test_javascript_framework_routes_are_ranked_once_at_any_depth(self):
         for prefix in ("", "apps/web/"):
             with self.subTest(prefix=prefix), tempfile.TemporaryDirectory() as directory:
