@@ -221,6 +221,42 @@ class RepositoryInventoryTests(unittest.TestCase):
                     + [item for item in expected if item[0] != target],
                 )
 
+    def test_javascript_and_typescript_main_module_candidates(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            js = "common JavaScript entry filename"
+            ts = "common TypeScript entry filename"
+            expected = [
+                ("nested/main.mts", "referenced by main field in nested/package.json"),
+                ("main.cjs", js),
+                ("main.cts", ts),
+                ("main.js", js),
+                ("main.mjs", js),
+                ("main.mts", ts),
+                ("main.ts", ts),
+                ("nested/MAIN.CJS", js),
+                ("nested/main.cts", ts),
+                ("nested/main.mjs", js),
+            ]
+            for path, _ in reversed(expected):
+                write_file(root, path)
+            write_file(root, "nested/package.json", json.dumps({"main": "main.mts"}))
+            for path in ("main.cjs.bak", "nested/notmain.mjs", "node_modules/main.cts"):
+                write_file(root, path)
+
+            inventory = repo_inventory.build_inventory(root)
+            data = json.loads(repo_inventory.render_json(inventory))
+            self.assertEqual(
+                [(item["path"], item["evidence"]) for item in data["entry_candidates"]],
+                expected,
+            )
+            markdown = repo_inventory.render_markdown(inventory)
+            section = markdown.split("## Entry candidates\n", 1)[1].split("\n## ", 1)[0]
+            self.assertEqual(
+                section.strip().splitlines()[2:],
+                [f"| {path} | {evidence} |" for path, evidence in expected],
+            )
+
     def test_cargo_bin_layout_requires_a_root_manifest(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
