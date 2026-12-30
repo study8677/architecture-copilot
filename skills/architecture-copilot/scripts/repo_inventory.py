@@ -127,6 +127,7 @@ MANIFEST_FILES: Mapping[str, str] = {
     "composer.json": "PHP",
     "deno.json": "Deno",
     "deno.jsonc": "Deno",
+    "directory.packages.props": ".NET",
     "environment.yml": "Python",
     "environment.yaml": "Python",
     "gemfile": "Ruby",
