@@ -964,6 +964,35 @@ class RepositoryInventoryTests(unittest.TestCase):
             self.assertIn("| Zig | 2 | 30 | 66.7% |", markdown)
             self.assertIn("| Python | 1 | 50 | 33.3% |", markdown)
 
+    def test_language_distribution_counts_fsharp_signature_files(self):
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            root = Path(temporary_directory)
+            write_file(root, "main.fs", "x" * 7)
+            write_file(root, "src/library.fsi", "x" * 20)
+            write_file(root, "src/other.FSI", "x" * 30)
+            write_file(root, "script.fsx", "x" * 7)
+            write_file(root, "library.fsi.example", "x" * 100)
+            write_file(root, "other.py", "x" * 16)
+            write_file(root, "node_modules/vendor.fsi", "x" * 200)
+
+            with self.subTest(format="json"), redirect_stdout(io.StringIO()) as output:
+                self.assertEqual(repo_inventory.main([str(root), "--format", "json"]), 0)
+                inventory = json.loads(output.getvalue())
+                self.assertEqual(inventory["summary"]["files_scanned"], 6)
+                self.assertEqual(
+                    inventory["language_distribution"],
+                    [
+                        {"language": "F#", "files": 4, "bytes": 64, "share_percent": 80.0},
+                        {"language": "Python", "files": 1, "bytes": 16, "share_percent": 20.0},
+                    ],
+                )
+
+            with self.subTest(format="markdown"), redirect_stdout(io.StringIO()) as output:
+                self.assertEqual(repo_inventory.main([str(root), "--format", "markdown"]), 0)
+                markdown = output.getvalue()
+                self.assertIn("| F# | 4 | 64 | 80.0% |", markdown)
+                self.assertIn("| Python | 1 | 16 | 20.0% |", markdown)
+
     def test_language_distribution_share_is_over_recognized_files_only(self):
         with tempfile.TemporaryDirectory() as temporary_directory:
             root = Path(temporary_directory)
