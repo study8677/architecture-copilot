@@ -1544,6 +1544,38 @@ print(json.dumps({
         self.assertEqual(outputs[0]["json"], outputs[1]["json"])
         self.assertEqual(outputs[0]["markdown"], outputs[1]["markdown"])
 
+    def test_typescript_docusaurus_config_evidence(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            for rel in (
+                "docusaurus.config.ts",
+                "website/docusaurus.config.ts",
+                "docs-site/Docusaurus.Config.TS",
+                "docusaurus.config.js",
+                "mkdocs.yml",
+                "docusaurus.config.ts.example",
+            ):
+                write_file(root, rel)
+
+            inventory = repo_inventory.build_inventory(root)
+            doc_paths = evidence_paths(inventory, "documentation")
+            self.assertEqual(
+                doc_paths,
+                {
+                    "docusaurus.config.ts",
+                    "website/docusaurus.config.ts",
+                    "docs-site/Docusaurus.Config.TS",
+                    "docusaurus.config.js",
+                    "mkdocs.yml",
+                },
+            )
+            markdown = repo_inventory.render_markdown(inventory)
+            doc_section = markdown.split("## Documentation", 1)[1].split("## ", 1)[0]
+            self.assertIn("docusaurus.config.ts", doc_section)
+            self.assertIn("website/docusaurus.config.ts", doc_section)
+            self.assertIn("docs-site/Docusaurus.Config.TS", doc_section)
+            self.assertNotIn("docusaurus.config.ts.example", doc_section)
+
 
 if __name__ == "__main__":
     unittest.main()
