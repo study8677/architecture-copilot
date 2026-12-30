@@ -62,6 +62,7 @@ LANGUAGE_EXTENSIONS: Mapping[str, str] = {
     ".cjs": "JavaScript",
     ".clj": "Clojure",
     ".cljs": "Clojure",
+    ".cmake": "CMake",
     ".cpp": "C++",
     ".cs": "C#",
     ".css": "CSS",
@@ -476,6 +477,8 @@ def _language_for_path(path: Path) -> Optional[str]:
         return "Makefile"
     if _is_dockerfile_path(name, suffix):
         return "Dockerfile"
+    if name == "cmakelists.txt":
+        return "CMake"
     return LANGUAGE_EXTENSIONS.get(suffix)
 
 

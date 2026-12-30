@@ -1315,6 +1315,39 @@ class RepositoryInventoryTests(unittest.TestCase):
             self.assertIn("| Makefile | 4 | 50 | 80.0% |", markdown)
             self.assertIn("| Python | 1 | 20 | 20.0% |", markdown)
 
+    def test_language_distribution_counts_cmake_lists_and_modules(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            write_file(root, "CMakeLists.txt", "x" * 10)
+            write_file(root, "src/cmakelists.TXT", "x" * 20)
+            write_file(root, "cmake/FindFoo.cmake", "x" * 30)
+            write_file(root, "cmake/Toolchain.CMAKE", "x" * 40)
+            write_file(root, "src/main.cpp", "x" * 100)
+            write_file(root, "notes.txt", "x" * 11)
+            write_file(root, "cmake/config.cmake.in", "x" * 12)
+            write_file(root, "CMakeLists.txt.bak", "x" * 13)
+            write_file(root, "build/CMakeLists.txt", "x" * 500)
+            write_file(root, "node_modules/vendor.cmake", "x" * 600)
+
+            inventory = repo_inventory.build_inventory(root)
+            data = json.loads(repo_inventory.render_json(inventory))
+            expected = [
+                {"language": "CMake", "files": 4, "bytes": 100, "share_percent": 80.0},
+                {"language": "C++", "files": 1, "bytes": 100, "share_percent": 20.0},
+            ]
+            self.assertEqual(data["summary"]["files_scanned"], 8)
+            self.assertEqual(data["language_distribution"], expected)
+            self.assertEqual(
+                {item["path"]: item["ecosystem"] for item in data["manifests"]},
+                {"CMakeLists.txt": "C/C++", "src/cmakelists.TXT": "C/C++"},
+            )
+            markdown = repo_inventory.render_markdown(inventory)
+            for row in expected:
+                self.assertIn(
+                    f"| {row['language']} | {row['files']} | {row['bytes']} | {row['share_percent']}% |",
+                    markdown,
+                )
+
     def test_language_distribution_share_is_over_recognized_files_only(self):
         with tempfile.TemporaryDirectory() as temporary_directory:
             root = Path(temporary_directory)
