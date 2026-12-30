@@ -1839,6 +1839,77 @@ print(json.dumps({
             self.assertLess(doc_paths.index("Docs"), doc_paths.index("docs"))
             self.assertLess(doc_paths.index("README.md"), doc_paths.index("readme.md"))
 
+    def test_cpp_header_extensions_hh_and_hxx_in_json_and_markdown(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            headers = {
+                "include/legacy.h": "int a();\n",
+                "include/modern.hpp": "int b();\n",
+                "include/extra.hh": "int c();\n",
+                "include/upper_hh.HH": "int d();\n",
+                "include/detail.hxx": "int e();\n",
+                "include/upper_hxx.HXX": "int f();\n",
+            }
+            other_recognized = {
+                "src/main.cpp": "int main() { return 0; }\n",
+                "src/helper.py": "def run():\n    return 1\n",
+            }
+            ignored = {
+                "build/generated.hh": "int ignored_a();\n",
+                "node_modules/vendor.hxx": "int ignored_b();\n",
+            }
+            unrecognized = {
+                "include/sample.hh.example": "int example();\n",
+            }
+            for group in (headers, other_recognized, ignored, unrecognized):
+                for path, content in group.items():
+                    write_file(root, path, content)
+
+            output = io.StringIO()
+            with redirect_stdout(output):
+                self.assertEqual(repo_inventory.main([str(root), "--format", "json"]), 0)
+            inventory = json.loads(output.getvalue())
+
+            header_bytes = sum(
+                (root / path).stat().st_size for path in headers
+            )
+            cpp_bytes = (root / "src/main.cpp").stat().st_size
+            py_bytes = (root / "src/helper.py").stat().st_size
+
+            # 6 headers + 1 cpp + 1 python = 8 recognized files (.hh.example is excluded).
+            self.assertEqual(inventory["summary"]["files_scanned"], 9)
+            expected = [
+                {
+                    "language": "C/C++ Header",
+                    "files": 6,
+                    "bytes": header_bytes,
+                    "share_percent": 75.0,
+                },
+                {
+                    "language": "C++",
+                    "files": 1,
+                    "bytes": cpp_bytes,
+                    "share_percent": 12.5,
+                },
+                {
+                    "language": "Python",
+                    "files": 1,
+                    "bytes": py_bytes,
+                    "share_percent": 12.5,
+                },
+            ]
+            self.assertEqual(inventory["language_distribution"], expected)
+
+            markdown = repo_inventory.render_markdown(inventory)
+            section = markdown.split("## Language distribution\n", 1)[1].split(
+                "\n## Manifests and lockfiles", 1
+            )[0]
+            self.assertIn(
+                f"| C/C++ Header | 6 | {header_bytes} | 75.0% |", section
+            )
+            self.assertIn(f"| C++ | 1 | {cpp_bytes} | 12.5% |", section)
+            self.assertIn(f"| Python | 1 | {py_bytes} | 12.5% |", section)
+
 
 if __name__ == "__main__":
     unittest.main()
