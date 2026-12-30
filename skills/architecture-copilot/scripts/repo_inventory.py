@@ -276,7 +276,11 @@ TEST_CONFIG_NAMES: Set[str] = {
     "pytest.ini",
     "pytest.toml",
     "tox.ini",
+    "vitest.config.cjs",
+    "vitest.config.cts",
     "vitest.config.js",
+    "vitest.config.mjs",
+    "vitest.config.mts",
     "vitest.config.ts",
 }
 
