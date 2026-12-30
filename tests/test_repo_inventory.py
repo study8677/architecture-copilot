@@ -575,6 +575,58 @@ class RepositoryInventoryTests(unittest.TestCase):
                 self.assertNotIn("| deno.lock.example | lockfile |", markdown)
                 self.assertNotIn("| custom.lock | lockfile |", markdown)
 
+    def test_terraform_lock_hcl_is_terraform_lockfile_evidence(self):
+        cases = {
+            "root lockfile": (".terraform.lock.hcl", ".terraform.lock.hcl"),
+            "nested uppercase lockfile": (
+                "infra/prod/.TERRAFORM.LOCK.HCL",
+                "infra/prod/.TERRAFORM.LOCK.HCL",
+            ),
+        }
+        for case, (rel_path, expected_path) in cases.items():
+            with self.subTest(case=case), tempfile.TemporaryDirectory() as temporary_directory:
+                root = Path(temporary_directory)
+                write_file(root, "infra/main.tf", 'terraform {}\n')
+                write_file(root, "pnpm-lock.yaml", "lockfileVersion: 9\n")
+                write_file(root, "terraform.lock.hcl", "# missing leading dot\n")
+                write_file(root, ".terraform.lock.hcl.bak", "# backup\n")
+                write_file(root, "custom.terraform.lock.hcl", "# suffix lookalike\n")
+                write_file(root, "node_modules/pkg/.terraform.lock.hcl", "# ignored\n")
+                write_file(root, rel_path, "# lockfile\n")
+
+                inventory = repo_inventory.build_inventory(root)
+                rendered_json = json.loads(repo_inventory.render_json(inventory))
+                markdown = repo_inventory.render_markdown(inventory)
+
+                expected_locks = {
+                    expected_path: "Terraform",
+                    "pnpm-lock.yaml": "pnpm",
+                }
+                self.assertEqual(
+                    {item["path"]: item["ecosystem"] for item in inventory["lockfiles"]},
+                    expected_locks,
+                )
+                self.assertEqual(
+                    {
+                        item["path"]: item["ecosystem"]
+                        for item in rendered_json["lockfiles"]
+                    },
+                    expected_locks,
+                )
+                self.assertIn(
+                    "infra/main.tf", evidence_paths(inventory, "deployment_and_ci")
+                )
+                self.assertIn(
+                    f"| {expected_path} | lockfile | Terraform |", markdown
+                )
+                self.assertIn("| pnpm-lock.yaml | lockfile | pnpm |", markdown)
+                self.assertNotIn("| terraform.lock.hcl | lockfile |", markdown)
+                self.assertNotIn("| .terraform.lock.hcl.bak | lockfile |", markdown)
+                self.assertNotIn("| custom.terraform.lock.hcl | lockfile |", markdown)
+                self.assertNotIn(
+                    "| node_modules/pkg/.terraform.lock.hcl | lockfile |", markdown
+                )
+
     def test_pep751_pylock_files_are_python_lockfile_evidence(self):
         lockfiles = {
             "app/PYLOCK.TEST.TOML": "Python",
