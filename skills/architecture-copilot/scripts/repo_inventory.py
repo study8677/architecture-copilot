@@ -66,6 +66,7 @@ LANGUAGE_EXTENSIONS: Mapping[str, str] = {
     ".clj": "Clojure",
     ".cljs": "Clojure",
     ".cpp": "C++",
+    ".cr": "Crystal",
     ".cs": "C#",
     ".cshtml": "Razor",
     ".css": "CSS",
@@ -73,10 +74,12 @@ LANGUAGE_EXTENSIONS: Mapping[str, str] = {
     ".cxx": "C++",
     ".dart": "Dart",
     ".eex": "Elixir",
+    ".elm": "Elm",
     ".erb": "ERB",
     ".erl": "Erlang",
     ".ex": "Elixir",
     ".exs": "Elixir",
+    ".f90": "Fortran",
     ".fish": "Shell",
     ".fs": "F#",
     ".fsi": "F#",
@@ -152,6 +155,7 @@ MANIFEST_FILES: Mapping[str, str] = {
     "cargo.toml": "Rust",
     "cmakelists.txt": "C/C++",
     "composer.json": "PHP",
+    "buf.yaml": "Buf",
     "conanfile.py": "Conan",
     "conanfile.txt": "Conan",
     "deno.json": "Deno",
@@ -190,6 +194,7 @@ LOCK_FILES: Mapping[str, str] = {
     "bun.lockb": "Bun",
     "cargo.lock": "Rust",
     "composer.lock": "PHP",
+    "buf.lock": "Buf",
     "conan.lock": "Conan",
     "deno.lock": "Deno",
     "flake.lock": "Nix",
@@ -240,6 +245,7 @@ ENTRY_FILE_REASONS: Mapping[str, str] = {
     "main.tsx": "common React entry filename",
     "manage.py": "framework management entry point",
     "program.cs": ".NET application entry filename",
+    "program.fs": ".NET application entry filename",
     "server.js": "common server entry filename",
     "server.py": "common server entry filename",
     "server.ts": "common server entry filename",
@@ -360,7 +366,7 @@ STANDALONE_DOCUMENT_NAMES: set[str] = {"changelog", "contributing", "readme"}
 DOCUMENTATION_MARKUP_SUFFIXES: set[str] = {".adoc", ".md", ".rst"}
 # These formats can also be documentation when the filename identifies its purpose.
 NAMED_DOCUMENT_SUFFIXES = DOCUMENTATION_MARKUP_SUFFIXES | {
-    ".asciidoc", ".markdown", ".mdc", ".mdx", ".org", ".pdf", ".rdoc", ".textile", ".txt",
+    ".asciidoc", ".markdown", ".mdc", ".mdx", ".org", ".pdf", ".qmd", ".rdoc", ".textile", ".txt",
 }
 
 
@@ -585,7 +591,21 @@ _PYTHON_REQUIREMENTS_NAME = re.compile(r"^requirements\d*(?:[-_.].*)?\.(?:in|txt
 _PYTHON_PYLOCK_NAME = re.compile(r"^pylock\.[^.]+\.toml\Z")
 
 
-def _manifest_kind(path: Path) -> tuple[str, str] | None:
+def _is_gradle_version_catalog(relative_path: str) -> bool:
+    """The default Gradle version catalog: gradle/libs.versions.toml in a build.
+
+    The path is relative to the repository root, so the name of the directory
+    the repository is checked out into cannot supply the ``gradle`` part.
+    """
+    parts = relative_path.split("/")
+    return (
+        len(parts) >= 2
+        and parts[-1].casefold() == "libs.versions.toml"
+        and parts[-2].casefold() == "gradle"
+    )
+
+
+def _manifest_kind(path: Path, relative_path: str) -> tuple[str, str] | None:
     name = path.name.casefold()
     if name in MANIFEST_FILES:
         return "manifest", MANIFEST_FILES[name]
@@ -595,6 +615,8 @@ def _manifest_kind(path: Path) -> tuple[str, str] | None:
         return "lockfile", "Python"
     if _PYTHON_REQUIREMENTS_NAME.match(name):
         return "manifest", "Python"
+    if _is_gradle_version_catalog(relative_path):
+        return "manifest", "Gradle"
     if path.suffix.casefold() in {".csproj", ".fsproj", ".sln", ".slnx", ".vbproj"}:
         return "manifest", ".NET"
     return None
@@ -604,10 +626,11 @@ def _dependency_evidence(scan: RepositoryScan) -> tuple[list[JSONDict], list[JSO
     manifests: list[JSONDict] = []
     lockfiles: list[JSONDict] = []
     for path in scan.files:
-        kind = _manifest_kind(path)
+        relative_path = _relative(path, scan.root)
+        kind = _manifest_kind(path, relative_path)
         if kind is None:
             continue
-        item = {"path": _relative(path, scan.root), "ecosystem": kind[1]}
+        item = {"path": relative_path, "ecosystem": kind[1]}
         if kind[0] == "manifest":
             manifests.append(item)
         else:
