@@ -147,6 +147,7 @@ MANIFEST_FILES: Mapping[str, str] = {
     "composer.json": "PHP",
     "deno.json": "Deno",
     "deno.jsonc": "Deno",
+    "deps.edn": "Clojure",
     "environment.yml": "Python",
     "environment.yaml": "Python",
     "flake.nix": "Nix",
