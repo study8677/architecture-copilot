@@ -133,6 +133,7 @@ LANGUAGE_EXTENSIONS: Mapping[str, str] = {
     ".sh": "Shell",
     ".sol": "Solidity",
     ".sql": "SQL",
+    ".styl": "Stylus",
     ".svelte": "Svelte",
     ".swift": "Swift",
     ".tf": "Terraform",
