@@ -635,6 +635,29 @@ class RepositoryInventoryTests(unittest.TestCase):
                 self.assertNotIn(f"| {path} | manifest |", markdown)
                 self.assertNotIn(f"| {path} | lockfile |", markdown)
 
+    def test_renv_lockfiles_in_json_and_markdown(self):
+        expected = {"renv.lock": "R", "analysis/RENV.Lock": "R", "uv.lock": "Python"}
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            for path in (*expected, "renv.lock.bak", "notrenv.lock", "node_modules/renv.lock"):
+                write_file(root, path)
+
+            def inventory_json():
+                with redirect_stdout(io.StringIO()) as output:
+                    self.assertEqual(repo_inventory.main([str(root), "--format", "json"]), 0)
+                return output.getvalue()
+
+            first = inventory_json()
+            self.assertEqual(first, inventory_json())
+            inventory = json.loads(first)
+            self.assertEqual(
+                {item["path"]: item["ecosystem"] for item in inventory["lockfiles"]},
+                expected,
+            )
+            markdown = repo_inventory.render_markdown(inventory)
+            for path, ecosystem in expected.items():
+                self.assertIn(f"| {path} | lockfile | {ecosystem} |", markdown)
+
     def test_pnpm_workspace_manifests_in_json_and_markdown(self):
         manifests = {
             "pnpm-workspace.yaml",

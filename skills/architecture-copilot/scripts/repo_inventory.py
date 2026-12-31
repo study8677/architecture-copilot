@@ -180,6 +180,7 @@ LOCK_FILES: Mapping[str, str] = {
     "poetry.lock": "Python",
     "pubspec.lock": "Dart",
     "pylock.toml": "Python",
+    "renv.lock": "R",
     "uv.lock": "Python",
     "yarn.lock": "Yarn",
 }
