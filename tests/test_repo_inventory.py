@@ -3162,12 +3162,23 @@ class RepositoryInventoryTests(unittest.TestCase):
             for path, kind, _ in reversed(expected):
                 if kind == "file":
                     write_file(root, path)
-            for path in ("scripts/check.sh", "scripts/check.bats.bak", "node_modules/pkg/check.bats"):
+            for path in (
+                "scripts/check.sh",
+                "scripts/check.bats.bak",
+                "scripts/check.bats.sh",
+                "scripts/mycheckbats",
+                "vendor/check.bats",
+                "node_modules/pkg/check.bats",
+            ):
                 write_file(root, path)
 
             inventory = repo_inventory.build_inventory(root)
-            entries = json.loads(repo_inventory.render_json(inventory))["tests"]
+            report = repo_inventory.render_json(inventory)
+            entries = json.loads(report)["tests"]
             markdown = repo_inventory.render_markdown(inventory)
+            repeated = repo_inventory.build_inventory(root)
+            self.assertEqual(repo_inventory.render_json(repeated), report)
+            self.assertEqual(repo_inventory.render_markdown(repeated), markdown)
 
         self.assertEqual(
             [(item["path"], item["type"], item["evidence"]) for item in entries],
