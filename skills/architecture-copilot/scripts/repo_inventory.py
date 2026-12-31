@@ -57,29 +57,42 @@ BUILDKITE_DEFAULT_PIPELINE_PATHS: set[tuple[str, ...]] = {
 
 LANGUAGE_EXTENSIONS: Mapping[str, str] = {
     ".adoc": "AsciiDoc",
+    ".asciidoc": "AsciiDoc",
     ".astro": "Astro",
     ".bash": "Shell",
     ".c": "C",
     ".cc": "C++",
+    ".cjs": "JavaScript",
     ".clj": "Clojure",
     ".cljs": "Clojure",
     ".cpp": "C++",
     ".cs": "C#",
+    ".cshtml": "Razor",
     ".css": "CSS",
+    ".cts": "TypeScript",
     ".cxx": "C++",
     ".dart": "Dart",
     ".eex": "Elixir",
+    ".erb": "ERB",
+    ".erl": "Erlang",
     ".ex": "Elixir",
     ".exs": "Elixir",
     ".fish": "Shell",
     ".fs": "F#",
+    ".fsi": "F#",
     ".fsx": "F#",
     ".go": "Go",
+    ".gradle": "Groovy",
+    ".groovy": "Groovy",
     ".h": "C/C++ Header",
+    ".heex": "Elixir",
+    ".hh": "C/C++ Header",
     ".hpp": "C/C++ Header",
+    ".hxx": "C/C++ Header",
     ".hrl": "Erlang",
     ".html": "HTML",
     ".java": "Java",
+    ".jl": "Julia",
     ".js": "JavaScript",
     ".json": "JSON",
     ".jsx": "JavaScript",
@@ -87,16 +100,22 @@ LANGUAGE_EXTENSIONS: Mapping[str, str] = {
     ".kts": "Kotlin",
     ".less": "Less",
     ".lua": "Lua",
+    ".markdown": "Markdown",
     ".md": "Markdown",
     ".mjs": "JavaScript",
     ".mm": "Objective-C++",
     ".m": "Objective-C",
+    ".mts": "TypeScript",
     ".php": "PHP",
     ".pl": "Perl",
     ".pm": "Perl",
     ".proto": "Protocol Buffers",
+    ".ps1": "PowerShell",
+    ".psm1": "PowerShell",
     ".py": "Python",
+    ".pyi": "Python",
     ".r": "R",
+    ".razor": "Razor",
     ".rb": "Ruby",
     ".rs": "Rust",
     ".rst": "reStructuredText",
@@ -112,48 +131,65 @@ LANGUAGE_EXTENSIONS: Mapping[str, str] = {
     ".toml": "TOML",
     ".ts": "TypeScript",
     ".tsx": "TypeScript",
+    ".vb": "Visual Basic",
     ".vue": "Vue",
     ".xml": "XML",
     ".yaml": "YAML",
     ".yml": "YAML",
+    ".zig": "Zig",
     ".zsh": "Shell",
 }
 
 MANIFEST_FILES: Mapping[str, str] = {
     "build.gradle": "Gradle",
     "build.gradle.kts": "Gradle",
+    "build.sbt": "sbt",
+    "build.zig.zon": "Zig",
     "cargo.toml": "Rust",
     "cmakelists.txt": "C/C++",
     "composer.json": "PHP",
     "deno.json": "Deno",
     "deno.jsonc": "Deno",
+    "deps.edn": "Clojure",
     "environment.yml": "Python",
     "environment.yaml": "Python",
+    "flake.nix": "Nix",
     "gemfile": "Ruby",
     "go.mod": "Go",
     "go.work": "Go",
+    "meson.build": "Meson",
     "mix.exs": "Elixir",
+    "module.bazel": "Bazel",
     "package.json": "Node.js",
     "package.swift": "Swift",
+    "packages.config": ".NET",
     "pipfile": "Python",
     "pnpm-workspace.yaml": "pnpm",
     "podfile": "CocoaPods",
     "pom.xml": "Maven",
     "pubspec.yaml": "Dart",
     "pyproject.toml": "Python",
+    "settings.gradle": "Gradle",
+    "settings.gradle.kts": "Gradle",
     "setup.cfg": "Python",
     "setup.py": "Python",
+    "vcpkg.json": "vcpkg",
 }
 
 LOCK_FILES: Mapping[str, str] = {
+    ".terraform.lock.hcl": "Terraform",
     "bun.lock": "Bun",
     "bun.lockb": "Bun",
     "cargo.lock": "Rust",
     "composer.lock": "PHP",
+    "deno.lock": "Deno",
+    "flake.lock": "Nix",
     "gemfile.lock": "Ruby",
     "go.sum": "Go",
+    "go.work.sum": "Go",
     "gradle.lockfile": "Gradle",
     "mix.lock": "Elixir",
+    "module.bazel.lock": "Bazel",
     "npm-shrinkwrap.json": "npm",
     "package-lock.json": "npm",
     "package.resolved": "Swift",
@@ -163,6 +199,9 @@ LOCK_FILES: Mapping[str, str] = {
     "podfile.lock": "CocoaPods",
     "poetry.lock": "Python",
     "pubspec.lock": "Dart",
+    "pylock.toml": "Python",
+    "renv.lock": "R",
+    "stack.yaml.lock": "Haskell Stack",
     "uv.lock": "Python",
     "yarn.lock": "Yarn",
 }
@@ -177,10 +216,14 @@ ENTRY_FILE_REASONS: Mapping[str, str] = {
     "index.html": "web application document entry",
     "index.js": "common JavaScript entry filename",
     "index.ts": "common TypeScript entry filename",
+    "main.cjs": "common JavaScript entry filename",
+    "main.cts": "common TypeScript entry filename",
     "main.go": "Go executable entry filename",
     "main.java": "Java application entry filename",
     "main.js": "common JavaScript entry filename",
     "main.jsx": "common React entry filename",
+    "main.mjs": "common JavaScript entry filename",
+    "main.mts": "common TypeScript entry filename",
     "main.py": "common Python entry filename",
     "main.rs": "Rust executable entry filename",
     "main.ts": "common TypeScript entry filename",
@@ -242,18 +285,43 @@ TEST_DIRECTORY_NAMES: set[str] = {
 }
 
 TEST_CONFIG_NAMES: set[str] = {
+    ".mocharc.cjs",
+    ".mocharc.js",
+    ".mocharc.json",
+    ".mocharc.jsonc",
+    ".mocharc.mjs",
+    ".mocharc.yaml",
+    ".mocharc.yml",
     ".pytest.ini",
     ".pytest.toml",
     "conftest.py",
+    "cypress.config.cjs",
+    "cypress.config.cts",
+    "cypress.config.js",
+    "cypress.config.mjs",
+    "cypress.config.mts",
+    "cypress.config.ts",
+    "jest.config.cjs",
+    "jest.config.cts",
     "jest.config.js",
+    "jest.config.json",
     "jest.config.mjs",
+    "jest.config.mts",
     "jest.config.ts",
+    "playwright.config.cjs",
+    "playwright.config.cts",
     "playwright.config.js",
+    "playwright.config.mjs",
+    "playwright.config.mts",
     "playwright.config.ts",
     "pytest.ini",
     "pytest.toml",
     "tox.ini",
+    "vitest.config.cjs",
+    "vitest.config.cts",
     "vitest.config.js",
+    "vitest.config.mjs",
+    "vitest.config.mts",
     "vitest.config.ts",
 }
 
@@ -453,15 +521,18 @@ def _top_level_structure(scan: RepositoryScan) -> list[JSONDict]:
 
 
 def _is_dockerfile_path(name: str, suffix: str) -> bool:
-    return name == "dockerfile" or (
-        name.startswith("dockerfile.") and suffix != ".dockerignore"
+    return (
+        name in {"dockerfile", "containerfile"}
+        or (name.startswith("dockerfile.") and suffix != ".dockerignore")
+        # A named build file such as build.Dockerfile; a bare .Dockerfile has no name.
+        or (name.endswith(".dockerfile") and name != ".dockerfile")
     )
 
 
 def _language_for_path(path: Path) -> str | None:
     name = path.name.casefold()
     suffix = path.suffix.casefold()
-    if name == "makefile" or name.startswith("makefile."):
+    if name in {"makefile", "gnumakefile"} or name.startswith("makefile."):
         return "Makefile"
     if _is_dockerfile_path(name, suffix):
         return "Dockerfile"
@@ -498,6 +569,8 @@ def _language_distribution(scan: RepositoryScan) -> list[JSONDict]:
 # requirements, optionally followed by digits (requirements3.txt), then an
 # optional -, _ or . separated qualifier; rejects names like RequirementsReview.
 _PYTHON_REQUIREMENTS_NAME = re.compile(r"^requirements\d*(?:[-_.].*)?\.(?:in|txt)$")
+# PEP 751 named lockfiles: pylock.<identifier>.toml, nonempty dot-free identifier.
+_PYTHON_PYLOCK_NAME = re.compile(r"^pylock\.[^.]+\.toml\Z")
 
 
 def _manifest_kind(path: Path) -> tuple[str, str] | None:
@@ -506,6 +579,8 @@ def _manifest_kind(path: Path) -> tuple[str, str] | None:
         return "manifest", MANIFEST_FILES[name]
     if name in LOCK_FILES:
         return "lockfile", LOCK_FILES[name]
+    if _PYTHON_PYLOCK_NAME.match(name):
+        return "lockfile", "Python"
     if _PYTHON_REQUIREMENTS_NAME.match(name):
         return "manifest", "Python"
     if path.suffix.casefold() in {".csproj", ".fsproj", ".sln", ".slnx", ".vbproj"}:
@@ -595,10 +670,20 @@ def _package_entry_targets(
         return []
 
     raw_targets: list[tuple[str, str]] = []
-    for field in ("main", "module", "exports"):
+    for field in ("main", "module"):
         value = payload.get(field)
         if isinstance(value, str):
             raw_targets.append((field, value))
+
+    exports_value = payload.get("exports")
+    if isinstance(exports_value, str):
+        raw_targets.append(("exports", exports_value))
+    elif isinstance(exports_value, dict) and all(
+        isinstance(key, str) and key.startswith(".") for key in exports_value
+    ):
+        root_export = exports_value.get(".")
+        if isinstance(root_export, str):
+            raw_targets.append(("exports", root_export))
 
     bin_value = payload.get("bin")
     if isinstance(bin_value, str):
@@ -611,7 +696,7 @@ def _package_entry_targets(
     manifest_relative = _relative(path, scan.root)
     if existing is None:
         existing = {_relative(candidate, scan.root) for candidate in scan.files}
-    results: list[tuple[str, str]] = []
+    fields_by_candidate: dict[str, list[str]] = {}
     for field, raw_target in raw_targets:
         target = _normalise_manifest_target(manifest_relative, raw_target)
         if target is None:
@@ -632,19 +717,31 @@ def _package_entry_targets(
             )
         for candidate in candidates:
             if candidate in existing:
-                results.append(
-                    (
-                        candidate,
-                        f"referenced by {field} field in {manifest_relative}",
-                    )
-                )
+                fields = fields_by_candidate.setdefault(candidate, [])
+                if field not in fields:
+                    fields.append(field)
                 break
+
+    results: list[tuple[str, str]] = []
+    for candidate, fields in fields_by_candidate.items():
+        if len(fields) == 1:
+            reason = f"referenced by {fields[0]} field in {manifest_relative}"
+        elif len(fields) == 2:
+            reason = f"referenced by {fields[0]} and {fields[1]} fields in {manifest_relative}"
+        else:
+            leading = ", ".join(fields[:-1])
+            reason = f"referenced by {leading}, and {fields[-1]} fields in {manifest_relative}"
+        results.append((candidate, reason))
     return results
 
 
 def _entry_candidates(scan: RepositoryScan) -> list[JSONDict]:
     candidates: dict[str, tuple[int, str]] = {}
     existing: set[str] | None = None
+    dart_roots = {path.parent for path in scan.files if path.name.casefold() == "pubspec.yaml"}
+    has_root_cargo = any(
+        path.name.casefold() == "cargo.toml" and path.parent == scan.root for path in scan.files
+    )
 
     def add(path: str, score: int, reason: str) -> None:
         current = candidates.get(path)
@@ -656,7 +753,7 @@ def _entry_candidates(scan: RepositoryScan) -> list[JSONDict]:
         name = path.name.casefold()
         reason = ENTRY_FILE_REASONS.get(name)
         relative_parts = tuple(part.casefold() for part in path.relative_to(scan.root).parts)
-        if len(relative_parts) >= 2 and relative_parts[-2:] in {
+        if relative_parts[-3:] == ("src", "routes", "+page.svelte") or relative_parts[-2:] in {
             ("app", "page.js"),
             ("app", "page.jsx"),
             ("app", "page.tsx"),
@@ -675,8 +772,15 @@ def _entry_candidates(scan: RepositoryScan) -> list[JSONDict]:
             add(relative, 75, "file in top-level bin directory")
         if name == "main.go" and "cmd" in relative_parts:
             add(relative, 85, "Go command entry under cmd directory")
+        if relative_parts[-2:] == ("lib", "main.dart") and path.parent.parent in dart_roots:
+            add(relative, 85, "conventional Dart/Flutter lib/main.dart alongside pubspec.yaml")
         if relative_parts == ("src", "main.rs"):
             add(relative, 85, "Rust binary entry at src/main.rs")
+        if has_root_cargo and relative_parts[:2] == ("src", "bin") and (
+            (len(relative_parts) == 3 and path.suffix.casefold() == ".rs")
+            or (len(relative_parts) == 4 and name == "main.rs")
+        ):
+            add(relative, 85, "conventional Cargo binary layout under src/bin")
 
         if name == "package.json":
             if existing is None:
@@ -708,7 +812,7 @@ def _data_and_migrations(scan: RepositoryScan) -> list[JSONDict]:
         relative = _relative(path, scan.root)
         name = path.name.casefold()
         reason = DATA_FILE_NAMES.get(name)
-        if reason is None and path.suffix.casefold() in {".db", ".prisma", ".sql", ".sqlite", ".sqlite3"}:
+        if reason is None and path.suffix.casefold() in {".db", ".dbml", ".prisma", ".sql", ".sqlite", ".sqlite3"}:
             reason = "database, schema, or migration file extension"
         if reason is not None:
             evidence[relative] = {"path": relative, "type": "file", "evidence": reason}
@@ -772,7 +876,11 @@ def _deployment_and_ci(scan: RepositoryScan) -> list[JSONDict]:
             item = {"path": relative, "category": "deployment", "evidence": "container composition file"}
         elif suffix == ".tf" or name.endswith(".tf.json"):
             item = {"path": relative, "category": "deployment", "evidence": "Terraform configuration"}
-        elif name in {
+        elif path.name == "Chart.yaml":
+            item = {"path": relative, "category": "deployment", "evidence": "Helm chart manifest"}
+        elif path.name in {"Pulumi.yaml", "Pulumi.yml"}:
+            item = {"path": relative, "category": "deployment", "evidence": "Pulumi project configuration"}
+        elif parts == (".railway", "railway.ts") or name in {
             "app.yaml",
             "cloudbuild.yaml",
             "cloudbuild.yml",
@@ -781,6 +889,7 @@ def _deployment_and_ci(scan: RepositoryScan) -> list[JSONDict]:
             "nixpacks.toml",
             "procfile",
             "railway.json",
+            "railway.toml",
             "render.yaml",
             "render.yml",
             "serverless.yaml",
@@ -814,7 +923,7 @@ def _is_test_filename(name: str) -> bool:
         or stem.endswith("_test")
         or ".test." in lower
         or ".spec." in lower
-        or lower.endswith("_spec.rb")
+        or lower.endswith((".cy.js", ".cy.jsx", ".cy.ts", ".cy.tsx", "_spec.rb"))
         or (
             lower.endswith(".java")
             and (
@@ -881,7 +990,7 @@ def _documentation_evidence(scan: RepositoryScan) -> list[JSONDict]:
             reason = "well-known project documentation filename"
         elif suffix in DOCUMENTATION_MARKUP_SUFFIXES:
             reason = "documentation markup file"
-        elif lower_name in {"docusaurus.config.js", "mkdocs.yml", "mkdocs.yaml"}:
+        elif lower_name in {"docusaurus.config.js", "docusaurus.config.ts", "mkdocs.yml", "mkdocs.yaml"}:
             reason = "documentation site configuration"
         if reason is not None:
             evidence[relative] = {"path": relative, "type": "file", "evidence": reason}
