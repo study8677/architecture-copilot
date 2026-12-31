@@ -130,6 +130,8 @@ LANGUAGE_EXTENSIONS: Mapping[str, str] = {
     ".pl": "Perl",
     ".pm": "Perl",
     ".proto": "Protocol Buffers",
+    ".sv": "SystemVerilog",
+    ".svh": "SystemVerilog",
     ".ps1": "PowerShell",
     ".psm1": "PowerShell",
     ".py": "Python",
