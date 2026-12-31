@@ -26,10 +26,13 @@ cp -r skills/architecture-copilot .claude/skills/
 
 Cursor 的 **Project Rules** 机制:`.cursor/rules/*.mdc`,带 `description` 的规则在「Agent 模式」下按需自动启用。
 
+在 Architecture Copilot 仓库根目录运行;把 `TARGET` 换成你自己项目的路径(带空格时保留引号):
+
 ```bash
-# 拷到你自己项目的 .cursor/rules/
-mkdir -p .cursor/rules
-cp .cursor/rules/architecture-copilot.mdc /你的项目/.cursor/rules/
+# 在 Architecture Copilot 仓库根目录运行
+TARGET="/你的项目"
+mkdir -p "$TARGET/.cursor/rules"
+cp .cursor/rules/architecture-copilot.mdc "$TARGET/.cursor/rules/"
 ```
 
 然后在 Cursor 的 Chat / Agent 里说 **「帮我讨论这个新项目的架构」**;也可以用 `@architecture-copilot` 显式引用该规则。
