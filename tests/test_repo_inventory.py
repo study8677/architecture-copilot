@@ -1077,6 +1077,47 @@ class RepositoryInventoryTests(unittest.TestCase):
             }
             self.assertEqual(languages.get("Dockerfile"), 2)
 
+    def test_named_dockerfiles_are_container_build_evidence(self):
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            root = Path(temporary_directory)
+            write_file(root, "Dockerfile", "x" * 10)
+            write_file(root, "docker/build.Dockerfile", "x" * 20)
+            write_file(root, "docker/lint.dockerfile", "x" * 30)
+            write_file(root, "services/api/API.DOCKERFILE", "x" * 40)
+            write_file(root, "main.py", "x" * 100)
+            write_file(root, ".Dockerfile", "x" * 11)
+            write_file(root, ".dockerignore", "x" * 12)
+            write_file(root, "docker/build.Dockerfile.dockerignore", "x" * 13)
+            write_file(root, "docker/build.Dockerfile.bak", "x" * 14)
+            write_file(root, "node_modules/vendor.Dockerfile", "x" * 500)
+
+            inventory = repo_inventory.build_inventory(root)
+            data = json.loads(repo_inventory.render_json(inventory))
+            build_files = {
+                "Dockerfile",
+                "docker/build.Dockerfile",
+                "docker/lint.dockerfile",
+                "services/api/API.DOCKERFILE",
+            }
+            self.assertEqual(evidence_paths(inventory, "deployment_and_ci"), build_files)
+            self.assertEqual(
+                [item["path"] for item in data["deployment_and_ci"]],
+                sorted(build_files, key=str.casefold),
+            )
+            expected = [
+                {"language": "Dockerfile", "files": 4, "bytes": 100, "share_percent": 80.0},
+                {"language": "Python", "files": 1, "bytes": 100, "share_percent": 20.0},
+            ]
+            self.assertEqual(data["language_distribution"], expected)
+            markdown = repo_inventory.render_markdown(inventory)
+            for path in build_files:
+                self.assertIn(path, markdown)
+            for row in expected:
+                self.assertIn(
+                    f"| {row['language']} | {row['files']} | {row['bytes']} | {row['share_percent']}% |",
+                    markdown,
+                )
+
     def test_dockerfile_ignore_sidecars_are_not_deployment_evidence(self):
         with tempfile.TemporaryDirectory() as temporary_directory:
             root = Path(temporary_directory)
