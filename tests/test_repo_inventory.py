@@ -785,6 +785,32 @@ class RepositoryInventoryTests(unittest.TestCase):
                 {path: "Python" for path in manifests},
             )
 
+    def test_fsharp_program_entry_candidates_in_json_and_markdown(self):
+        entries = ["Program.fs", "src/app/PROGRAM.FS", "src/cli/Program.cs"]
+        excluded = ["Program.fs.bak", "OtherProgram.fs", "Program.fsi", "node_modules/Program.fs"]
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            for path in entries + excluded:
+                write_file(root, path)
+            write_file(root, "src/app/App.fsproj")
+
+            inventory = repo_inventory.build_inventory(root)
+            data = json.loads(repo_inventory.render_json(inventory))
+            reason = ".NET application entry filename"
+            self.assertEqual(
+                data["entry_candidates"],
+                [{"path": path, "evidence": reason} for path in entries],
+            )
+            self.assertEqual(data["manifests"], [{"path": "src/app/App.fsproj", "ecosystem": ".NET"}])
+            counts = {row["language"]: row["files"] for row in data["language_distribution"]}
+            self.assertEqual(counts["F#"], 4)
+
+            markdown = repo_inventory.render_markdown(inventory)
+            for path in entries:
+                self.assertIn(f"| {path} | {reason} |", markdown)
+            for path in excluded:
+                self.assertNotIn(f"| {path} | {reason} |", markdown)
+
     def test_dotnet_solution_manifests_include_slnx(self):
         manifests = {
             "src/app.csproj",

@@ -245,6 +245,7 @@ ENTRY_FILE_REASONS: Mapping[str, str] = {
     "main.tsx": "common React entry filename",
     "manage.py": "framework management entry point",
     "program.cs": ".NET application entry filename",
+    "program.fs": ".NET application entry filename",
     "server.js": "common server entry filename",
     "server.py": "common server entry filename",
     "server.ts": "common server entry filename",
