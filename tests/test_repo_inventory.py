@@ -4452,6 +4452,38 @@ class InventoryBoundaryTests(unittest.TestCase):
                 self.assertEqual(repo_inventory.main([str(self.root), "--format", fmt]), 0)
             self.assertIn("main.py", output.getvalue())
 
+    def test_stylus_source_files_in_language_distribution(self):
+        main_styl = write_file(self.root, "styles/main.styl", "body\n  color #111\n")
+        nested_styl = write_file(self.root, "themes/NESTED/ACCENT.STYL", "a\n  color #222\n")
+        base_css = write_file(self.root, "styles/base.css", "body { margin: 0; }\n")
+        components_scss = write_file(self.root, "styles/components.scss", "$fg: #333;\n")
+        # Excluded backups, lookalikes, and ignored directories
+        write_file(self.root, "styles/main.styl.bak", "ignored\n")
+        write_file(self.root, "styles/main.stylus", "ignored\n")
+        write_file(self.root, "node_modules/pkg/theme.styl", "ignored\n")
+        write_file(self.root, ".git/hooks/theme.styl", "ignored\n")
+
+        inventory = repo_inventory.build_inventory(self.root)
+        by_lang = {item["language"]: item for item in inventory["language_distribution"]}
+
+        self.assertEqual(set(by_lang), {"Stylus", "CSS", "SCSS"})
+        self.assertEqual(by_lang["Stylus"]["files"], 2)
+        self.assertEqual(by_lang["Stylus"]["share_percent"], 50.0)
+        self.assertEqual(
+            by_lang["Stylus"]["bytes"],
+            main_styl.stat().st_size + nested_styl.stat().st_size,
+        )
+        self.assertEqual(by_lang["CSS"]["files"], 1)
+        self.assertEqual(by_lang["CSS"]["bytes"], base_css.stat().st_size)
+        self.assertEqual(by_lang["SCSS"]["files"], 1)
+        self.assertEqual(by_lang["SCSS"]["bytes"], components_scss.stat().st_size)
+
+        json_out = repo_inventory.render_json(inventory)
+        self.assertEqual(json.loads(json_out)["language_distribution"], inventory["language_distribution"])
+        md_out = repo_inventory.render_markdown(inventory)
+        self.assertIn("Stylus", md_out)
+        self.assertEqual(md_out, repo_inventory.render_markdown(repo_inventory.build_inventory(self.root)))
+
 
 if __name__ == "__main__":
     unittest.main()
