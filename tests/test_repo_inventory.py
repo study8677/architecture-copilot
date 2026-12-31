@@ -1412,6 +1412,46 @@ class RepositoryInventoryTests(unittest.TestCase):
                 self.assertIn("| F# | 4 | 64 | 80.0% |", markdown)
                 self.assertIn("| Python | 1 | 16 | 20.0% |", markdown)
 
+    def test_language_distribution_counts_powershell_scripts_and_modules(self):
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            root = Path(temporary_directory)
+            write_file(root, "deploy.ps1", "x" * 10)
+            write_file(root, "scripts/Setup.PS1", "x" * 20)
+            write_file(root, "modules/App.psm1", "x" * 30)
+            write_file(root, "modules/Util.PSM1", "x" * 40)
+            write_file(root, "scripts/deploy.ps1.bak", "x" * 100)
+            write_file(root, "scripts/deploy.ps1.example", "x" * 100)
+            write_file(root, "scripts/deploy.ps1~", "x" * 100)
+            write_file(root, "modules/App.psd1", "x" * 100)
+            write_file(root, "scripts/run.sh", "x" * 50)
+            write_file(root, "src/main.py", "x" * 30)
+            write_file(root, "node_modules/vendor.ps1", "x" * 200)
+
+            with self.subTest(format="json"), redirect_stdout(io.StringIO()) as output:
+                self.assertEqual(repo_inventory.main([str(root), "--format", "json"]), 0)
+                inventory = json.loads(output.getvalue())
+                self.assertEqual(inventory["summary"]["files_scanned"], 10)
+                self.assertEqual(
+                    inventory["language_distribution"],
+                    [
+                        {"language": "PowerShell", "files": 4, "bytes": 100, "share_percent": 66.7},
+                        {"language": "Shell", "files": 1, "bytes": 50, "share_percent": 16.7},
+                        {"language": "Python", "files": 1, "bytes": 30, "share_percent": 16.7},
+                    ],
+                )
+
+            with self.subTest(format="markdown"), redirect_stdout(io.StringIO()) as output:
+                self.assertEqual(repo_inventory.main([str(root), "--format", "markdown"]), 0)
+                markdown = output.getvalue()
+                powershell_row = "| PowerShell | 4 | 100 | 66.7% |"
+                shell_row = "| Shell | 1 | 50 | 16.7% |"
+                python_row = "| Python | 1 | 30 | 16.7% |"
+                self.assertIn(powershell_row, markdown)
+                self.assertIn(shell_row, markdown)
+                self.assertIn(python_row, markdown)
+                self.assertLess(markdown.index(powershell_row), markdown.index(shell_row))
+                self.assertLess(markdown.index(shell_row), markdown.index(python_row))
+
     def test_visual_basic_sources_and_dotnet_manifest_in_mixed_project(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
