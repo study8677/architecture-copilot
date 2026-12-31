@@ -778,6 +778,70 @@ class RepositoryInventoryTests(unittest.TestCase):
             self.assertEqual(report, repo_inventory.render_json(repeated))
             self.assertEqual(markdown, repo_inventory.render_markdown(repeated))
 
+    def test_sbt_build_manifests_in_json_and_markdown(self):
+        manifests = [
+            ("app/build.gradle.kts", "Gradle"),
+            ("build.gradle", "Gradle"),
+            ("build.sbt", "sbt"),
+            ("modules/core/Build.SBT", "sbt"),
+            ("pom.xml", "Maven"),
+            ("samples/build.sbt", "sbt"),
+        ]
+        lockfile = "gradle.lockfile"
+        excluded = (
+            "build.sbt.bak",
+            "nested/notbuild.sbt",
+            "nested/build.sbt.example",
+            "project/plugins.sbt",
+            "build/build.sbt",
+            "nested/target/Build.SBT",
+            "node_modules/build.sbt",
+        )
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            for path, _ in reversed(manifests):
+                write_file(root, path)
+            for path in excluded + (lockfile,):
+                write_file(root, path)
+            write_file(root, "src/Main.scala", "object Main {}\n")
+
+            with redirect_stdout(io.StringIO()) as output:
+                self.assertEqual(repo_inventory.main([str(root), "--format", "json"]), 0)
+            inventory = json.loads(output.getvalue())
+            self.assertEqual(
+                inventory["manifests"],
+                [{"path": path, "ecosystem": ecosystem} for path, ecosystem in manifests],
+            )
+            self.assertEqual(
+                inventory["lockfiles"],
+                [{"path": lockfile, "ecosystem": "Gradle"}],
+            )
+            self.assertEqual(
+                inventory["ignored_directories"],
+                ["build", "nested/target", "node_modules"],
+            )
+            self.assertEqual(
+                [item["files"] for item in inventory["language_distribution"]
+                 if item["language"] == "Scala"],
+                [1],
+            )
+
+            with redirect_stdout(io.StringIO()) as output:
+                self.assertEqual(repo_inventory.main([str(root), "--format", "markdown"]), 0)
+            markdown = output.getvalue()
+            evidence = markdown.split("## Manifests and lockfiles", 1)[1].split("\n## ", 1)[0]
+            self.assertEqual(
+                [
+                    line for line in evidence.splitlines()
+                    if " | manifest | " in line or " | lockfile | " in line
+                ],
+                [f"| {path} | manifest | {ecosystem} |" for path, ecosystem in manifests]
+                + [f"| {lockfile} | lockfile | Gradle |"],
+            )
+            repeated = repo_inventory.build_inventory(root)
+            self.assertEqual(inventory, json.loads(repo_inventory.render_json(repeated)))
+            self.assertEqual(markdown.strip(), repo_inventory.render_markdown(repeated).strip())
+
     def test_bazel_module_files_in_json_and_markdown(self):
         manifests = {"MODULE.bazel", "nested/MODULE.bazel", "app/module.BAZEL"}
         lockfiles = {"MODULE.bazel.lock", "nested/MODULE.bazel.lock"}
