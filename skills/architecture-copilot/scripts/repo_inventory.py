@@ -89,6 +89,7 @@ LANGUAGE_EXTENSIONS: Mapping[str, str] = {
     ".hrl": "Erlang",
     ".html": "HTML",
     ".java": "Java",
+    ".jl": "Julia",
     ".js": "JavaScript",
     ".json": "JSON",
     ".jsx": "JavaScript",
