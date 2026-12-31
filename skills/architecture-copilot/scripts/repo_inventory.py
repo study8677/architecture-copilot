@@ -163,6 +163,7 @@ MANIFEST_FILES: Mapping[str, str] = {
     "deno.jsonc": "Deno",
     "deps.edn": "Clojure",
     "directory.packages.props": ".NET",
+    "dotnet-tools.json": ".NET",
     "environment.yml": "Python",
     "environment.yaml": "Python",
     "flake.nix": "Nix",
