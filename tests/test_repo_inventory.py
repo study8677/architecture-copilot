@@ -433,31 +433,54 @@ class RepositoryInventoryTests(unittest.TestCase):
             self.assertEqual(evidence_paths(inventory, "documentation"), document_files | {"docs"})
 
     def test_named_quarto_documents_in_json_and_markdown(self):
-        named = {"README.qmd", "pkg/Contributing.QmD", "guide/README_zh.qmd"}
-        ordinary = {"analysis.qmd", "src/charts.QMD", "README.qmd.bak"}
-        controls = {"docs/README.qmd", "docs/analysis.qmd", "overview.rst", "notes.md"}
+        named = "well-known project documentation filename"
+        under_docs = "file under documentation or architecture directory"
+        expected = [
+            ("CHANGELOG.qmd", "file", named),
+            ("docs", "directory", "documentation or architecture directory name"),
+            ("docs/analysis.qmd", "file", under_docs),
+            ("docs/README.qmd", "file", under_docs),
+            ("guide/Design.qmd", "file", named),
+            ("guide/README_zh.qmd", "file", named),
+            ("notes.md", "file", "documentation markup file"),
+            ("overview.rst", "file", "documentation markup file"),
+            ("pkg/Contributing.QmD", "file", named),
+            ("README.md", "file", named),
+            ("README.qmd", "file", named),
+        ]
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
-            for path in named | ordinary | controls | {"node_modules/pkg/README.qmd"}:
+            for path, kind, _ in reversed(expected):
+                if kind == "file":
+                    write_file(root, path)
+            for path in (
+                "analysis.qmd", "src/charts.QMD", "reports/quarterly.qmd",
+                "README.qmd.bak", "CONTRIBUTING.qmd.orig",
+                "node_modules/pkg/README.qmd", "build/CONTRIBUTING.qmd",
+            ):
                 write_file(root, path)
 
             inventory = repo_inventory.build_inventory(root)
-            records = json.loads(repo_inventory.render_json(inventory))["documentation"]
-            reasons = {item["path"]: item["evidence"] for item in records}
-            self.assertEqual(set(reasons), named | controls | {"docs"})
-            for path in named:
-                self.assertEqual(reasons[path], "well-known project documentation filename")
-            for path in ("docs/README.qmd", "docs/analysis.qmd"):
-                self.assertEqual(reasons[path], "file under documentation or architecture directory")
-            for path in ("overview.rst", "notes.md"):
-                self.assertEqual(reasons[path], "documentation markup file")
+            rendered_json = repo_inventory.render_json(inventory)
+            data = json.loads(rendered_json)
+            self.assertEqual(data["ignored_directories"], ["build", "node_modules"])
+            self.assertEqual(
+                data["documentation"],
+                [
+                    {"path": path, "type": kind, "evidence": reason}
+                    for path, kind, reason in expected
+                ],
+            )
 
             markdown = repo_inventory.render_markdown(inventory)
             section = markdown.split("## Documentation\n", 1)[1].split("\n## ", 1)[0]
-            for path in named | controls:
-                self.assertIn(f"| {path} | file | {reasons[path]} |", section)
+            self.assertEqual(
+                section.strip().splitlines()[2:],
+                [f"| {path} | {kind} | {reason} |" for path, kind, reason in expected],
+            )
+
             repeated = repo_inventory.build_inventory(root)
-            self.assertEqual(repo_inventory.render_json(repeated), repo_inventory.render_json(inventory))
+            self.assertEqual(repo_inventory.render_json(repeated), rendered_json)
             self.assertEqual(repo_inventory.render_markdown(repeated), markdown)
 
     def test_only_yaml_compose_files_are_deployment_evidence(self):
