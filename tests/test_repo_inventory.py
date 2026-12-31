@@ -3367,6 +3367,98 @@ print(json.dumps({
             self.assertIn("| CMakeLists.txt | manifest | C/C++ |", markdown)
             self.assertEqual(inventory, json.loads(repo_inventory.render_json(inventory)))
 
+    def test_clojure_cljc_extension_in_json_and_markdown(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            clojure_files = {
+                "src/core.clj": "(ns core)\n",
+                "src/web.cljs": "(ns web)\n",
+                "src/shared.cljc": "(ns shared)\n",
+                "src/upper.CLJC": "(ns upper)\n",
+                "src/mixed.Cljc": "(ns mixed)\n",
+            }
+            other_recognized = {
+                "scripts/tool.py": "print(1)\n",
+                "scripts/helper.py": "print(2)\n",
+                "web/app.js": "export const ok = true;\n",
+            }
+            ignored = {
+                "build/generated.cljc": "(ns ignored-build)\n",
+                "node_modules/vendor.CLJC": "(ns ignored-vendor)\n",
+            }
+            unrecognized = {
+                "src/sample.cljc.example": "(ns example)\n",
+                ".cljc": "(ns bare-dotfile)\n",
+            }
+            for group in (clojure_files, other_recognized, ignored, unrecognized):
+                for path, content in group.items():
+                    write_file(root, path, content)
+
+            json_out = io.StringIO()
+            with redirect_stdout(json_out):
+                self.assertEqual(repo_inventory.main([str(root), "--format", "json"]), 0)
+            inventory = json.loads(json_out.getvalue())
+
+            clojure_bytes = sum((root / path).stat().st_size for path in clojure_files)
+            python_bytes = sum(
+                (root / path).stat().st_size for path in ("scripts/tool.py", "scripts/helper.py")
+            )
+            js_bytes = (root / "web/app.js").stat().st_size
+
+            # 5 Clojure + 2 Python + 1 JavaScript = 8 recognized;
+            # .cljc.example and bare .cljc dotfile are scanned but unrecognized.
+            self.assertEqual(inventory["summary"]["files_scanned"], 10)
+            self.assertEqual(
+                inventory["ignored_directories"],
+                ["build", "node_modules"],
+            )
+            expected = [
+                {
+                    "language": "Clojure",
+                    "files": 5,
+                    "bytes": clojure_bytes,
+                    "share_percent": 62.5,
+                },
+                {
+                    "language": "Python",
+                    "files": 2,
+                    "bytes": python_bytes,
+                    "share_percent": 25.0,
+                },
+                {
+                    "language": "JavaScript",
+                    "files": 1,
+                    "bytes": js_bytes,
+                    "share_percent": 12.5,
+                },
+            ]
+            self.assertEqual(inventory["language_distribution"], expected)
+
+            md_out = io.StringIO()
+            with redirect_stdout(md_out):
+                self.assertEqual(repo_inventory.main([str(root), "--format", "markdown"]), 0)
+            markdown = md_out.getvalue()
+            section = markdown.split("## Language distribution\n", 1)[1].split(
+                "\n## Manifests and lockfiles", 1
+            )[0]
+            rows = [
+                line
+                for line in section.splitlines()
+                if line.startswith("| ") and not line.startswith(("| Language |", "| --- |"))
+            ]
+            self.assertEqual(
+                rows,
+                [
+                    f"| Clojure | 5 | {clojure_bytes} | 62.5% |",
+                    f"| Python | 2 | {python_bytes} | 25.0% |",
+                    f"| JavaScript | 1 | {js_bytes} | 12.5% |",
+                ],
+            )
+
+            repeated = repo_inventory.build_inventory(root)
+            self.assertEqual(inventory, json.loads(repo_inventory.render_json(repeated)))
+            self.assertEqual(markdown.strip(), repo_inventory.render_markdown(repeated).strip())
+
 
 if __name__ == "__main__":
     unittest.main()
