@@ -43,9 +43,9 @@ main -> CASES -> replay -> [ACL + fresh + MIN_SCORE] -> [quarantine injected] ->
 
 | 判断 | 依据 | 影响 |
 |---|---|---|
-| 已观察 | `replay` 的旧策略按 `score` 降序取 `top`，跳过租户匹配、新鲜度、注入和引用检查 | `cross-tenant` 泄露他租户数据，`stale-index` 返回作废条款，`low-relevance` 低分强答 |
-| 已观察 | `replay` 的 `eligible` 只保留租户匹配、新鲜、分数达标且正文非空白的切片，集合为空时返回 `abstained` | 阻断越权召回、旧版本污染与低相关幻觉 |
-| 已观察 | `replay` 先拒绝重复的 `chunk_id`，再排除 `injected=True` 的切片，引用 `safe` 中最高分切片的原始 ID。同分时保留召回顺序 | `injection` 被隔离为 `blocked`，正常场景可溯源到具体切片 |
+| 已观察 | `replay` 的旧策略按原始 `score` 选出最高分切片，跳过租户匹配、新鲜度、注入和引用检查 | `cross-tenant` 泄露他租户数据，`stale-index` 返回作废条款，`low-relevance` 低分强答 |
+| 已观察 | 若没有租户匹配、内容新鲜、分数达标且正文非空白的切片，`guarded` 策略返回 `abstained` | 阻断越权召回、旧版本污染与低相关幻觉 |
+| 已观察 | `replay` 逐一检查 `chunk_id` 是否重复。`guarded` 策略在一次遍历中跳过被标记为注入的切片，引用符合条件的最高分切片的原始 ID。同分时取最先召回的切片 | `injection` 被隔离为 `blocked`，正常场景可溯源到具体切片 |
 | 推断 | 若文档删改后未同步清理或标记旧索引，`fresh` 标记本身可能滞后，依然导致短暂错答 | 需核对文档变更流水线（CDC / 重建任务）与检索元数据是否原子更新 |
 | 未知 | 回放未包含真实切块长度、混合检索（BM25+向量）权重、重排延迟及生成层的真实幻觉率 | 无法凭此确定生产环境的最佳 `MIN_SCORE` 阈值与召回率影响 |
 

@@ -44,8 +44,8 @@ main -> CASES -> replay -> [ACL + fresh + MIN_SCORE] -> [quarantine injected] ->
 | Confidence | Evidence | Consequence |
 |---|---|---|
 | Observed | The legacy branch of `replay` returns `top.text` by raw score without checking tenant access, freshness, injection or citations | `cross-tenant` leaks private data, `stale-index` serves outdated rules, and `low-relevance` answers from noise |
-| Observed | In `replay`, `eligible` requires matching tenants, fresh content, a score at or above `min_score` and nonblank text. An empty list yields `abstained` | Stops unauthorized access, stale index entries, and low-score hallucinations |
-| Observed | The replay rejects duplicate `chunk_id` values and excludes injected chunks before citing the original ID of the highest-scoring chunk in `safe`. Retrieval order breaks ties | `injection` returns `blocked` instead of echoing the injected payload |
+| Observed | The guarded policy returns `abstained` if no chunk matches the tenant, is fresh, meets `min_score` and has nonblank text | Stops unauthorized access, stale index entries, and low-score hallucinations |
+| Observed | The replay checks every `chunk_id` for duplicates. In one pass, the guarded policy skips injected chunks and keeps the first highest-scoring eligible chunk for citation | `injection` returns `blocked` instead of echoing the injected payload |
 | Inferred | If document edits do not invalidate old index entries promptly, the `fresh` flag can lag behind source truth | Audit ingestion pipelines (CDC / re-indexing) to verify old chunks are tombstoned atomically |
 | Unknown | The replay models no chunking window, hybrid BM25+vector fusion, reranker latency, or LLM faithfulness rate | Live `MIN_SCORE` tuning and recall impact remain unknown |
 
