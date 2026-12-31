@@ -80,6 +80,7 @@ LANGUAGE_EXTENSIONS: Mapping[str, str] = {
     ".gradle": "Groovy",
     ".groovy": "Groovy",
     ".h": "C/C++ Header",
+    ".heex": "Elixir",
     ".hh": "C/C++ Header",
     ".hpp": "C/C++ Header",
     ".hxx": "C/C++ Header",

@@ -1303,6 +1303,28 @@ class RepositoryInventoryTests(unittest.TestCase):
             self.assertIn("| Python | 3 | 60 | 75.0% |", markdown)
             self.assertIn("| JavaScript | 1 | 50 | 25.0% |", markdown)
 
+    def test_language_distribution_counts_heex_templates(self):
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            root = Path(temporary_directory)
+            for name in ("app.ex", "test.exs", "view.eex", "page.heex", "lib/home.html.HEEx"):
+                write_file(root, name, "x" * 10)
+            write_file(root, "index.html", "x" * 20)
+            write_file(root, "page.heex.bak", "x")
+            write_file(root, "node_modules/view.heex", "x")
+
+            inventory = repo_inventory.build_inventory(root)
+            report = repo_inventory.render_json(inventory)
+            self.assertEqual(inventory["summary"]["files_scanned"], 7)
+            self.assertEqual(json.loads(report)["language_distribution"], [
+                {"language": "Elixir", "files": 5, "bytes": 50, "share_percent": 83.3},
+                {"language": "HTML", "files": 1, "bytes": 20, "share_percent": 16.7},
+            ])
+            markdown = repo_inventory.render_markdown(inventory)
+            self.assertIn("| Elixir | 5 | 50 | 83.3% |", markdown)
+            repeated = repo_inventory.build_inventory(root)
+            self.assertEqual(report, repo_inventory.render_json(repeated))
+            self.assertEqual(markdown, repo_inventory.render_markdown(repeated))
+
     def test_language_distribution_counts_erlang_modules_and_headers(self):
         with tempfile.TemporaryDirectory() as temporary_directory:
             root = Path(temporary_directory)
