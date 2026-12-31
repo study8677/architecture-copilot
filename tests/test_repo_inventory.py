@@ -2856,6 +2856,36 @@ class RepositoryInventoryTests(unittest.TestCase):
                     {path: "test framework configuration" for path in expected},
                 )
 
+    def test_phpunit_configs_in_json_and_markdown(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            configs = {
+                f"{prefix}{name}"
+                for prefix in ("", "packages/api/")
+                for name in ("phpunit.xml", "phpunit.xml.dist")
+            }
+            configs.add("tests/PHPUnit.XML.DIST")
+            ordinary = {"phpunit.xml.bak", "packages/api/phpunit.xml.dist.example"}
+            backup = "tests/phpunit.xml.bak"
+            for path in configs | ordinary | {backup}:
+                write_file(root, path)
+
+            output = io.StringIO()
+            with redirect_stdout(output):
+                self.assertEqual(repo_inventory.main([str(root), "--format", "json"]), 0)
+            inventory = json.loads(output.getvalue())
+            expected = {path: "test framework configuration" for path in configs}
+            expected[backup] = "file under test directory"
+            self.assertEqual(
+                {item["path"]: item["evidence"] for item in inventory["tests"] if item["type"] == "file"},
+                expected,
+            )
+            section = repo_inventory.render_markdown(inventory).split("## Tests\n", 1)[1].split("\n## ", 1)[0]
+            for path, reason in expected.items():
+                self.assertIn(f"| {path} | file | {reason} |", section)
+            for path in ordinary:
+                self.assertNotIn(f"| {path} |", section)
+
     def test_jest_config_filenames_are_test_framework_evidence(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
