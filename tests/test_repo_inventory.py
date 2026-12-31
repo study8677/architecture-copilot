@@ -747,6 +747,37 @@ class RepositoryInventoryTests(unittest.TestCase):
             self.assertEqual(inventory["lockfiles"], [])
             self.assertEqual(inventory["ignored_directories"], ["build", "nested/vendor"])
 
+    def test_nix_flake_files_in_json_and_markdown(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            for path in (
+                "nested/FLAKE.lock", "nested/Flake.NIX", "flake.nix", "flake.lock",
+                "default.nix", "flake.lock.bak", "notflake.nix", "vendor/flake.nix",
+                "vendor/flake.lock", "go.mod", "go.sum",
+            ):
+                write_file(root, path)
+
+            inventory = repo_inventory.build_inventory(root)
+            report = repo_inventory.render_json(inventory)
+            data = json.loads(report)
+            self.assertEqual(data["manifests"], [
+                {"path": "flake.nix", "ecosystem": "Nix"},
+                {"path": "go.mod", "ecosystem": "Go"},
+                {"path": "nested/Flake.NIX", "ecosystem": "Nix"},
+            ])
+            self.assertEqual(data["lockfiles"], [
+                {"path": "flake.lock", "ecosystem": "Nix"},
+                {"path": "go.sum", "ecosystem": "Go"},
+                {"path": "nested/FLAKE.lock", "ecosystem": "Nix"},
+            ])
+            markdown = repo_inventory.render_markdown(inventory)
+            for kind in ("manifest", "lockfile"):
+                for item in data[kind + "s"]:
+                    self.assertIn(f"| {item['path']} | {kind} | {item['ecosystem']} |", markdown)
+            repeated = repo_inventory.build_inventory(root)
+            self.assertEqual(report, repo_inventory.render_json(repeated))
+            self.assertEqual(markdown, repo_inventory.render_markdown(repeated))
+
     def test_bazel_module_files_in_json_and_markdown(self):
         manifests = {"MODULE.bazel", "nested/MODULE.bazel", "app/module.BAZEL"}
         lockfiles = {"MODULE.bazel.lock", "nested/MODULE.bazel.lock"}
