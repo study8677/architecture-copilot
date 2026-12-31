@@ -301,6 +301,44 @@ class RepositoryInventoryTests(unittest.TestCase):
                     + [item for item in expected if item[0] != target],
                 )
 
+    def test_sveltekit_root_page_is_a_framework_route_entry(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            entries = {
+                "src/routes/+page.svelte",
+                "apps/web/src/routes/+page.svelte",
+            }
+            excluded = (
+                "src/routes/about/+page.svelte",
+                "src/routes/+layout.svelte",
+                "src/routes/+page.svelte.bak",
+                "src/lib/Component.svelte",
+                "other/src/routes/+page.ts",
+                "node_modules/pkg/src/routes/+page.svelte",
+            )
+            for path in entries | set(excluded):
+                write_file(root, path)
+
+            inventory = repo_inventory.build_inventory(root)
+            report = repo_inventory.render_json(inventory)
+            self.assertEqual(
+                json.loads(report)["entry_candidates"],
+                [
+                    {"path": "apps/web/src/routes/+page.svelte", "evidence": "framework web route entry"},
+                    {"path": "src/routes/+page.svelte", "evidence": "framework web route entry"},
+                ],
+            )
+            markdown = repo_inventory.render_markdown(inventory)
+            for path in entries:
+                self.assertEqual(
+                    markdown.splitlines().count(f"| {path} | framework web route entry |"), 1
+                )
+            for path in excluded:
+                self.assertNotIn(f"| {path} |", markdown)
+            repeated = repo_inventory.build_inventory(root)
+            self.assertEqual(report, repo_inventory.render_json(repeated))
+            self.assertEqual(markdown, repo_inventory.render_markdown(repeated))
+
     def test_javascript_and_typescript_main_module_candidates(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
