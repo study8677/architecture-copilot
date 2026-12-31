@@ -14,7 +14,7 @@ python3 examples/ai-gateway/main.py
 python3 -m unittest discover -s tests -p 'test_gateway_example.py' -v
 ```
 
-第一条命令根据文件名识别入口 `main.py`。第二条打印场景、策略、调用顺序、结束状态和用户看到的文本。第三条验证[五项测试](../../tests/test_gateway_example.py)。重点看这四行。
+第一条命令根据文件名识别入口 `main.py`。第二条打印场景、策略、调用顺序、结束状态和用户看到的文本。第三条运行[回归测试](../../tests/test_gateway_example.py)。重点看这四行。
 
 ```text
 no-reply     legacy  A>B complete    'Blue sky'
@@ -41,8 +41,8 @@ main -> CASES -> replay -> A -> [B] -> Trace -> terminal
 
 | 判断 | 依据 | 影响 |
 |---|---|---|
-| 已观察 | `main.py:15-21` 定义输入，`28-34` 在同一字符串上追加内容，任一供应方返回 `done` 都会结束 | `partial` 下旧策略拼接了两份回答，仍然返回完成 |
-| 已观察 | `main.py:37-44` 先查已输出文本，再查超时。仅明确未受理且尚无输出时会切换一次 | `rejected` 仍会得到完整回答，两家都拒绝则返回不可用 |
+| 已观察 | `replay` 将每次尝试的文本追加到 `visible`，任一供应方返回 `done` 都会结束 | `partial` 下旧策略拼接了两份回答，仍然返回完成 |
+| 已观察 | `replay` 的 `guarded` 分支先查已输出文本，再查超时。仅明确未受理且尚无输出时会切换一次 | `rejected` 仍会得到完整回答，两家都拒绝则返回不可用 |
 | 推断 | `no-reply` 下旧策略尝试 A 和 B，A 可能已开始处理 | 可能产生额外成本。核对请求 ID、供应商受理状态及用量明细后再判断 |
 | 未知 | 示例不含真实客户端、传输层、上游账单或部署配置 | 无法确定断流频率、实际扣费或客户端会不会自动重试 |
 
