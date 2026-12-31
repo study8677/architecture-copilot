@@ -2247,6 +2247,34 @@ class RepositoryInventoryTests(unittest.TestCase):
             self.assertIn("| Erlang | 3 | 60 | 75.0% |", markdown)
             self.assertIn("| Python | 1 | 50 | 25.0% |", markdown)
 
+    def test_language_distribution_counts_crystal_source_files(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            write_file(root, "main.cr", "x" * 10)
+            write_file(root, "src/lib.CR", "x" * 20)
+            write_file(root, "shard.yml", "x" * 40)
+            write_file(root, "shard.lock")
+            write_file(root, "other.py", "x" * 50)
+            for path in ("main.cr.bak", "src/lib.crx", "vendor/ignored.cr"):
+                write_file(root, path)
+
+            inventory = repo_inventory.build_inventory(root)
+            report = repo_inventory.render_json(inventory)
+            data = json.loads(report)
+            self.assertEqual(data["language_distribution"], [
+                {"language": "Crystal", "files": 2, "bytes": 30, "share_percent": 50.0},
+                {"language": "Python", "files": 1, "bytes": 50, "share_percent": 25.0},
+                {"language": "YAML", "files": 1, "bytes": 40, "share_percent": 25.0},
+            ])
+            self.assertEqual(data["manifests"], [{"path": "shard.yml", "ecosystem": "Crystal Shards"}])
+            self.assertEqual(data["lockfiles"], [{"path": "shard.lock", "ecosystem": "Crystal Shards"}])
+            markdown = repo_inventory.render_markdown(inventory)
+            self.assertIn("| Crystal | 2 | 30 | 50.0% |", markdown)
+            self.assertIn("| YAML | 1 | 40 | 25.0% |", markdown)
+            repeated = repo_inventory.build_inventory(root)
+            self.assertEqual(report, repo_inventory.render_json(repeated))
+            self.assertEqual(markdown, repo_inventory.render_markdown(repeated))
+
     def test_language_distribution_counts_zig_source_files(self):
         with tempfile.TemporaryDirectory() as temporary_directory:
             root = Path(temporary_directory)
