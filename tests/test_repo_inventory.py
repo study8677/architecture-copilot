@@ -3171,6 +3171,53 @@ class RepositoryInventoryTests(unittest.TestCase):
                 self.assertNotIn(path, markdown)
             self.assertEqual(inventory["tests"], repo_inventory.build_inventory(root)["tests"])
 
+    def test_kotlin_multiplatform_test_source_sets_are_test_evidence(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            positives = [
+                "shared/src/commonTest/kotlin/Clock.kt",
+                "shared/src/jvmTest/kotlin/ClockJvm.kt",
+                "feature/src/COMMONTEST/kotlin/Upper.kt",
+                "src/commonTest/kotlin/Root.kt",
+                "feature/src/JvmTest/kotlin/Mixed.kt",
+            ]
+            directories = [
+                "shared/src/commonTest",
+                "shared/src/jvmTest",
+                "feature/src/COMMONTEST",
+                "src/commonTest",
+            ]
+            negatives = [
+                "shared/src/commonMain/kotlin/Clock.kt",
+                "shared/src/jvmTestData/fixtures/clock.json",
+                "shared/src/commonTestData/kotlin/Clock.kt",
+                "commonTest/kotlin/OutsideSrc.kt",
+                "jvmTest/OutsideSrc.kt",
+                "docs/commonTest/kotlin/OutsideSrc.kt",
+                "node_modules/src/commonTest/kotlin/Ignored.kt",
+            ]
+            for path in positives + negatives:
+                write_file(root, path)
+            for path in directories:
+                (root / path).mkdir(parents=True, exist_ok=True)
+
+            inventory = repo_inventory.build_inventory(root)
+            reasons = {item["path"]: item["evidence"] for item in inventory["tests"]}
+            markdown_tests = repo_inventory.render_markdown(inventory).split("## Tests\n", 1)[1].split("\n## ", 1)[0]
+            for path in positives:
+                self.assertEqual(reasons.get(path), "file under test directory", path)
+                self.assertIn(f"| {path} | file | file under test directory |", markdown_tests)
+            for path in directories:
+                self.assertEqual(reasons.get(path), "test directory name", path)
+                self.assertIn(f"| {path} | directory | test directory name |", markdown_tests)
+            for path in negatives:
+                self.assertNotIn(path, reasons)
+                self.assertNotIn(f"| {path} |", markdown_tests)
+            self.assertEqual(inventory["tests"], repo_inventory.build_inventory(root)["tests"])
+            self.assertEqual(
+                json.loads(repo_inventory.render_json(inventory))["tests"], inventory["tests"]
+            )
+
     def test_top_level_bin_index_files_keep_bin_evidence(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
