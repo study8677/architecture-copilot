@@ -588,7 +588,21 @@ _PYTHON_REQUIREMENTS_NAME = re.compile(r"^requirements\d*(?:[-_.].*)?\.(?:in|txt
 _PYTHON_PYLOCK_NAME = re.compile(r"^pylock\.[^.]+\.toml\Z")
 
 
-def _manifest_kind(path: Path) -> tuple[str, str] | None:
+def _is_gradle_version_catalog(relative_path: str) -> bool:
+    """The default Gradle version catalog: gradle/libs.versions.toml in a build.
+
+    The path is relative to the repository root, so the name of the directory
+    the repository is checked out into cannot supply the ``gradle`` part.
+    """
+    parts = relative_path.split("/")
+    return (
+        len(parts) >= 2
+        and parts[-1].casefold() == "libs.versions.toml"
+        and parts[-2].casefold() == "gradle"
+    )
+
+
+def _manifest_kind(path: Path, relative_path: str) -> tuple[str, str] | None:
     name = path.name.casefold()
     if name in MANIFEST_FILES:
         return "manifest", MANIFEST_FILES[name]
@@ -598,6 +612,8 @@ def _manifest_kind(path: Path) -> tuple[str, str] | None:
         return "lockfile", "Python"
     if _PYTHON_REQUIREMENTS_NAME.match(name):
         return "manifest", "Python"
+    if _is_gradle_version_catalog(relative_path):
+        return "manifest", "Gradle"
     if path.suffix.casefold() in {".csproj", ".fsproj", ".sln", ".slnx", ".vbproj"}:
         return "manifest", ".NET"
     return None
@@ -607,10 +623,11 @@ def _dependency_evidence(scan: RepositoryScan) -> tuple[list[JSONDict], list[JSO
     manifests: list[JSONDict] = []
     lockfiles: list[JSONDict] = []
     for path in scan.files:
-        kind = _manifest_kind(path)
+        relative_path = _relative(path, scan.root)
+        kind = _manifest_kind(path, relative_path)
         if kind is None:
             continue
-        item = {"path": _relative(path, scan.root), "ecosystem": kind[1]}
+        item = {"path": relative_path, "ecosystem": kind[1]}
         if kind[0] == "manifest":
             manifests.append(item)
         else:
