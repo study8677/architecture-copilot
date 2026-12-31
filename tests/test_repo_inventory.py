@@ -3359,6 +3359,58 @@ class RepositoryInventoryTests(unittest.TestCase):
                 self.assertNotIn(path, markdown)
             self.assertEqual(inventory["tests"], repo_inventory.build_inventory(root)["tests"])
 
+    def test_module_index_variants_keep_existing_entry_scope_and_priority(self):
+        expected = {
+            "index.mjs": "common JavaScript entry filename",
+            "app/index.cjs": "common JavaScript entry filename",
+            "client/index.mts": "common TypeScript entry filename",
+            "frontend/Index.CTS": "common TypeScript entry filename",
+            "public/index.html": "web application document entry",
+            "server/index.js": "common JavaScript entry filename",
+            "src/index.ts": "common TypeScript entry filename",
+            "web/index.mjs": "common JavaScript entry filename",
+            "packages/demo/Src/Index.MTS": "common TypeScript entry filename",
+            "main.mjs": "common JavaScript entry filename",
+        }
+        package_path = "src/index.cjs"
+        bin_path = "bin/tools/index.cts"
+        excluded = (
+            "lib/index.mjs",
+            "tools/index.cjs",
+            "scripts/index.mts",
+            "packages/demo/index.cts",
+            "src/index.mjs.bak",
+            "src/index.cts.example",
+            "node_modules/vendor/src/index.mts",
+        )
+        paths = (*expected, package_path, bin_path, *excluded, "package.json")
+        expected_rows = [
+            {"path": package_path, "evidence": "referenced by main field in package.json"},
+            {"path": bin_path, "evidence": "file in top-level bin directory"},
+            *(
+                {"path": path, "evidence": expected[path]}
+                for path in sorted(expected, key=lambda path: (path.casefold(), path))
+            ),
+        ]
+        outputs = []
+        for order in (paths, tuple(reversed(paths))):
+            with tempfile.TemporaryDirectory() as directory:
+                root = Path(directory)
+                for path in order:
+                    content = json.dumps({"main": "./" + package_path}) if path == "package.json" else ""
+                    write_file(root, path, content)
+                inventory = repo_inventory.build_inventory(root)
+                self.assertEqual(inventory["entry_candidates"], expected_rows)
+                self.assertEqual(evidence_paths(inventory, "manifests"), {"package.json"})
+                self.assertTrue(set(excluded).isdisjoint(evidence_paths(inventory, "entry_candidates")))
+                # The temporary root path is the only environmental difference.
+                inventory["root"] = "fixture"
+                outputs.append((
+                    repo_inventory.render_json(inventory),
+                    repo_inventory.render_markdown(inventory),
+                ))
+        self.assertEqual(outputs[0], outputs[1])
+
     def test_top_level_bin_index_files_keep_bin_evidence(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
