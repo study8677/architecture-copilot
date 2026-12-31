@@ -4492,6 +4492,47 @@ class InventoryBoundaryTests(unittest.TestCase):
         self.assertIn("Stylus", md_out)
         self.assertEqual(md_out, repo_inventory.render_markdown(repo_inventory.build_inventory(self.root)))
 
+    def test_readthedocs_config_filenames_are_documentation_site_evidence(self):
+        configs = {
+            ".readthedocs.yaml", "apps/api/.readthedocs.yaml", "legacy/.readthedocs.yml",
+            "site/.READTHEDOCS.YAML",
+        }
+        ordinary = {
+            ".readthedocs.yaml.bak", ".readthedocs.yml.example", ".readthedocs.json",
+            "readthedocs.yaml", "my.readthedocs.yaml", ".readthedocs.yaml.orig",
+            "node_modules/pkg/.readthedocs.yaml", ".git/.readthedocs.yaml",
+            "docs/.readthedocs.yaml",
+        }
+        for order in (sorted(configs | ordinary), sorted(configs | ordinary, reverse=True)):
+            with self.subTest(reversed=order[0] > order[-1]), tempfile.TemporaryDirectory() as directory:
+                root = Path(directory)
+                for path in order:
+                    write_file(root, path, "version: 2\n")
+
+                inventory = repo_inventory.build_inventory(root)
+                evidence = {item["path"]: item["evidence"] for item in inventory["documentation"]}
+                reason = "documentation site configuration"
+                self.assertEqual({path: evidence[path] for path in configs}, {path: reason for path in configs})
+                # The documentation-directory rule takes precedence over site configuration.
+                self.assertEqual(evidence["docs/.readthedocs.yaml"], "file under documentation or architecture directory")
+                for path in ordinary - {"docs/.readthedocs.yaml"}:
+                    self.assertNotIn(path, evidence)
+
+                data = json.loads(repo_inventory.render_json(inventory))
+                markdown = repo_inventory.render_markdown(inventory)
+                for path in configs:
+                    self.assertIn(f"| {path} | file | {reason} |", markdown)
+                yaml_files = [
+                    path for path in order
+                    if path.endswith((".yaml", ".yml", ".YAML"))
+                    and not any(part in repo_inventory.IGNORED_DIRECTORY_NAMES for part in Path(path).parts[:-1])
+                ]
+                self.assertEqual(
+                    {row["language"]: row["files"] for row in data["language_distribution"]}["YAML"],
+                    len(yaml_files),
+                )
+                self.assertEqual(data["documentation"], inventory["documentation"])
+                self.assertEqual(markdown, repo_inventory.render_markdown(repo_inventory.build_inventory(root)))
 
 if __name__ == "__main__":
     unittest.main()
