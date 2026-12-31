@@ -154,6 +154,7 @@ MANIFEST_FILES: Mapping[str, str] = {
     "gemfile": "Ruby",
     "go.mod": "Go",
     "go.work": "Go",
+    "meson.build": "Meson",
     "mix.exs": "Elixir",
     "module.bazel": "Bazel",
     "package.json": "Node.js",

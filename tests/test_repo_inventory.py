@@ -3338,6 +3338,35 @@ print(json.dumps({
             self.assertEqual(inventory, json.loads(repo_inventory.render_json(repeated)))
             self.assertEqual(markdown.strip(), repo_inventory.render_markdown(repeated).strip())
 
+    def test_recognizes_meson_build_as_meson_manifest_evidence(self):
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            root = Path(temporary_directory)
+            write_file(root, "meson.build", "project('app', 'c')\n")
+            write_file(root, "subprojects/libfoo/meson.build", "project('libfoo', 'c')\n")
+            write_file(root, "CMakeLists.txt", "project(app C)\n")
+            write_file(root, "meson.options", "option('tests', type : 'boolean')\n")
+            write_file(root, "custom.build", "unrelated\n")
+            write_file(root, "meson.build~", "backup\n")
+            write_file(root, ".git/meson.build", "ignored\n")
+
+            inventory = repo_inventory.build_inventory(root)
+            manifests = [(item["path"], item["ecosystem"]) for item in inventory["manifests"]]
+            self.assertEqual(
+                manifests,
+                [
+                    ("CMakeLists.txt", "C/C++"),
+                    ("meson.build", "Meson"),
+                    ("subprojects/libfoo/meson.build", "Meson"),
+                ],
+            )
+            self.assertEqual(evidence_paths(inventory, "lockfiles"), set())
+
+            markdown = repo_inventory.render_markdown(inventory)
+            self.assertIn("| meson.build | manifest | Meson |", markdown)
+            self.assertIn("| subprojects/libfoo/meson.build | manifest | Meson |", markdown)
+            self.assertIn("| CMakeLists.txt | manifest | C/C++ |", markdown)
+            self.assertEqual(inventory, json.loads(repo_inventory.render_json(inventory)))
+
 
 if __name__ == "__main__":
     unittest.main()
