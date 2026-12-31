@@ -568,6 +568,36 @@ class RepositoryInventoryTests(unittest.TestCase):
                 {path: ".NET" for path in manifests},
             )
 
+    def test_dotnet_packages_config_in_json_and_markdown(self):
+        manifests = {"packages.config", "src/Packages.Config", "src/app.csproj"}
+        lockfile = "src/packages.lock.json"
+        excluded = {
+            "NuGet.Config", "packages.config.bak", "mypackages.config", "node_modules/packages.config",
+        }
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            for path in manifests | excluded | {lockfile}:
+                write_file(root, path)
+
+            inventory = repo_inventory.build_inventory(root)
+            report = repo_inventory.render_json(inventory)
+            data = json.loads(report)
+            self.assertEqual(
+                {item["path"]: item["ecosystem"] for item in data["manifests"]},
+                {path: ".NET" for path in manifests},
+            )
+            self.assertEqual(
+                {item["path"]: item["ecosystem"] for item in data["lockfiles"]},
+                {lockfile: ".NET"},
+            )
+            markdown = repo_inventory.render_markdown(inventory)
+            for path in manifests:
+                self.assertIn(f"| {path} | manifest | .NET |", markdown)
+            self.assertIn(f"| {lockfile} | lockfile | .NET |", markdown)
+            repeated = repo_inventory.build_inventory(root)
+            self.assertEqual(report, repo_inventory.render_json(repeated))
+            self.assertEqual(markdown, repo_inventory.render_markdown(repeated))
+
     def test_go_workspace_manifests_in_json_and_markdown(self):
         manifests = {"go.work", "nested/go.work", "app/go.mod", "lib/go.mod"}
         lockfiles = {
