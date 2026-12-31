@@ -3774,6 +3774,7 @@ print(json.dumps({
             write_file(root, "myelm.json", "{}")
             write_file(root, "elm.json5", "{}")
             write_file(root, "elm.json.orig", "{}")
+            write_file(root, "docs/elm.json.md", "# Elm project\n")
             write_file(root, ".git/elm.json", "{}")
             write_file(root, "node_modules/elm.json", "{}")
 
