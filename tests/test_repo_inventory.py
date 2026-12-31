@@ -1197,6 +1197,48 @@ class RepositoryInventoryTests(unittest.TestCase):
             self.assertEqual(report, repo_inventory.render_json(repeated))
             self.assertEqual(markdown, repo_inventory.render_markdown(repeated))
 
+    def test_bundler_gems_rb_files_in_json_and_markdown(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            for path in (
+                "gems.rb", "gems.locked", "app/Gems.RB", "app/GEMS.Locked",
+                "Gemfile", "Gemfile.lock", "lib/app.rb",
+                "gems.rb.bak", "app/gems.locked.bak", "gem.rb", "gems.lock",
+                "my-gems.rb", "vendor/gems.rb", "app/build/gems.locked",
+            ):
+                write_file(root, path)
+
+            inventory = repo_inventory.build_inventory(root)
+            report = repo_inventory.render_json(inventory)
+            data = json.loads(report)
+            self.assertEqual(data["manifests"], [
+                {"path": "app/Gems.RB", "ecosystem": "Ruby"},
+                {"path": "Gemfile", "ecosystem": "Ruby"},
+                {"path": "gems.rb", "ecosystem": "Ruby"},
+            ])
+            self.assertEqual(data["lockfiles"], [
+                {"path": "app/GEMS.Locked", "ecosystem": "Ruby"},
+                {"path": "Gemfile.lock", "ecosystem": "Ruby"},
+                {"path": "gems.locked", "ecosystem": "Ruby"},
+            ])
+            self.assertEqual(
+                [(item["language"], item["files"]) for item in data["language_distribution"]],
+                [("Ruby", 5)],
+            )
+            markdown = repo_inventory.render_markdown(inventory)
+            rows = [
+                line for line in markdown.splitlines()
+                if " | manifest | " in line or " | lockfile | " in line
+            ]
+            self.assertEqual(rows, [
+                f"| {item['path']} | {kind} | {item['ecosystem']} |"
+                for kind in ("manifest", "lockfile")
+                for item in data[kind + "s"]
+            ])
+            repeated = repo_inventory.build_inventory(root)
+            self.assertEqual(report, repo_inventory.render_json(repeated))
+            self.assertEqual(markdown, repo_inventory.render_markdown(repeated))
+
     def test_nix_flake_files_in_json_and_markdown(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
