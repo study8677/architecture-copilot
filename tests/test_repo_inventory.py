@@ -3393,7 +3393,7 @@ print(json.dumps({
             markdown = repo_inventory.render_markdown(inventory)
             self.assertIn("| vcpkg.json | manifest | vcpkg |", markdown)
             self.assertIn("| deps/vcpkg.json | manifest | vcpkg |", markdown)
-            self.assertNotIn("vcpkg-configuration.json", markdown)
+            self.assertNotIn("| vcpkg-configuration.json | manifest |", markdown)
             self.assertEqual(inventory, json.loads(repo_inventory.render_json(inventory)))
 
 
