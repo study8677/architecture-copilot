@@ -638,6 +638,34 @@ class RepositoryInventoryTests(unittest.TestCase):
             for path in ordinary:
                 self.assertNotIn(path, section)
 
+    def test_serverless_configuration_formats_are_deployment_evidence(self):
+        extensions = ("yaml", "yml", "json", "toml", "js", "mjs", "cjs", "ts")
+        configs = [f"serverless.{ext}" for ext in extensions]
+        configs.extend(f"apps/api/Serverless.{ext.upper()}" for ext in extensions)
+        excluded = [
+            "serverless.json.bak", "apps/api/serverless.example.ts", "serverless.jsonc",
+            "src/my-serverless.js", "node_modules/pkg/serverless.mjs",
+        ]
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            for path in configs + excluded:
+                write_file(root, path)
+
+            inventory = repo_inventory.build_inventory(root)
+            paths = sorted(configs, key=str.casefold)
+            reason = "deployment platform configuration"
+            data = json.loads(repo_inventory.render_json(inventory))
+            self.assertEqual(
+                data["deployment_and_ci"],
+                [{"path": path, "category": "deployment", "evidence": reason} for path in paths],
+            )
+            markdown = repo_inventory.render_markdown(inventory)
+            section = markdown.split("## Deployment and CI\n", 1)[1].split("\n## Tests", 1)[0]
+            self.assertEqual(
+                section.strip().splitlines()[2:],
+                [f"| {path} | deployment | {reason} |" for path in paths],
+            )
+
     def test_railway_configuration_formats_are_deployment_evidence(self):
         ordinary = {
             "src/railway.ts",
