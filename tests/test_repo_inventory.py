@@ -2479,6 +2479,46 @@ class RepositoryInventoryTests(unittest.TestCase):
                     markdown,
                 )
 
+    def test_language_distribution_counts_jsonc_separately_from_json(self):
+        files = [
+            ("deno.jsonc", 5),
+            ("web/.mocharc.jsonc", 7),
+            ("api/wrangler.jsonc", 9),
+            ("src/settings.JSONC", 11),
+            ("data.json", 16),
+            ("main.py", 12),
+            ("settings.jsonc.bak", 100),
+            ("node_modules/vendor/config.jsonc", 200),
+        ]
+        outputs = []
+        for order in (files, reversed(files)):
+            with tempfile.TemporaryDirectory() as directory:
+                root = Path(directory)
+                for path, size in order:
+                    write_file(root, path, "x" * size)
+
+                inventory = repo_inventory.build_inventory(root)
+                inventory["root"] = "."
+                outputs.append(
+                    (repo_inventory.render_json(inventory), repo_inventory.render_markdown(inventory))
+                )
+
+        self.assertEqual(outputs[0], outputs[1])
+        rendered_json, markdown = outputs[0]
+        data = json.loads(rendered_json)
+        self.assertEqual(
+            data["language_distribution"],
+            [
+                {"language": "JSONC", "files": 4, "bytes": 32, "share_percent": 66.7},
+                {"language": "JSON", "files": 1, "bytes": 16, "share_percent": 16.7},
+                {"language": "Python", "files": 1, "bytes": 12, "share_percent": 16.7},
+            ],
+        )
+        self.assertIn("deno.jsonc", evidence_paths(data, "manifests"))
+        self.assertIn("web/.mocharc.jsonc", evidence_paths(data, "tests"))
+        self.assertIn("api/wrangler.jsonc", evidence_paths(data, "deployment_and_ci"))
+        self.assertIn("| JSONC | 4 | 32 | 66.7% |", markdown)
+
     def test_language_distribution_counts_fsharp_signature_files(self):
         with tempfile.TemporaryDirectory() as temporary_directory:
             root = Path(temporary_directory)
