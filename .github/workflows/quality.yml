@@ -10,15 +10,53 @@ permissions:
 
 jobs:
   validate:
-    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        os: [ubuntu-latest]
+        python: ["3.11", "3.12", "3.13"]
+        include:
+          - os: windows-latest
+            python: "3.13"
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    defaults:
+      run:
+        shell: bash
+    env:
+      PYTHONUTF8: "1"
+      PYTHONDONTWRITEBYTECODE: "1"
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
-          python-version: "3.11"
+          python-version: ${{ matrix.python }}
+      - name: Compile Python sources
+        run: python -m py_compile scripts/*.py skills/*/scripts/*.py examples/*/main.py tests/*.py
       - name: Check skill structure, parity, references, and eval fixtures
-        run: python3 scripts/check_quality.py
+        run: python scripts/check_quality.py
       - name: Run unit tests
-        run: python3 -m unittest discover -s tests -v
-      - name: Smoke-test repository inventory
-        run: python3 skills/architecture-copilot/scripts/repo_inventory.py . --format json > /tmp/architecture-copilot-inventory.json
+        run: python -m unittest discover -s tests -v
+      - name: Run offline examples
+        run: |
+          for example in examples/*/main.py; do
+            python "$example"
+          done
+      - name: Validate repository inventory output
+        run: |
+          python - <<'PY'
+          import json
+          import subprocess
+          import sys
+
+          cli = [sys.executable, "skills/architecture-copilot/scripts/repo_inventory.py", ".", "--format"]
+          report = json.loads(subprocess.check_output([*cli, "json"]))
+          assert report["schema_version"] == 1
+          assert report["summary"]["complete"] is True
+          assert report["summary"]["files_scanned"] > 0
+          assert sum(row["files"] for row in report["top_level_structure"]) == report["summary"]["files_scanned"]
+          for field in ("entry_candidates", "manifests", "tests", "documentation", "deployment_and_ci"):
+              assert isinstance(report[field], list), field
+          markdown = subprocess.check_output([*cli, "markdown"], encoding="utf-8")
+          assert markdown.startswith("# Repository inventory\n")
+          assert "## Top-level structure" in markdown and "README.md" in markdown
+          PY
