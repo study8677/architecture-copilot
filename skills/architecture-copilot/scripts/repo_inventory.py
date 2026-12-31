@@ -153,6 +153,8 @@ MANIFEST_FILES: Mapping[str, str] = {
     "pom.xml": "Maven",
     "pubspec.yaml": "Dart",
     "pyproject.toml": "Python",
+    "settings.gradle": "Gradle",
+    "settings.gradle.kts": "Gradle",
     "setup.cfg": "Python",
     "setup.py": "Python",
 }

@@ -602,6 +602,63 @@ class RepositoryInventoryTests(unittest.TestCase):
                 self.assertNotIn(f"| {path} | manifest |", markdown)
                 self.assertNotIn(f"| {path} | lockfile |", markdown)
 
+    def test_gradle_settings_manifests_in_json_and_markdown(self):
+        manifests = [
+            "app/build.gradle.kts",
+            "build.gradle",
+            "included/settings.gradle",
+            "settings.gradle",
+            "settings.gradle.kts",
+            "tools/settings.gradle.kts",
+            "Workspace/Settings.Gradle.KTS",
+        ]
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            for path in reversed(manifests):
+                write_file(root, path)
+            write_file(root, "gradle.lockfile")
+
+            with redirect_stdout(io.StringIO()) as output:
+                self.assertEqual(repo_inventory.main([str(root), "--format", "json"]), 0)
+            inventory = json.loads(output.getvalue())
+            self.assertEqual(
+                inventory["manifests"],
+                [{"path": path, "ecosystem": "Gradle"} for path in manifests],
+            )
+            self.assertEqual(
+                inventory["lockfiles"],
+                [{"path": "gradle.lockfile", "ecosystem": "Gradle"}],
+            )
+            self.assertEqual(
+                {item["language"]: item["files"] for item in inventory["language_distribution"]},
+                {"Groovy": 3, "Kotlin": 4},
+            )
+
+            markdown = repo_inventory.render_markdown(inventory)
+            self.assertEqual(
+                [line for line in markdown.splitlines() if line.endswith(" | Gradle |")],
+                [f"| {path} | manifest | Gradle |" for path in manifests]
+                + ["| gradle.lockfile | lockfile | Gradle |"],
+            )
+
+    def test_gradle_settings_exclude_lookalikes_and_ignored_directories(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            for path in (
+                "settings.gradle.bak",
+                "nested/settings.gradle.kts.example",
+                "notsettings.gradle",
+                "nested/custom.settings.gradle.kts",
+                "build/settings.gradle",
+                "nested/vendor/settings.gradle.kts",
+            ):
+                write_file(root, path)
+
+            inventory = repo_inventory.build_inventory(root)
+            self.assertEqual(inventory["manifests"], [])
+            self.assertEqual(inventory["lockfiles"], [])
+            self.assertEqual(inventory["ignored_directories"], ["build", "nested/vendor"])
+
     def test_bazel_module_files_in_json_and_markdown(self):
         manifests = {"MODULE.bazel", "nested/MODULE.bazel", "app/module.BAZEL"}
         lockfiles = {"MODULE.bazel.lock", "nested/MODULE.bazel.lock"}
