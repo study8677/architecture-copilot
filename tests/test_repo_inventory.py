@@ -3061,6 +3061,76 @@ print(json.dumps({
                 markdown,
             )
 
+    def test_dbml_schema_evidence_in_json_and_markdown(self):
+        ext_reason = "database, schema, or migration file extension"
+        expected = [
+            ("app.sqlite", "file", ext_reason),
+            ("app.sqlite3", "file", ext_reason),
+            ("database.dbml", "file", ext_reason),
+            ("diagrams/model.DBML", "file", ext_reason),
+            ("nested/init.sql", "file", ext_reason),
+            ("nested/model.dbml", "file", ext_reason),
+            ("nested/model.prisma", "file", ext_reason),
+            ("schema.prisma", "file", "Prisma data schema"),
+            ("schema.sql", "file", "SQL data schema"),
+            ("services/api/DATA.DBML", "file", ext_reason),
+            ("store.db", "file", ext_reason),
+        ]
+        excluded = (
+            "database.dbml.bak",
+            "nested/model.dbml.orig",
+            "database.dbml~",
+            "database.dbmlx",
+            "nested/dbml",
+            "nested/model.mydbml",
+            "node_modules/database.dbml",
+            "build/schema.DBML",
+            "nested/vendor/model.dbml",
+        )
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            for path, _, _ in reversed(expected):
+                write_file(root, path)
+            for path in excluded:
+                write_file(root, path)
+
+            json_out = io.StringIO()
+            with redirect_stdout(json_out):
+                self.assertEqual(repo_inventory.main([str(root), "--format", "json"]), 0)
+            inventory = json.loads(json_out.getvalue())
+            self.assertEqual(
+                inventory["data_and_migrations"],
+                [
+                    {"path": path, "type": item_type, "evidence": reason}
+                    for path, item_type, reason in expected
+                ],
+            )
+            self.assertEqual(
+                inventory["ignored_directories"],
+                ["build", "nested/vendor", "node_modules"],
+            )
+
+            md_out = io.StringIO()
+            with redirect_stdout(md_out):
+                self.assertEqual(repo_inventory.main([str(root), "--format", "markdown"]), 0)
+            markdown = md_out.getvalue()
+            section = markdown.split("## Data and migrations", 1)[1].split("\n## ", 1)[0]
+            rows = [
+                line for line in section.splitlines()
+                if line.startswith("| ") and not line.startswith(("| Path |", "| --- |"))
+            ]
+            self.assertEqual(
+                rows,
+                [
+                    f"| {path} | {item_type} | {reason} |"
+                    for path, item_type, reason in expected
+                ],
+            )
+
+            repeated = repo_inventory.build_inventory(root)
+            self.assertEqual(inventory, json.loads(repo_inventory.render_json(repeated)))
+            self.assertEqual(markdown.strip(), repo_inventory.render_markdown(repeated).strip())
+
 
 if __name__ == "__main__":
     unittest.main()
