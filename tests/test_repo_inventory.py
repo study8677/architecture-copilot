@@ -1434,6 +1434,30 @@ class RepositoryInventoryTests(unittest.TestCase):
             self.assertEqual(report, repo_inventory.render_json(repeated))
             self.assertEqual(markdown, repo_inventory.render_markdown(repeated))
 
+    def test_language_distribution_counts_erb_templates(self):
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            root = Path(temporary_directory)
+            write_file(root, "layout.erb", "x" * 10)
+            write_file(root, "views/show.html.erb", "x" * 20)
+            write_file(root, "views/partial.ErB", "x" * 30)
+            write_file(root, "index.html", "x" * 40)
+            write_file(root, "app.rb", "x" * 50)
+            write_file(root, "layout.erb.bak", "x")
+            write_file(root, "vendor/show.html.erb", "x")
+
+            inventory = repo_inventory.build_inventory(root)
+            report = repo_inventory.render_json(inventory)
+            self.assertEqual(json.loads(report)["language_distribution"], [
+                {"language": "ERB", "files": 3, "bytes": 60, "share_percent": 60.0},
+                {"language": "Ruby", "files": 1, "bytes": 50, "share_percent": 20.0},
+                {"language": "HTML", "files": 1, "bytes": 40, "share_percent": 20.0},
+            ])
+            markdown = repo_inventory.render_markdown(inventory)
+            self.assertIn("| ERB | 3 | 60 | 60.0% |", markdown)
+            repeated = repo_inventory.build_inventory(root)
+            self.assertEqual(report, repo_inventory.render_json(repeated))
+            self.assertEqual(markdown, repo_inventory.render_markdown(repeated))
+
     def test_language_distribution_counts_erlang_modules_and_headers(self):
         with tempfile.TemporaryDirectory() as temporary_directory:
             root = Path(temporary_directory)
