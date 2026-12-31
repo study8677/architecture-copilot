@@ -131,6 +131,38 @@ class RepositoryInventoryTests(unittest.TestCase):
             self.assertEqual(report, repo_inventory.render_json(repeated))
             self.assertEqual(markdown, repo_inventory.render_markdown(repeated))
 
+    def test_bats_test_filenames_are_test_evidence(self):
+        components = ["scripts/check.bats", "scripts/verify.BATS", "lib/helper.Bats"]
+        excluded = [
+            "scripts/check.bats.bak",
+            "scripts/check.bats.sh",
+            "scripts/mycheckbats",
+            "scripts/run.sh",
+            "vendor/check.bats",
+            "node_modules/check.bats",
+        ]
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            root = Path(temporary_directory)
+            for path in components + excluded + ["tests/extra.bats"]:
+                write_file(root, path)
+
+            expected = [(path, "file", "test filename pattern") for path in sorted(components, key=str.casefold)] + [
+                ("tests", "directory", "test directory name"),
+                ("tests/extra.bats", "file", "file under test directory"),
+            ]
+            inventory = repo_inventory.build_inventory(root)
+            report = repo_inventory.render_json(inventory)
+            self.assertEqual(
+                [(row["path"], row["type"], row["evidence"]) for row in json.loads(report)["tests"]],
+                expected,
+            )
+            markdown = repo_inventory.render_markdown(inventory)
+            rows = [f"| {path} | {kind} | {reason} |" for path, kind, reason in expected]
+            self.assertEqual([line for line in markdown.splitlines() if line in rows], rows)
+            repeated = repo_inventory.build_inventory(root)
+            self.assertEqual(report, repo_inventory.render_json(repeated))
+            self.assertEqual(markdown, repo_inventory.render_markdown(repeated))
+
     def test_cypress_configuration_filenames_are_test_evidence(self):
         configs = [
             "apps/web/cypress.config.cjs",
