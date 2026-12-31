@@ -4116,20 +4116,49 @@ class InventoryBoundaryTests(unittest.TestCase):
             }],
         )
 
+    def test_changing_file_uses_one_size_for_both_inventory_sections(self):
+        source = write_file(self.root, "src/example.py", "abc")
+        write_file(self.root, "src/other.unknown", "12345")
+        safe_size = repo_inventory._safe_size
+
+        def grow_after_read(path):
+            size = safe_size(path)
+            if path == source:
+                source.write_bytes(b"abcdefghi")
+            return size
+
+        with mock.patch.object(repo_inventory, "_safe_size", side_effect=grow_after_read) as read:
+            result = repo_inventory.build_inventory(self.root)
+
+        self.assertEqual(result["top_level_structure"], [
+            {"path": "src", "type": "directory", "files": 2, "bytes": 8},
+        ])
+        self.assertEqual(result["language_distribution"], [
+            {"language": "Python", "files": 1, "bytes": 3, "share_percent": 100.0},
+        ])
+        self.assertEqual(read.call_count, 2)
+
+        # A new inventory must pick up the change.
+        updated = repo_inventory.build_inventory(self.root)
+        self.assertEqual(updated["top_level_structure"][0]["bytes"], 14)
+        self.assertEqual(updated["language_distribution"][0]["bytes"], 9)
+
     def test_disappearing_top_level_file_preserves_count(self):
         path = write_file(self.root, "main.py")
         scan = repo_inventory.scan_repository(self.root)
         path.unlink()
         with mock.patch.object(Path, "iterdir", side_effect=PermissionError):
-            self.assertEqual(repo_inventory._top_level_structure(scan),
-                             [{"path": "main.py", "type": "other", "files": 1, "bytes": 0}])
+            rows, _ = repo_inventory._file_statistics(scan)
+            self.assertEqual(rows, [
+                {"path": "main.py", "type": "other", "files": 1, "bytes": 0},
+            ])
 
     def test_replaced_file_named_like_ignored_directory_preserves_count(self):
         path = write_file(self.root, "BUILD")
         scan = repo_inventory.scan_repository(self.root)
         path.unlink()
         path.mkdir()
-        rows = repo_inventory._top_level_structure(scan)
+        rows, _ = repo_inventory._file_statistics(scan)
         self.assertEqual(sum(row["files"] for row in rows), len(scan.files))
         self.assertEqual(repo_inventory.build_inventory(self.root)["top_level_structure"], [])
 
