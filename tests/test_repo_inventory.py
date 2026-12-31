@@ -1092,6 +1092,55 @@ class RepositoryInventoryTests(unittest.TestCase):
             for path, ecosystem in expected.items():
                 self.assertIn(f"| {path} | lockfile | {ecosystem} |", markdown)
 
+    def test_conan_dependency_files_in_json_and_markdown(self):
+        manifests = {
+            "conanfile.py": "Conan",
+            "conanfile.txt": "Conan",
+            "native/ConanFile.PY": "Conan",
+            "native/CONANFILE.TXT": "Conan",
+            "CMakeLists.txt": "C/C++",
+            "vcpkg.json": "vcpkg",
+        }
+        lockfiles = {"conan.lock": "Conan", "native/Conan.LOCK": "Conan"}
+        excluded = (
+            "conanfile.py.bak",
+            "conanfile.txt.orig",
+            "conan.lock.bak",
+            "myconanfile.py",
+            "notconan.lock",
+            "node_modules/conanfile.py",
+            "node_modules/conan.lock",
+        )
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            for path in (*manifests, *lockfiles, *excluded):
+                write_file(root, path)
+
+            def render(output_format):
+                with redirect_stdout(io.StringIO()) as output:
+                    self.assertEqual(
+                        repo_inventory.main([str(root), "--format", output_format]), 0
+                    )
+                return output.getvalue()
+
+            first_json = render("json")
+            first_markdown = render("markdown")
+            self.assertEqual(first_json, render("json"))
+            self.assertEqual(first_markdown, render("markdown"))
+            inventory = json.loads(first_json)
+            for key, kind, expected in (
+                ("manifests", "manifest", manifests),
+                ("lockfiles", "lockfile", lockfiles),
+            ):
+                self.assertEqual(len(inventory[key]), len(expected))
+                self.assertEqual(
+                    {item["path"]: item["ecosystem"] for item in inventory[key]},
+                    expected,
+                )
+                for path, ecosystem in expected.items():
+                    row = f"| {path} | {kind} | {ecosystem} |"
+                    self.assertEqual(first_markdown.count(row), 1)
+
     def test_pnpm_workspace_manifests_in_json_and_markdown(self):
         manifests = {
             "pnpm-workspace.yaml",
