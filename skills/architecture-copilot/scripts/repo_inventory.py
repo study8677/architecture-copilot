@@ -686,7 +686,9 @@ def _entry_candidates(scan: RepositoryScan) -> List[JSONDict]:
         name = path.name.casefold()
         reason = ENTRY_FILE_REASONS.get(name)
         relative_parts = tuple(part.casefold() for part in path.relative_to(scan.root).parts)
-        if len(relative_parts) >= 2 and relative_parts[-2:] in {
+        if relative_parts[-3:] == ("src", "routes", "+page.svelte"):
+            add(relative, 85, "framework web route entry")
+        elif len(relative_parts) >= 2 and relative_parts[-2:] in {
             ("app", "page.js"),
             ("app", "page.jsx"),
             ("app", "page.tsx"),
