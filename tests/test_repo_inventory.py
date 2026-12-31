@@ -1733,6 +1733,53 @@ class RepositoryInventoryTests(unittest.TestCase):
                     markdown,
                 )
 
+    def test_dockerfile_markup_files_are_documentation_not_deployment(self):
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            root = Path(temporary_directory)
+            build_files = {
+                "Dockerfile": 10,
+                "services/api/Dockerfile.prod": 20,
+                "docker/lint.Dockerfile": 30,
+                "Containerfile": 40,
+            }
+            document_files = {
+                "Dockerfile.md": 11,
+                "docs/Dockerfile.RST": 22,
+                "services/api/DOCKERFILE.adoc": 33,
+                "docs/Dockerfile.prod.md": 44,
+            }
+            ignore_files = {
+                ".dockerignore": 12,
+                "Dockerfile.prod.dockerignore": 13,
+                "docker/lint.Dockerfile.dockerignore": 14,
+                ".Dockerfile": 15,
+            }
+            for path, size in (build_files | document_files | ignore_files).items():
+                write_file(root, path, "x" * size)
+            write_file(root, "node_modules/vendor.Dockerfile", "x" * 500)
+
+            inventory = repo_inventory.build_inventory(root)
+            json_output = repo_inventory.render_json(inventory)
+            data = json.loads(json_output)
+            self.assertEqual(evidence_paths(data, "deployment_and_ci"), set(build_files))
+            self.assertTrue(set(document_files) <= evidence_paths(data, "documentation"))
+            expected = [
+                {"language": "Dockerfile", "files": 4, "bytes": 100, "share_percent": 50.0},
+                {"language": "Markdown", "files": 2, "bytes": 55, "share_percent": 25.0},
+                {"language": "AsciiDoc", "files": 1, "bytes": 33, "share_percent": 12.5},
+                {"language": "reStructuredText", "files": 1, "bytes": 22, "share_percent": 12.5},
+            ]
+            self.assertEqual(data["language_distribution"], expected)
+            markdown = repo_inventory.render_markdown(inventory)
+            for row in expected:
+                self.assertIn(
+                    f"| {row['language']} | {row['files']} | {row['bytes']} | {row['share_percent']}% |",
+                    markdown,
+                )
+            refreshed = repo_inventory.build_inventory(root)
+            self.assertEqual(repo_inventory.render_json(refreshed), json_output)
+            self.assertEqual(repo_inventory.render_markdown(refreshed), markdown)
+
     def test_dockerfile_ignore_sidecars_are_not_deployment_evidence(self):
         with tempfile.TemporaryDirectory() as temporary_directory:
             root = Path(temporary_directory)

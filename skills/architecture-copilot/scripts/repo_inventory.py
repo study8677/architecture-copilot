@@ -547,7 +547,11 @@ def _top_level_structure(scan: RepositoryScan) -> list[JSONDict]:
 def _is_dockerfile_path(name: str, suffix: str) -> bool:
     return (
         name in {"dockerfile", "containerfile"}
-        or (name.startswith("dockerfile.") and suffix != ".dockerignore")
+        or (
+            name.startswith("dockerfile.")
+            and suffix != ".dockerignore"
+            and suffix not in DOCUMENTATION_MARKUP_SUFFIXES
+        )
         # A named build file such as build.Dockerfile; a bare .Dockerfile has no name.
         or (name.endswith(".dockerfile") and name != ".dockerfile")
     )
