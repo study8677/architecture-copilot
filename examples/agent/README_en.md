@@ -14,7 +14,7 @@ python3 examples/agent/main.py
 python3 -m unittest discover -s tests -p 'test_agent_example.py' -v
 ```
 
-The inventory identifies `main.py` as an entry point. The replay prints the scenario, policy, executed steps, cumulative cost, side effects, and terminal status. The last command runs [eight tests](../../tests/test_agent_example.py). Compare these eight lines.
+The inventory identifies `main.py` as an entry point. The replay prints the scenario, policy, executed steps, cumulative cost, side effects, and terminal status. The last command runs [the regression tests](../../tests/test_agent_example.py). Compare these eight lines.
 
 ```text
 repeat-loop      legacy  steps=6  cost= 6c effects=-              completed
@@ -43,9 +43,9 @@ main -> CASES -> replay -> [step/schema/repeat/cost/HITL gates] -> RunTrace
 
 | Confidence | Evidence | Consequence |
 |---|---|---|
-| Observed | `main.py:51-95` defines six scenarios; lines `138-144` skip all gates under `legacy` and execute every tool step | `repeat-loop` runs 6 duplicate calls, `cost-overrun` overspends, and `bad-schema` / `unapproved-write` mutate state |
-| Observed | `main.py:119-136` enforces step cap, required args, duplicate call signature, cost budget, and `requires_approval` before execution | Malformed calls stop with `rejected-schema`; unapproved writes pause with `awaiting-approval` |
-| Observed | `main.py:88-94` shows `refund_order` succeeds when both schema and explicit `approved` set are satisfied | `approved-write` completes controlled workflows cleanly |
+| Observed | In `replay`, the legacy policy skips the `if guarded` block and counts every tool call, cost and side effect | `repeat-loop` runs 6 duplicate calls, `cost-overrun` overspends, and `bad-schema` / `unapproved-write` mutate state |
+| Observed | The guarded branch of `replay` checks steps, argument names and values, repeat counts, cost and approval in order | Malformed calls stop with `rejected-schema`; unapproved writes pause with `awaiting-approval` |
+| Observed | `CASES["approved-write"]` supplies valid arguments and explicitly approves `refund_order` | `approved-write` completes controlled workflows cleanly |
 | Inferred | Untrusted ticket text or retrieved context can still trick a model into proposing a destructive call; soft prompt rules cannot prevent execution | Enforcement must live in deterministic orchestration gates (schema + HITL), not prompts |
 | Unknown | The replay omits live token billing, durable pause/resume checkpoints, and human approval queue latency | Production `MAX_COST_CENTS` and approval timeout SLAs remain unknown |
 

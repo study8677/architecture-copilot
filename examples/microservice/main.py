@@ -1,6 +1,14 @@
 """Offline exercise. Replay two microservice resilience policies on checkout bursts."""
 
+from collections.abc import Iterable, Mapping
 from typing import NamedTuple
+
+
+class Request(NamedTuple):
+    """Use the same key to replay a client retry across requests."""
+
+    key: str
+    attempts: Iterable[str]
 
 
 class Trace(NamedTuple):
@@ -52,60 +60,75 @@ CASES = {
 
 def replay(requests, *, guarded, cooldown_at=None, budget_ms=HOP_BUDGET_MS):
     """Simulate Order -> Inventory calls without network, threads, or real state."""
+    if not isinstance(guarded, bool):
+        raise ValueError("guarded must be a boolean")  # noqa: TRY004
+    if (
+        isinstance(budget_ms, bool)
+        or not isinstance(budget_ms, (int, float))
+        or not 0 < budget_ms < float("inf")
+    ):
+        raise ValueError("budget_ms must be finite and positive")
+    if cooldown_at is not None and (
+        isinstance(cooldown_at, bool) or not isinstance(cooldown_at, int) or cooldown_at < 0
+    ):
+        raise ValueError("cooldown_at must be a non-negative request index")
+    if not isinstance(requests, Iterable) or isinstance(requests, (str, bytes, Mapping)):
+        raise ValueError("expected a sequence of requests")  # noqa: TRY004
     downstream_calls = 0
     reservations = 0
     elapsed_ms = 0
     outcomes = []
     consecutive_failures = 0
-    breaker_open = False
     seen_keys = set()
 
-    for idx, attempts in enumerate(requests):
-        if cooldown_at is not None and idx == cooldown_at and breaker_open:
-            # Cooldown elapsed: allow a single half-open probe.
-            breaker_open = False
+    for idx, request in enumerate(requests):
+        # Anonymous requests use integer keys, disjoint from explicit string keys.
+        if isinstance(request, Request):
+            idempotency_key, attempts = request
+            if not isinstance(idempotency_key, str) or not idempotency_key.strip():
+                raise ValueError("invalid idempotency key")
+        else:
+            idempotency_key, attempts = idx, request
+        if not isinstance(attempts, Iterable) or isinstance(attempts, (str, bytes, Mapping)):
+            raise ValueError("expected a sequence of downstream attempts")  # noqa: TRY004
+        attempts = tuple(attempts)
+        if not attempts:
+            raise ValueError("empty downstream attempt script")
+        for event in attempts:
+            if not isinstance(event, str) or event not in ATTEMPT_MS:
+                raise ValueError(f"unexpected downstream event: {event}")
 
-        if guarded and breaker_open:
+        breaker_open = guarded and consecutive_failures >= BREAKER_THRESHOLD
+        if breaker_open and idx != cooldown_at:
             outcomes.append("circuit-open")
             continue
 
-        idempotency_key = f"order-{idx}"
+        # Only a successful single probe can reset the failure count.
+        if guarded:
+            attempts = attempts[:1] if breaker_open else attempts[:3]
         req_elapsed = 0
         req_outcome = "failed"
-        max_attempts = len(attempts) if not guarded else 3
-
-        for step, event in enumerate(attempts[:max_attempts]):
-            if event not in ATTEMPT_MS:
-                raise ValueError(f"unexpected downstream event: {event}")
+        for event in attempts:
             step_ms = ATTEMPT_MS[event]
-            if guarded and step > 0 and req_elapsed + step_ms > budget_ms:
+            if guarded and req_elapsed + step_ms > budget_ms:
                 break
 
             downstream_calls += 1
             req_elapsed += step_ms
             elapsed_ms += step_ms
 
+            if event in ("ok", "accepted-timeout") and (
+                not guarded or idempotency_key not in seen_keys
+            ):
+                reservations += 1
+                seen_keys.add(idempotency_key)
+
             if event == "ok":
-                if not guarded or idempotency_key not in seen_keys:
-                    reservations += 1
-                    seen_keys.add(idempotency_key)
                 req_outcome = "ok"
                 consecutive_failures = 0
                 break
 
-            if event == "accepted-timeout":
-                # Downstream applied the mutation before the response timed out.
-                if not guarded or idempotency_key not in seen_keys:
-                    reservations += 1
-                    seen_keys.add(idempotency_key)
-                if guarded:
-                    req_outcome = "uncertain"
-                    consecutive_failures += 1
-                    break
-                # Legacy ignores ambiguous timeout and retries without idempotency.
-                continue
-
-            if event == "timeout":
+            if event in ("accepted-timeout", "timeout"):
                 if guarded:
                     req_outcome = "uncertain"
                     consecutive_failures += 1
@@ -117,8 +140,6 @@ def replay(requests, *, guarded, cooldown_at=None, budget_ms=HOP_BUDGET_MS):
 
         if guarded and req_outcome == "refused":
             consecutive_failures += 1
-        if guarded and consecutive_failures >= BREAKER_THRESHOLD:
-            breaker_open = True
         outcomes.append(req_outcome)
 
     return Trace(downstream_calls, reservations, elapsed_ms, tuple(outcomes))
