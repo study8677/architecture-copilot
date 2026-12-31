@@ -3624,6 +3624,34 @@ print(json.dumps({
             self.assertNotIn("| vcpkg-configuration.json | manifest |", markdown)
             self.assertEqual(inventory, json.loads(repo_inventory.render_json(inventory)))
 
+    def test_buf_dependency_filenames_and_language_counts(self):
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            root = Path(temporary_directory)
+            for name in (
+                "buf.yaml", "buf.lock", "nested/BUF.YAML", "nested/Buf.Lock",
+                "buf.gen.yaml", "buf.yaml.bak", "mybuf.lock", "buf.lock.old",
+                "node_modules/buf.yaml", ".git/buf.lock", "nested/service.proto",
+            ):
+                write_file(root, name, "fixture")
+
+            inventory = repo_inventory.build_inventory(root)
+            markdown = repo_inventory.render_markdown(inventory)
+            for kind, paths in (
+                ("manifest", ["buf.yaml", "nested/BUF.YAML"]),
+                ("lockfile", ["buf.lock", "nested/Buf.Lock"]),
+            ):
+                rows = [(row["path"], row["ecosystem"]) for row in inventory[kind + "s"]]
+                self.assertCountEqual(rows, [(path, "Buf") for path in paths])
+                for path in paths:
+                    self.assertEqual(markdown.count(f"| {path} | {kind} | Buf |"), 1)
+
+            counts = {row["language"]: row["files"] for row in inventory["language_distribution"]}
+            self.assertEqual(counts["Protocol Buffers"], 1)
+            self.assertEqual(counts["YAML"], 3)
+            again = repo_inventory.build_inventory(root)
+            self.assertEqual(repo_inventory.render_json(inventory), repo_inventory.render_json(again))
+            self.assertEqual(markdown, repo_inventory.render_markdown(again))
+
     def test_recognizes_conan_manifests_and_lockfiles_in_json_and_markdown(self):
         with tempfile.TemporaryDirectory() as temporary_directory:
             root = Path(temporary_directory)
