@@ -745,7 +745,7 @@ def _data_and_migrations(scan: RepositoryScan) -> List[JSONDict]:
         relative = _relative(path, scan.root)
         name = path.name.casefold()
         reason = DATA_FILE_NAMES.get(name)
-        if reason is None and path.suffix.casefold() in {".db", ".prisma", ".sql", ".sqlite", ".sqlite3"}:
+        if reason is None and path.suffix.casefold() in {".db", ".dbml", ".prisma", ".sql", ".sqlite", ".sqlite3"}:
             reason = "database, schema, or migration file extension"
         if reason is not None:
             evidence[relative] = {"path": relative, "type": "file", "evidence": reason}
