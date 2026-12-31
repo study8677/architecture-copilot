@@ -1533,6 +1533,56 @@ class RepositoryInventoryTests(unittest.TestCase):
         parsed_json = json.loads(repo_inventory.render_json(inventory))
         self.assertEqual(parsed_json["documentation"][0]["evidence"], raw_evidence)
 
+    def test_markdown_escape_normalizes_cr_and_crlf_line_breaks(self):
+        cases = [
+            ("A|B\nC", r"A\|B C"),
+            ("A|B\r\nC", r"A\|B C"),
+            ("A|B\rC", r"A\|B C"),
+            ("A|B\r\nC\nD\rE", r"A\|B C D E"),
+        ]
+        for raw_evidence, expected_cell in cases:
+            with self.subTest(raw_evidence=raw_evidence):
+                inventory = {
+                    "schema_version": 1,
+                    "root": "/synthetic/repo",
+                    "summary": {
+                        "files_scanned": 1,
+                        "directories_scanned": 0,
+                        "ignored_directories": 0,
+                    },
+                    "top_level_structure": [],
+                    "language_distribution": [],
+                    "manifests": [],
+                    "lockfiles": [],
+                    "entry_candidates": [],
+                    "data_and_migrations": [],
+                    "deployment_and_ci": [],
+                    "tests": [],
+                    "documentation": [
+                        {
+                            "path": "docs/notes.md",
+                            "type": "markdown",
+                            "evidence": raw_evidence,
+                        }
+                    ],
+                    "ignored_directories": [],
+                    "ignored_directory_names": [],
+                }
+
+                markdown = repo_inventory.render_markdown(inventory)
+                doc_section = markdown.split("## Documentation\n\n", 1)[1].split("\n\n## ", 1)[0]
+                table_lines = [line for line in doc_section.splitlines() if line.startswith("|")]
+                self.assertEqual(len(table_lines), 3)
+                data_row = table_lines[2]
+                cells = [
+                    cell.strip()
+                    for cell in re.split(r"(?<!\\)\|", data_row.strip().strip("|"))
+                ]
+                self.assertEqual(cells, ["docs/notes.md", "markdown", expected_cell])
+
+                parsed_json = json.loads(repo_inventory.render_json(inventory))
+                self.assertEqual(parsed_json["documentation"][0]["evidence"], raw_evidence)
+
     def test_language_distribution_counts_javascript_and_typescript_modules(self):
         with tempfile.TemporaryDirectory() as temporary_directory:
             root = Path(temporary_directory)
