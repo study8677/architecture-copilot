@@ -412,6 +412,41 @@ class RepositoryInventoryTests(unittest.TestCase):
             reason = "conventional Cargo binary layout under src/bin"
             assert_candidates([("src/bin/check.rs", reason), ("src/bin/render/main.rs", reason), main])
 
+    def test_documentation_markup_aliases_and_negative_controls(self):
+        aliases = {
+            "notes.markdown": "documentation markup file",
+            "guide/intro.ASCIIDOC": "documentation markup file",
+            "specs/overview.Markdown": "documentation markup file",
+            "notes.md": "documentation markup file",
+            "notes.adoc": "documentation markup file",
+            "README.markdown": "well-known project documentation filename",
+        }
+        excluded = {
+            "notes.markdown.bak",
+            "guide/intro.asciidoc.bak",
+            "notes.txt",
+            "src/design.md.ts",
+            "vendor/notes.markdown",
+            "node_modules/notes.asciidoc",
+        }
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            for path in set(aliases) | excluded:
+                write_file(root, path)
+
+            inventory = repo_inventory.build_inventory(root)
+            docs = {
+                item["path"]: item["evidence"]
+                for item in inventory["documentation"]
+                if item["type"] == "file"
+            }
+            self.assertEqual(docs, aliases)
+            markdown = repo_inventory.render_markdown(inventory)
+            for path, reason in aliases.items():
+                self.assertIn(f"| {path} | file | {reason} |", markdown)
+            repeated = repo_inventory.build_inventory(root)
+            self.assertEqual(markdown, repo_inventory.render_markdown(repeated))
+
     def test_documentation_filename_prefix_alone_is_not_evidence(self):
         source = {
             "src/designTokens.ts", "src/security.py", "src/agents.js",

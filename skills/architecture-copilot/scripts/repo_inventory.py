@@ -354,7 +354,7 @@ DOCUMENTATION_FILE_PREFIXES: tuple[str, ...] = (
     "skill",
 )
 STANDALONE_DOCUMENT_NAMES: set[str] = {"changelog", "contributing", "readme"}
-DOCUMENTATION_MARKUP_SUFFIXES: set[str] = {".adoc", ".md", ".rst"}
+DOCUMENTATION_MARKUP_SUFFIXES: set[str] = {".adoc", ".asciidoc", ".markdown", ".md", ".rst"}
 # These formats can also be documentation when the filename identifies its purpose.
 NAMED_DOCUMENT_SUFFIXES = DOCUMENTATION_MARKUP_SUFFIXES | {
     ".asciidoc", ".markdown", ".mdc", ".mdx", ".org", ".pdf", ".rdoc", ".textile", ".txt",
