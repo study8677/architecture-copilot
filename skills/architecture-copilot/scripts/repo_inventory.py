@@ -653,6 +653,7 @@ def _package_entry_targets(
 def _entry_candidates(scan: RepositoryScan) -> List[JSONDict]:
     candidates: Dict[str, Tuple[int, str]] = {}
     existing: Optional[Set[str]] = None
+    dart_roots = {path.parent for path in scan.files if path.name.casefold() == "pubspec.yaml"}
     has_root_cargo = any(
         path.name.casefold() == "cargo.toml" and path.parent == scan.root for path in scan.files
     )
@@ -686,6 +687,8 @@ def _entry_candidates(scan: RepositoryScan) -> List[JSONDict]:
             add(relative, 75, "file in top-level bin directory")
         if name == "main.go" and "cmd" in relative_parts:
             add(relative, 85, "Go command entry under cmd directory")
+        if relative_parts[-2:] == ("lib", "main.dart") and path.parent.parent in dart_roots:
+            add(relative, 85, "conventional Dart/Flutter lib/main.dart alongside pubspec.yaml")
         if relative_parts == ("src", "main.rs"):
             add(relative, 85, "Rust binary entry at src/main.rs")
         if has_root_cargo and relative_parts[:2] == ("src", "bin") and (
