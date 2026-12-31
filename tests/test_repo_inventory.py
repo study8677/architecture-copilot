@@ -755,6 +755,35 @@ class RepositoryInventoryTests(unittest.TestCase):
                 {path: ".NET" for path in manifests},
             )
 
+    def test_nuget_central_package_manifests_in_json_and_markdown(self):
+        manifests = {
+            "Directory.Packages.props",
+            "src/api/Directory.Packages.props",
+            "lib/DIRECTORY.PACKAGES.PROPS",
+            "src/api/app.csproj",
+        }
+        excluded = {"Directory.Build.props", "src/Directory.Packages.props.example"}
+        lockfile = "src/api/packages.lock.json"
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            for path in manifests | excluded | {lockfile}:
+                write_file(root, path)
+
+            inventory = repo_inventory.build_inventory(root)
+            data = json.loads(repo_inventory.render_json(inventory))
+            self.assertEqual(
+                {item["path"]: item["ecosystem"] for item in data["manifests"]},
+                {path: ".NET" for path in manifests},
+            )
+            self.assertEqual(data["lockfiles"], [{"path": lockfile, "ecosystem": ".NET"}])
+
+            markdown = repo_inventory.render_markdown(inventory)
+            for path in manifests:
+                self.assertIn(f"| {path} | manifest | .NET |", markdown)
+            self.assertIn(f"| {lockfile} | lockfile | .NET |", markdown)
+            for path in excluded:
+                self.assertNotIn(f"| {path} | manifest |", markdown)
+
     def test_dotnet_packages_config_in_json_and_markdown(self):
         manifests = {"packages.config", "src/Packages.Config", "src/app.csproj"}
         lockfile = "src/packages.lock.json"
