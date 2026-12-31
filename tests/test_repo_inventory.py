@@ -3147,6 +3147,47 @@ class RepositoryInventoryTests(unittest.TestCase):
                 },
             )
 
+    def test_bats_filenames_are_test_evidence(self):
+        filename = "test filename pattern"
+        expected = [
+            ("checks/Smoke.BATS", "file", filename),
+            ("install.bats", "file", filename),
+            ("scripts/check.bats", "file", filename),
+            ("scripts/check_test.sh", "file", filename),
+            ("tests", "directory", "test directory name"),
+            ("tests/setup.bats", "file", "file under test directory"),
+        ]
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            for path, kind, _ in reversed(expected):
+                if kind == "file":
+                    write_file(root, path)
+            for path in (
+                "scripts/check.sh",
+                "scripts/check.bats.bak",
+                "scripts/check.bats.sh",
+                "scripts/mycheckbats",
+                "vendor/check.bats",
+                "node_modules/pkg/check.bats",
+            ):
+                write_file(root, path)
+
+            inventory = repo_inventory.build_inventory(root)
+            report = repo_inventory.render_json(inventory)
+            entries = json.loads(report)["tests"]
+            markdown = repo_inventory.render_markdown(inventory)
+            repeated = repo_inventory.build_inventory(root)
+            self.assertEqual(repo_inventory.render_json(repeated), report)
+            self.assertEqual(repo_inventory.render_markdown(repeated), markdown)
+
+        self.assertEqual(
+            [(item["path"], item["type"], item["evidence"]) for item in entries],
+            expected,
+        )
+        section = markdown.split("## Tests\n", 1)[1].split("\n## ", 1)[0]
+        rows = [line for line in section.splitlines() if line.startswith("| ")][2:]
+        self.assertEqual(rows, [f"| {path} | {kind} | {reason} |" for path, kind, reason in expected])
+
     def test_pytest_config_filenames_are_test_framework_evidence(self):
         config_names = ("pytest.ini", ".pytest.ini", "pytest.toml", ".pytest.toml", "tox.ini")
         for prefix in ("", "packages/example/"):
