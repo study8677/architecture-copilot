@@ -3856,6 +3856,48 @@ print(json.dumps({
             self.assertEqual(repo_inventory.render_json(inventory), repo_inventory.render_json(again))
             self.assertEqual(markdown, repo_inventory.render_markdown(again))
 
+    def test_recognizes_cocoapods_podspec_manifests(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            positives = [
+                "Library.podspec",
+                "Library.podspec.json",
+                "modules/MySDK.podspec",
+                "modules/MySDK.PODSPEC.JSON",
+                "modules/My.Lib.podspec",
+            ]
+            negatives = [
+                ".podspec",
+                ".podspec.json",
+                "Library.podspec.bak",
+                "Library.podspec.json.bak",
+                "Library.json",
+                "podspec.json",
+                "node_modules/Ignored.podspec",
+                ".git/Ignored.podspec.json",
+            ]
+            for path in positives + negatives:
+                write_file(root, path)
+            write_file(root, "Podfile", "platform :ios, '13.0'\n")
+            write_file(root, "Podfile.lock", "PODS:\n")
+
+            inventory = repo_inventory.build_inventory(root)
+            manifests = [(item["path"], item["ecosystem"]) for item in inventory["manifests"]]
+            lockfiles = [(item["path"], item["ecosystem"]) for item in inventory["lockfiles"]]
+            expected = [("Podfile", "CocoaPods"), *((p, "CocoaPods") for p in positives)]
+            self.assertEqual(sorted(manifests), sorted(expected))
+            self.assertEqual(lockfiles, [("Podfile.lock", "CocoaPods")])
+
+            rendered_json = repo_inventory.render_json(inventory)
+            markdown = repo_inventory.render_markdown(inventory)
+            self.assertEqual(inventory, json.loads(rendered_json))
+            for path, ecosystem in expected:
+                self.assertIn(f"| {path} | manifest | {ecosystem} |", markdown)
+            for path in negatives:
+                self.assertNotIn(f"| {path} | manifest |", markdown)
+            self.assertEqual(rendered_json, repo_inventory.render_json(repo_inventory.build_inventory(root)))
+            self.assertEqual(markdown, repo_inventory.render_markdown(repo_inventory.build_inventory(root)))
+
     def test_recognizes_conan_manifests_and_lockfiles_in_json_and_markdown(self):
         with tempfile.TemporaryDirectory() as temporary_directory:
             root = Path(temporary_directory)

@@ -587,6 +587,8 @@ def _language_distribution(scan: RepositoryScan) -> list[JSONDict]:
 _PYTHON_REQUIREMENTS_NAME = re.compile(r"^requirements\d*(?:[-_.].*)?\.(?:in|txt)$")
 # PEP 751 named lockfiles: pylock.<identifier>.toml, nonempty dot-free identifier.
 _PYTHON_PYLOCK_NAME = re.compile(r"^pylock\.[^.]+\.toml\Z")
+# CocoaPods podspecs: <Library>.podspec or <Library>.podspec.json, nonempty name.
+_PODSPEC_NAME = re.compile(r"^.+\.podspec(?:\.json)?\Z")
 
 
 def _is_gradle_version_catalog(relative_path: str) -> bool:
@@ -613,6 +615,8 @@ def _manifest_kind(path: Path, relative_path: str) -> tuple[str, str] | None:
         return "lockfile", "Python"
     if _PYTHON_REQUIREMENTS_NAME.match(name):
         return "manifest", "Python"
+    if _PODSPEC_NAME.match(name):
+        return "manifest", "CocoaPods"
     if _is_gradle_version_catalog(relative_path):
         return "manifest", "Gradle"
     if path.suffix.casefold() in {".csproj", ".fsproj", ".sln", ".slnx", ".vbproj"}:
