@@ -1552,6 +1552,30 @@ class RepositoryInventoryTests(unittest.TestCase):
                 ],
             )
 
+    def test_language_distribution_counts_graphql_files(self):
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            root = Path(temporary_directory)
+            write_file(root, "schema.graphql", "x" * 10)
+            write_file(root, "src/api/queries.GQL", "x" * 20)
+            write_file(root, "services/ops/schema.GraphQL", "x" * 30)
+            write_file(root, "src/client.ts", "x" * 100)
+            write_file(root, "schema.graphql.bak", "x" * 5)
+            write_file(root, "node_modules/generated.graphql", "x" * 5)
+
+            inventory = repo_inventory.build_inventory(root)
+            report = repo_inventory.render_json(inventory)
+            distribution = [
+                {"language": "GraphQL", "files": 3, "bytes": 60, "share_percent": 75.0},
+                {"language": "TypeScript", "files": 1, "bytes": 100, "share_percent": 25.0},
+            ]
+            self.assertEqual(json.loads(report)["language_distribution"], distribution)
+            markdown = repo_inventory.render_markdown(inventory)
+            self.assertIn("| GraphQL | 3 | 60 | 75.0% |", markdown)
+            self.assertIn("| TypeScript | 1 | 100 | 25.0% |", markdown)
+            repeated = repo_inventory.build_inventory(root)
+            self.assertEqual(report, repo_inventory.render_json(repeated))
+            self.assertEqual(markdown, repo_inventory.render_markdown(repeated))
+
     def test_language_distribution_counts_python_stubs(self):
         with tempfile.TemporaryDirectory() as temporary_directory:
             root = Path(temporary_directory)
