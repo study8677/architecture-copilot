@@ -2562,6 +2562,45 @@ print(json.dumps({
         self.assertEqual(outputs[0]["json"], outputs[1]["json"])
         self.assertEqual(outputs[0]["markdown"], outputs[1]["markdown"])
 
+    def test_mdbook_config_evidence(self):
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            root = Path(temporary_directory)
+            for path in (
+                "book.toml",
+                "manual/book.toml",
+                "guide/Book.TOML",
+                "docs/book.toml",
+                "docusaurus.config.js",
+                "mkdocs.yml",
+                "my-book.toml",
+                "book.toml.bak",
+                "node_modules/vendor/book.toml",
+            ):
+                write_file(root, path)
+
+            inventory = repo_inventory.build_inventory(root)
+            data = json.loads(repo_inventory.render_json(inventory))
+            site = "documentation site configuration"
+            expected = [
+                ("book.toml", "file", site),
+                ("docs", "directory", "documentation or architecture directory name"),
+                ("docs/book.toml", "file", "file under documentation or architecture directory"),
+                ("docusaurus.config.js", "file", site),
+                ("guide/Book.TOML", "file", site),
+                ("manual/book.toml", "file", site),
+                ("mkdocs.yml", "file", site),
+            ]
+            self.assertEqual(
+                [(item["path"], item["type"], item["evidence"]) for item in data["documentation"]],
+                expected,
+            )
+            markdown = repo_inventory.render_markdown(inventory)
+            doc_section = markdown.split("## Documentation", 1)[1].split("\n## ", 1)[0]
+            self.assertEqual(
+                [line for line in doc_section.splitlines() if line.startswith("|")][2:],
+                [f"| {path} | {kind} | {evidence} |" for path, kind, evidence in expected],
+            )
+
     def test_typescript_docusaurus_config_evidence(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
