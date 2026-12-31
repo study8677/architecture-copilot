@@ -3368,5 +3368,34 @@ print(json.dumps({
             self.assertEqual(inventory, json.loads(repo_inventory.render_json(inventory)))
 
 
+    def test_recognizes_vcpkg_json_as_vcpkg_manifest_evidence(self):
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            root = Path(temporary_directory)
+            write_file(root, "vcpkg.json", "{}")
+            write_file(root, "deps/vcpkg.json", "{}")
+            write_file(root, "CMakeLists.txt", "project(app C)")
+            write_file(root, "vcpkg-configuration.json", "{}")
+            write_file(root, "vcpkg.json.bak", "{}")
+            write_file(root, "myvcpkg.json", "{}")
+            write_file(root, ".git/vcpkg.json", "{}")
+            write_file(root, "node_modules/vcpkg.json", "{}")
+            inventory = repo_inventory.build_inventory(root)
+            manifests = [(item["path"], item["ecosystem"]) for item in inventory["manifests"]]
+            self.assertEqual(
+                manifests,
+                [
+                    ("CMakeLists.txt", "C/C++"),
+                    ("deps/vcpkg.json", "vcpkg"),
+                    ("vcpkg.json", "vcpkg"),
+                ],
+            )
+            self.assertEqual(evidence_paths(inventory, "lockfiles"), set())
+            markdown = repo_inventory.render_markdown(inventory)
+            self.assertIn("| vcpkg.json | manifest | vcpkg |", markdown)
+            self.assertIn("| deps/vcpkg.json | manifest | vcpkg |", markdown)
+            self.assertNotIn("| vcpkg-configuration.json | manifest |", markdown)
+            self.assertEqual(inventory, json.loads(repo_inventory.render_json(inventory)))
+
+
 if __name__ == "__main__":
     unittest.main()
