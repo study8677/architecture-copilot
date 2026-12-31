@@ -220,6 +220,56 @@ class RepositoryInventoryTests(unittest.TestCase):
                 [f"| {path} | file | test framework configuration |" for path in expected_paths],
             )
 
+    def test_mocha_configuration_filenames_are_test_evidence(self):
+        configs = [
+            ".mocharc.cjs",
+            ".mocharc.js",
+            ".mocharc.json",
+            ".mocharc.jsonc",
+            ".mocharc.mjs",
+            ".mocharc.yaml",
+            ".mocharc.yml",
+            "apps/web/.MOCHARC.JSON",
+            "apps/web/.mocharc.mjs",
+            "apps/web/test/.mocharc.yml",
+        ]
+        lookalikes = [
+            ".mocharc",
+            ".mocharc.json.bak",
+            ".mocharc.toml",
+            ".mocharc.ts",
+            "apps/web/my.mocharc.json",
+            "mocharc.json",
+            "node_modules/pkg/.mocharc.json",
+        ]
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            root = Path(temporary_directory)
+            for path in configs + lookalikes:
+                write_file(root, path)
+
+            inventory = repo_inventory.build_inventory(root)
+            json_tests = json.loads(repo_inventory.render_json(inventory))["tests"]
+            self.assertEqual(
+                json_tests,
+                [
+                    {"path": path, "type": "file", "evidence": "test framework configuration"}
+                    for path in configs[:-1]
+                ]
+                + [
+                    {"path": "apps/web/test", "type": "directory", "evidence": "test directory name"},
+                    {"path": configs[-1], "type": "file", "evidence": "test framework configuration"},
+                ],
+            )
+            markdown_rows = [
+                line
+                for line in repo_inventory.render_markdown(inventory).splitlines()
+                if line.endswith("| test framework configuration |")
+            ]
+            self.assertEqual(
+                markdown_rows,
+                [f"| {path} | file | test framework configuration |" for path in configs],
+            )
+
     def test_javascript_framework_routes_are_ranked_once_at_any_depth(self):
         for prefix in ("", "apps/web/"):
             with self.subTest(prefix=prefix), tempfile.TemporaryDirectory() as directory:

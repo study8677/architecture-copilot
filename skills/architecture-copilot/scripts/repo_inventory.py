@@ -277,6 +277,13 @@ TEST_DIRECTORY_NAMES: Set[str] = {
 }
 
 TEST_CONFIG_NAMES: Set[str] = {
+    ".mocharc.cjs",
+    ".mocharc.js",
+    ".mocharc.json",
+    ".mocharc.jsonc",
+    ".mocharc.mjs",
+    ".mocharc.yaml",
+    ".mocharc.yml",
     ".pytest.ini",
     ".pytest.toml",
     "conftest.py",
