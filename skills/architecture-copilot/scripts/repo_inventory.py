@@ -103,6 +103,8 @@ LANGUAGE_EXTENSIONS: Mapping[str, str] = {
     ".pl": "Perl",
     ".pm": "Perl",
     ".proto": "Protocol Buffers",
+    ".ps1": "PowerShell",
+    ".psm1": "PowerShell",
     ".py": "Python",
     ".pyi": "Python",
     ".r": "R",
