@@ -25,6 +25,7 @@ JSONDict = Dict[str, Any]
 IGNORED_DIRECTORY_NAMES: Set[str] = {
     ".cache",
     ".git",
+    ".ipynb_checkpoints",
     ".mypy_cache",
     ".next",
     ".playwright-cli",
@@ -88,6 +89,7 @@ LANGUAGE_EXTENSIONS: Mapping[str, str] = {
     ".hxx": "C/C++ Header",
     ".hrl": "Erlang",
     ".html": "HTML",
+    ".ipynb": "Jupyter Notebook",
     ".java": "Java",
     ".js": "JavaScript",
     ".json": "JSON",
