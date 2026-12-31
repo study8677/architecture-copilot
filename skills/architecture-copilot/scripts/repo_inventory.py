@@ -187,6 +187,7 @@ LOCK_FILES: Mapping[str, str] = {
     "package-lock.json": "npm",
     "package.resolved": "Swift",
     "packages.lock.json": ".NET",
+    "pdm.lock": "Python",
     "pipfile.lock": "Python",
     "pnpm-lock.yaml": "pnpm",
     "podfile.lock": "CocoaPods",
