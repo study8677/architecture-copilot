@@ -3466,6 +3466,79 @@ print(json.dumps({
             self.assertNotIn("| vcpkg-configuration.json | manifest |", markdown)
             self.assertEqual(inventory, json.loads(repo_inventory.render_json(inventory)))
 
+    def test_recognizes_conan_manifests_and_lockfiles_in_json_and_markdown(self):
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            root = Path(temporary_directory)
+            # Valid Conan manifests and lockfiles (root, nested, case variants)
+            # plus existing CMake and vcpkg mappings.
+            write_file(root, "conanfile.py", "raise RuntimeError('must not execute')\n")
+            write_file(root, "conanfile.txt", "[requires]\nzlib/1.3.1\n")
+            write_file(root, "conan.lock", "{}\n")
+            write_file(root, "libs/core/Conanfile.py", "# nested case variant\n")
+            write_file(root, "libs/core/CONANFILE.TXT", "[requires]\n")
+            write_file(root, "libs/core/CONAN.LOCK", "{}\n")
+            write_file(root, "CMakeLists.txt", "project(app CXX)\n")
+            write_file(root, "vcpkg.json", "{}\n")
+            # Lookalikes, backups, and ignored directories must be excluded.
+            write_file(root, "conanfile.py.bak", "")
+            write_file(root, "conanfile.txt.bak", "")
+            write_file(root, "conan.lock.bak", "")
+            write_file(root, "myconanfile.py", "")
+            write_file(root, "conanfile.toml", "")
+            write_file(root, "conan.lock.json", "")
+            write_file(root, "custom.conan.lock", "")
+            write_file(root, ".git/conanfile.py", "")
+            write_file(root, "node_modules/conanfile.txt", "")
+            write_file(root, "node_modules/conan.lock", "")
+
+            inventory = repo_inventory.build_inventory(root)
+            manifests = [(item["path"], item["ecosystem"]) for item in inventory["manifests"]]
+            lockfiles = [(item["path"], item["ecosystem"]) for item in inventory["lockfiles"]]
+
+            expected_manifests = [
+                ("CMakeLists.txt", "C/C++"),
+                ("conanfile.py", "Conan"),
+                ("conanfile.txt", "Conan"),
+                ("libs/core/Conanfile.py", "Conan"),
+                ("libs/core/CONANFILE.TXT", "Conan"),
+                ("vcpkg.json", "vcpkg"),
+            ]
+            expected_lockfiles = [
+                ("conan.lock", "Conan"),
+                ("libs/core/CONAN.LOCK", "Conan"),
+            ]
+
+            self.assertEqual(manifests, expected_manifests)
+            self.assertEqual(lockfiles, expected_lockfiles)
+            self.assertEqual(len(manifests), len(set(manifests)))
+            self.assertEqual(len(lockfiles), len(set(lockfiles)))
+
+            rendered_json = repo_inventory.render_json(inventory)
+            markdown = repo_inventory.render_markdown(inventory)
+            self.assertEqual(inventory, json.loads(rendered_json))
+            for path, ecosystem in expected_manifests:
+                self.assertIn(f"| {path} | manifest | {ecosystem} |", markdown)
+            for path, ecosystem in expected_lockfiles:
+                self.assertIn(f"| {path} | lockfile | {ecosystem} |", markdown)
+            for excluded in (
+                "conanfile.py.bak",
+                "conanfile.txt.bak",
+                "conan.lock.bak",
+                "myconanfile.py",
+                "conanfile.toml",
+                "conan.lock.json",
+                "custom.conan.lock",
+                ".git/conanfile.py",
+                "node_modules/conanfile.txt",
+                "node_modules/conan.lock",
+            ):
+                self.assertNotIn(f"| {excluded} | manifest |", markdown)
+                self.assertNotIn(f"| {excluded} | lockfile |", markdown)
+
+            repeated = repo_inventory.build_inventory(root)
+            self.assertEqual(rendered_json, repo_inventory.render_json(repeated))
+            self.assertEqual(markdown, repo_inventory.render_markdown(repeated))
+
 
 class InventoryBoundaryTests(unittest.TestCase):
     def setUp(self):
