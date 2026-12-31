@@ -1640,6 +1640,29 @@ class RepositoryInventoryTests(unittest.TestCase):
                 ],
             )
 
+    def test_language_distribution_counts_julia_files(self):
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            root = Path(temporary_directory)
+            write_file(root, "src/model.jl", "x" * 10)
+            write_file(root, "scripts/solve.JL", "x" * 20)
+            write_file(root, "app.py", "x" * 40)
+            write_file(root, "src/model.jl.bak", "x" * 5)
+            write_file(root, "node_modules/pkg/model.jl", "x" * 5)
+
+            inventory = repo_inventory.build_inventory(root)
+            report = repo_inventory.render_json(inventory)
+            distribution = [
+                {"language": "Julia", "files": 2, "bytes": 30, "share_percent": 66.7},
+                {"language": "Python", "files": 1, "bytes": 40, "share_percent": 33.3},
+            ]
+            self.assertEqual(json.loads(report)["language_distribution"], distribution)
+            markdown = repo_inventory.render_markdown(inventory)
+            self.assertIn("| Julia | 2 | 30 | 66.7% |", markdown)
+            self.assertIn("| Python | 1 | 40 | 33.3% |", markdown)
+            repeated = repo_inventory.build_inventory(root)
+            self.assertEqual(report, repo_inventory.render_json(repeated))
+            self.assertEqual(markdown, repo_inventory.render_markdown(repeated))
+
     def test_language_distribution_counts_python_stubs(self):
         with tempfile.TemporaryDirectory() as temporary_directory:
             root = Path(temporary_directory)
