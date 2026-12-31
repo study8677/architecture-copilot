@@ -3181,6 +3181,78 @@ print(json.dumps({
             self.assertEqual(inventory, json.loads(repo_inventory.render_json(repeated)))
             self.assertEqual(markdown.strip(), repo_inventory.render_markdown(repeated).strip())
 
+    def test_vagrantfile_is_virtual_machine_deployment_evidence(self):
+        expected = [
+            ("Vagrantfile", "deployment", "virtual machine configuration"),
+            ("deploy/infra.tf", "deployment", "Terraform configuration"),
+            ("dev/Vagrantfile", "deployment", "virtual machine configuration"),
+            ("infra/VAGRANTFILE", "deployment", "virtual machine configuration"),
+            ("services/db/vagrantfile", "deployment", "virtual machine configuration"),
+        ]
+        excluded = (
+            "Vagrantfile.bak",
+            "Vagrantfile.orig",
+            "Vagrantfile~",
+            "Vagrantfile.example",
+            "MyVagrantfile",
+            "Vagrantfile.rb",
+            "node_modules/Vagrantfile",
+            "vendor/Vagrantfile",
+            "build/dev/Vagrantfile",
+        )
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            for path, _, _ in reversed(expected):
+                write_file(root, path, "# synthetic vagrant fixture\n")
+            for path in excluded:
+                write_file(root, path, "# excluded\n")
+
+            json_out = io.StringIO()
+            with redirect_stdout(json_out):
+                self.assertEqual(repo_inventory.main([str(root), "--format", "json"]), 0)
+            inventory = json.loads(json_out.getvalue())
+            self.assertEqual(
+                inventory["deployment_and_ci"],
+                [
+                    {"path": "deploy", "category": "deployment", "evidence": "infrastructure or deployment directory name"},
+                    {"path": "deploy/infra.tf", "category": "deployment", "evidence": "Terraform configuration"},
+                    {"path": "dev/Vagrantfile", "category": "deployment", "evidence": "virtual machine configuration"},
+                    {"path": "infra", "category": "deployment", "evidence": "infrastructure or deployment directory name"},
+                    {"path": "infra/VAGRANTFILE", "category": "deployment", "evidence": "virtual machine configuration"},
+                    {"path": "services/db/vagrantfile", "category": "deployment", "evidence": "virtual machine configuration"},
+                    {"path": "Vagrantfile", "category": "deployment", "evidence": "virtual machine configuration"},
+                ],
+            )
+            self.assertEqual(
+                inventory["ignored_directories"],
+                ["build", "node_modules", "vendor"],
+            )
+
+            md_out = io.StringIO()
+            with redirect_stdout(md_out):
+                self.assertEqual(repo_inventory.main([str(root), "--format", "markdown"]), 0)
+            markdown = md_out.getvalue()
+            section = markdown.split("## Deployment and CI", 1)[1].split("\n## ", 1)[0]
+            rows = [
+                line for line in section.splitlines()
+                if line.startswith("| ") and not line.startswith(("| Path |", "| --- |"))
+            ]
+            self.assertEqual(
+                rows,
+                [
+                    "| deploy | deployment | infrastructure or deployment directory name |",
+                    "| deploy/infra.tf | deployment | Terraform configuration |",
+                    "| dev/Vagrantfile | deployment | virtual machine configuration |",
+                    "| infra | deployment | infrastructure or deployment directory name |",
+                    "| infra/VAGRANTFILE | deployment | virtual machine configuration |",
+                    "| services/db/vagrantfile | deployment | virtual machine configuration |",
+                    "| Vagrantfile | deployment | virtual machine configuration |",
+                ],
+            )
+            repeated = repo_inventory.build_inventory(root)
+            self.assertEqual(inventory, json.loads(repo_inventory.render_json(repeated)))
+            self.assertEqual(markdown.strip(), repo_inventory.render_markdown(repeated).strip())
+
 
 if __name__ == "__main__":
     unittest.main()
