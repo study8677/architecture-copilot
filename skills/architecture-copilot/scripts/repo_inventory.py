@@ -74,6 +74,7 @@ LANGUAGE_EXTENSIONS: Mapping[str, str] = {
     ".cxx": "C++",
     ".dart": "Dart",
     ".eex": "Elixir",
+    ".elm": "Elm",
     ".erb": "ERB",
     ".erl": "Erlang",
     ".ex": "Elixir",

@@ -2275,6 +2275,56 @@ class RepositoryInventoryTests(unittest.TestCase):
             self.assertEqual(report, repo_inventory.render_json(repeated))
             self.assertEqual(markdown, repo_inventory.render_markdown(repeated))
 
+    def test_language_distribution_counts_elm_source_files(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            write_file(root, "src/Main.elm", "x" * 10)
+            write_file(root, "src/Pages/Home.ELM", "x" * 20)
+            write_file(root, "package.json", "x" * 40)
+            write_file(root, "app.py", "x" * 50)
+            for path in (
+                "src/Main.elm.bak",
+                "src/Main.elm~",
+                "src/Main.elmi",
+                "build/ignored.elm",
+                "node_modules/ignored.elm",
+            ):
+                write_file(root, path, "x" * 5)
+
+            inventory = repo_inventory.build_inventory(root)
+            report = repo_inventory.render_json(inventory)
+            data = json.loads(report)
+            self.assertEqual(data["summary"]["files_scanned"], 7)
+            self.assertEqual(
+                data["language_distribution"],
+                [
+                    {"language": "Elm", "files": 2, "bytes": 30, "share_percent": 50.0},
+                    {"language": "Python", "files": 1, "bytes": 50, "share_percent": 25.0},
+                    {"language": "JSON", "files": 1, "bytes": 40, "share_percent": 25.0},
+                ],
+            )
+            self.assertEqual(
+                data["manifests"],
+                [{"path": "package.json", "ecosystem": "Node.js"}],
+            )
+            markdown = repo_inventory.render_markdown(inventory)
+            language_section = markdown.split("## Language distribution\n", 1)[1].split(
+                "\n## ", 1
+            )[0]
+            self.assertEqual(
+                [line for line in language_section.splitlines() if line.startswith("|")],
+                [
+                    "| Language | Files | Bytes | Share of recognized files |",
+                    "| --- | --- | --- | --- |",
+                    "| Elm | 2 | 30 | 50.0% |",
+                    "| Python | 1 | 50 | 25.0% |",
+                    "| JSON | 1 | 40 | 25.0% |",
+                ],
+            )
+            repeated = repo_inventory.build_inventory(root)
+            self.assertEqual(report, repo_inventory.render_json(repeated))
+            self.assertEqual(markdown, repo_inventory.render_markdown(repeated))
+
     def test_language_distribution_counts_zig_source_files(self):
         with tempfile.TemporaryDirectory() as temporary_directory:
             root = Path(temporary_directory)
