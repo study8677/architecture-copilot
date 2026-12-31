@@ -1371,6 +1371,74 @@ class RepositoryInventoryTests(unittest.TestCase):
             self.assertEqual(render("json"), json_output)
             self.assertEqual(render("markdown"), markdown)
 
+    def test_paket_dependency_manifest_and_lockfile_evidence(self):
+        manifests = {
+            "packages.config": ".NET",
+            "paket.dependencies": "Paket",
+            "pyproject.toml": "Python",
+            "services/api/PAKET.DEPENDENCIES": "Paket",
+        }
+        lockfiles = {
+            "packages.lock.json": ".NET",
+            "paket.lock": "Paket",
+            "services/api/Paket.Lock": "Paket",
+            "services/web/PAKET.LOCK": "Paket",
+        }
+        excluded = (
+            "build/paket.dependencies",
+            "custom-paket.dependencies",
+            "mypaket.lock",
+            "node_modules/paket.lock",
+            "paket.dependencies.bak",
+            "paket.dependencies.example",
+            "paket.lock.bak",
+            "paket.lock.example",
+            "paket.references",
+            "services/api/paket.references",
+        )
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            root = Path(temporary_directory)
+            for path in set(manifests) | set(lockfiles) | set(excluded):
+                write_file(root, path)
+
+            inventory = repo_inventory.build_inventory(root)
+            report = repo_inventory.render_json(inventory)
+            self.assertEqual(
+                json.loads(report)["manifests"],
+                [{"path": path, "ecosystem": eco} for path, eco in manifests.items()],
+            )
+            self.assertEqual(
+                json.loads(report)["lockfiles"],
+                [{"path": path, "ecosystem": eco} for path, eco in lockfiles.items()],
+            )
+            self.assertEqual(
+                json.loads(report)["ignored_directories"], ["build", "node_modules"]
+            )
+
+            markdown = repo_inventory.render_markdown(inventory)
+            section = markdown.split("## Manifests and lockfiles\n", 1)[1].split("\n## ", 1)[0]
+            self.assertEqual(
+                [line for line in section.splitlines() if line.startswith("|")],
+                [
+                    "| Path | Kind | Ecosystem |",
+                    "| --- | --- | --- |",
+                    "| packages.config | manifest | .NET |",
+                    "| paket.dependencies | manifest | Paket |",
+                    "| pyproject.toml | manifest | Python |",
+                    "| services/api/PAKET.DEPENDENCIES | manifest | Paket |",
+                    "| packages.lock.json | lockfile | .NET |",
+                    "| paket.lock | lockfile | Paket |",
+                    "| services/api/Paket.Lock | lockfile | Paket |",
+                    "| services/web/PAKET.LOCK | lockfile | Paket |",
+                ],
+            )
+            for path in excluded:
+                self.assertNotIn(f"| {path} |", section)
+
+            repeated = repo_inventory.build_inventory(root)
+            self.assertEqual(report, repo_inventory.render_json(repeated))
+            self.assertEqual(markdown, repo_inventory.render_markdown(repeated))
+
     def test_exact_containerfile_names_are_container_build_evidence(self):
         with tempfile.TemporaryDirectory() as temporary_directory:
             root = Path(temporary_directory)
