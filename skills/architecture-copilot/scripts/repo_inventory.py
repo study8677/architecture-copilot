@@ -945,7 +945,7 @@ def _is_test_filename(name: str) -> bool:
         or stem.endswith("_test")
         or ".test." in lower
         or ".spec." in lower
-        or lower.endswith((".cy.js", ".cy.jsx", ".cy.ts", ".cy.tsx", "_spec.rb"))
+        or lower.endswith((".cy.js", ".cy.jsx", ".cy.ts", ".cy.tsx", "_spec.rb", ".bats"))
         or (
             lower.endswith(".java")
             and (
