@@ -3181,6 +3181,68 @@ print(json.dumps({
             self.assertEqual(inventory, json.loads(repo_inventory.render_json(repeated)))
             self.assertEqual(markdown.strip(), repo_inventory.render_markdown(repeated).strip())
 
+    def test_prisma_config_ts_evidence_in_json_and_markdown(self):
+        expected = [
+            ("apps/api/PRISMA.CONFIG.TS", "file", "Prisma configuration"),
+            ("drizzle.config.ts", "file", "Drizzle schema/migration configuration"),
+            ("prisma", "directory", "data, schema, seed, or migration directory name"),
+            ("prisma.config.ts", "file", "Prisma configuration"),
+            ("prisma/schema.prisma", "file", "Prisma data schema"),
+            ("services/billing/prisma.config.ts", "file", "Prisma configuration"),
+        ]
+        excluded = (
+            "prisma.config.js",
+            "prisma.config.mjs",
+            "prisma.config.ts.bak",
+            "prisma.config.ts~",
+            "my-prisma.config.ts",
+            "prisma.config.mts",
+            "node_modules/prisma.config.ts",
+            "dist/apps/api/prisma.config.ts",
+            "vendor/prisma.config.ts",
+        )
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            for path, item_type, _ in reversed(expected):
+                if item_type == "file":
+                    write_file(root, path, "export default {};\n")
+            for path in excluded:
+                write_file(root, path, "export default {};\n")
+
+            json_out = io.StringIO()
+            with redirect_stdout(json_out):
+                self.assertEqual(repo_inventory.main([str(root), "--format", "json"]), 0)
+            inventory = json.loads(json_out.getvalue())
+            self.assertEqual(
+                inventory["data_and_migrations"],
+                [
+                    {"path": path, "type": item_type, "evidence": reason}
+                    for path, item_type, reason in expected
+                ],
+            )
+            languages = {item["language"]: item["files"] for item in inventory["language_distribution"]}
+            self.assertEqual(languages["TypeScript"], 6)
+
+            md_out = io.StringIO()
+            with redirect_stdout(md_out):
+                self.assertEqual(repo_inventory.main([str(root), "--format", "markdown"]), 0)
+            markdown = md_out.getvalue()
+            section = markdown.split("## Data and migrations", 1)[1].split("\n## ", 1)[0]
+            rows = [
+                line for line in section.splitlines()
+                if line.startswith("| ") and not line.startswith(("| Path |", "| --- |"))
+            ]
+            self.assertEqual(
+                rows,
+                [
+                    f"| {path} | {item_type} | {reason} |"
+                    for path, item_type, reason in expected
+                ],
+            )
+            repeated = repo_inventory.build_inventory(root)
+            self.assertEqual(inventory, json.loads(repo_inventory.render_json(repeated)))
+            self.assertEqual(markdown.strip(), repo_inventory.render_markdown(repeated).strip())
+
 
 if __name__ == "__main__":
     unittest.main()
