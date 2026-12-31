@@ -4492,6 +4492,48 @@ class InventoryBoundaryTests(unittest.TestCase):
         self.assertIn("Stylus", md_out)
         self.assertEqual(md_out, repo_inventory.render_markdown(repo_inventory.build_inventory(self.root)))
 
+    def test_jsonc_is_counted_as_jsonc_separate_from_json(self):
+        jsonc = {"tsconfig.jsonc", "apps/api/TSCONFIG.JSONC", "deno.jsonc", "wrangler.jsonc"}
+        plain_json = {"package.json", "apps/api/.mocharc.json"}
+        excluded = {
+            "tsconfig.jsonc.bak", "tsconfig.jsonc.orig", "deno.jsonc.example",
+            "node_modules/pkg/tsconfig.jsonc", ".git/tsconfig.jsonc",
+        }
+        bodies = {path: "{}" for path in jsonc | plain_json}
+        expected_bytes = {
+            "JSONC": sum(len(bodies[path].encode("utf-8")) for path in jsonc),
+            "JSON": sum(len(bodies[path].encode("utf-8")) for path in plain_json),
+        }
+        total = len(jsonc) + len(plain_json)
+        for order in (sorted(jsonc | plain_json | excluded), sorted(jsonc | plain_json | excluded, reverse=True)):
+            with self.subTest(reversed=order[0] > order[-1]), tempfile.TemporaryDirectory() as directory:
+                root = Path(directory)
+                for path in order:
+                    if path in bodies:
+                        write_file(root, path, bodies[path])
+                    else:
+                        write_file(root, path)
+
+                inventory = repo_inventory.build_inventory(root)
+                data = json.loads(repo_inventory.render_json(inventory))
+                by_language = {row["language"]: row for row in data["language_distribution"]}
+                self.assertEqual(set(by_language), {"JSONC", "JSON"})
+                self.assertEqual(by_language["JSONC"]["files"], len(jsonc))
+                self.assertEqual(by_language["JSONC"]["bytes"], expected_bytes["JSONC"])
+                self.assertEqual(by_language["JSONC"]["share_percent"], round(len(jsonc) / total * 100, 1))
+                self.assertEqual(by_language["JSON"]["files"], len(plain_json))
+                self.assertEqual(by_language["JSON"]["bytes"], expected_bytes["JSON"])
+                # Configuration evidence for well-known JSONC names is preserved.
+                self.assertEqual(
+                    {item["path"]: item["ecosystem"] for item in inventory["manifests"]}.get("deno.jsonc"), "Deno"
+                )
+                self.assertIn("wrangler.jsonc", evidence_paths(inventory, "deployment_and_ci"))
+                self.assertIn("apps/api/.mocharc.json", evidence_paths(inventory, "tests"))
+
+                markdown = repo_inventory.render_markdown(inventory)
+                self.assertIn(f"| JSONC | {len(jsonc)} | {expected_bytes['JSONC']} | {by_language['JSONC']['share_percent']:.1f}% |", markdown)
+                self.assertEqual(data["language_distribution"], inventory["language_distribution"])
+                self.assertEqual(markdown, repo_inventory.render_markdown(repo_inventory.build_inventory(root)))
 
 if __name__ == "__main__":
     unittest.main()
