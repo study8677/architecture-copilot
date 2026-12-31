@@ -138,6 +138,7 @@ LANGUAGE_EXTENSIONS: Mapping[str, str] = {
 MANIFEST_FILES: Mapping[str, str] = {
     "build.gradle": "Gradle",
     "build.gradle.kts": "Gradle",
+    "build.zig.zon": "Zig",
     "cargo.toml": "Rust",
     "cmakelists.txt": "C/C++",
     "composer.json": "PHP",

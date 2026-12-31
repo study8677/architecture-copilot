@@ -628,6 +628,34 @@ class RepositoryInventoryTests(unittest.TestCase):
             self.assertEqual(report, repo_inventory.render_json(repeated))
             self.assertEqual(markdown, repo_inventory.render_markdown(repeated))
 
+    def test_zig_manifests_in_json_and_markdown(self):
+        manifests = [
+            {"path": "build.zig.zon", "ecosystem": "Zig"},
+            {"path": "go.mod", "ecosystem": "Go"},
+            {"path": "lib/BUILD.Zig.ZON", "ecosystem": "Zig"},
+        ]
+        excluded = ["data.zon", "build.zig.zon.bak", "mybuild.zig.zon", "vendor/build.zig.zon"]
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            for item in reversed(manifests):
+                write_file(root, item["path"])
+            for path in excluded + ["src/main.zig"]:
+                write_file(root, path)
+
+            with redirect_stdout(io.StringIO()) as output:
+                self.assertEqual(repo_inventory.main([str(root), "--format", "json"]), 0)
+            inventory = json.loads(output.getvalue())
+            self.assertEqual(inventory["manifests"], manifests)
+            languages = {item["language"]: item["files"] for item in inventory["language_distribution"]}
+            self.assertEqual(languages["Zig"], 1)
+
+            markdown = repo_inventory.render_markdown(inventory)
+            rows = [line for line in markdown.splitlines() if " | manifest | " in line]
+            self.assertEqual(
+                rows,
+                [f"| {item['path']} | manifest | {item['ecosystem']} |" for item in manifests],
+            )
+
     def test_go_workspace_manifests_in_json_and_markdown(self):
         manifests = {"go.work", "nested/go.work", "app/go.mod", "lib/go.mod"}
         lockfiles = {
