@@ -432,6 +432,73 @@ class RepositoryInventoryTests(unittest.TestCase):
 
             self.assertEqual(evidence_paths(inventory, "documentation"), document_files | {"docs"})
 
+    def test_named_quarto_qmd_documents_are_documentation_evidence(self):
+        named = {
+            "README.qmd",
+            "CHANGELOG.qmd",
+            "guide/CONTRIBUTING.QMD",
+            "guide/Design.qmd",
+        }
+        under_docs = {"docs/analysis.qmd"}
+        markup = {"README.md", "notes.rst"}
+        excluded = {
+            "analysis.qmd",
+            "reports/quarterly.qmd",
+            "README.qmd.bak",
+            "CONTRIBUTING.qmd.orig",
+            "node_modules/README.qmd",
+            "build/CONTRIBUTING.qmd",
+        }
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            for path in named | under_docs | markup | excluded:
+                write_file(root, path)
+
+            inventory = repo_inventory.build_inventory(root)
+
+            expected = {
+                "docs": "documentation or architecture directory name",
+                "README.md": "well-known project documentation filename",
+                "notes.rst": "documentation markup file",
+                "docs/analysis.qmd": "file under documentation or architecture directory",
+            }
+            expected.update({path: "well-known project documentation filename" for path in named})
+            self.assertEqual(
+                {item["path"]: item["evidence"] for item in inventory["documentation"]},
+                expected,
+            )
+            ordered = sorted(expected, key=lambda path: (path.casefold(), path))
+            payload = json.loads(repo_inventory.render_json(inventory))
+            self.assertEqual(
+                payload["documentation"],
+                [
+                    {
+                        "path": path,
+                        "type": "directory" if path == "docs" else "file",
+                        "evidence": expected[path],
+                    }
+                    for path in ordered
+                ],
+            )
+
+            markdown = repo_inventory.render_markdown(inventory)
+            section = markdown.split("## Documentation\n", 1)[1].split("\n## ", 1)[0]
+            self.assertEqual(
+                [line for line in section.splitlines() if line.startswith("|")],
+                [
+                    "| Path | Type | Evidence |",
+                    "| --- | --- | --- |",
+                ]
+                + [
+                    f"| {path} | {'directory' if path == 'docs' else 'file'} | {expected[path]} |"
+                    for path in ordered
+                ],
+            )
+
+            repeated = repo_inventory.build_inventory(root)
+            self.assertEqual(repo_inventory.render_json(inventory), repo_inventory.render_json(repeated))
+            self.assertEqual(markdown, repo_inventory.render_markdown(repeated))
+
     def test_only_yaml_compose_files_are_deployment_evidence(self):
         with tempfile.TemporaryDirectory() as temporary_directory:
             root = Path(temporary_directory)
