@@ -744,6 +744,43 @@ class RepositoryInventoryTests(unittest.TestCase):
                 [f"| {item['path']} | manifest | {item['ecosystem']} |" for item in manifests],
             )
 
+    def test_clojure_deps_edn_manifests_in_json_and_markdown(self):
+        manifests = {"deps.edn", "lib/DEPS.EDN", "nested/deps.edn"}
+        excluded = {
+            "data.edn",
+            "deps.edn.bak",
+            "mydeps.edn",
+            "nested/deps.edn~",
+            "vendor/deps.edn",
+        }
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            for path in manifests | excluded:
+                write_file(root, path, "{:paths [\"src\"]}\n")
+
+            inventories = []
+            for _ in range(2):
+                with redirect_stdout(io.StringIO()) as output:
+                    self.assertEqual(
+                        repo_inventory.main([str(root), "--format", "json"]), 0
+                    )
+                inventories.append(json.loads(output.getvalue()))
+            # Repeated inventory output is stable.
+            self.assertEqual(inventories[0]["manifests"], inventories[1]["manifests"])
+            inventory = inventories[0]
+            self.assertEqual(
+                {item["path"]: item["ecosystem"] for item in inventory["manifests"]},
+                {path: "Clojure" for path in manifests},
+            )
+            self.assertEqual(inventory["lockfiles"], [])
+
+            markdown = repo_inventory.render_markdown(inventory)
+            for path in manifests:
+                self.assertIn(f"| {path} | manifest | Clojure |", markdown)
+            for path in excluded:
+                self.assertNotIn(f"| {path} | manifest |", markdown)
+                self.assertNotIn(f"| {path} | lockfile |", markdown)
+
     def test_go_workspace_manifests_in_json_and_markdown(self):
         manifests = {"go.work", "nested/go.work", "app/go.mod", "lib/go.mod"}
         lockfiles = {
