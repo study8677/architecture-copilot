@@ -779,6 +779,50 @@ class RepositoryInventoryTests(unittest.TestCase):
                 + ["| gradle.lockfile | lockfile | Gradle |"],
             )
 
+    def test_gradle_version_catalog_is_manifest_evidence(self):
+        manifests = [
+            "gradle/libs.versions.toml",
+            "services/api/Gradle/Libs.Versions.TOML",
+            "tools/gradle/libs.versions.toml",
+        ]
+        excluded = (
+            "libs.versions.toml",
+            "mygradle/libs.versions.toml",
+            "gradle/custom-versions.toml",
+            "gradle/libs.versions.toml.bak",
+            "gradle/libs.versions.toml.example",
+            "node_modules/gradle/libs.versions.toml",
+        )
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            for path in manifests + list(excluded):
+                write_file(root, path)
+
+            inventory = repo_inventory.build_inventory(root)
+            report = repo_inventory.render_json(inventory)
+            self.assertEqual(
+                json.loads(report)["manifests"],
+                [{"path": path, "ecosystem": "Gradle"} for path in manifests],
+            )
+            self.assertEqual(json.loads(report)["lockfiles"], [])
+            markdown = repo_inventory.render_markdown(inventory)
+            section = markdown.split("## Manifests and lockfiles\n", 1)[1].split("\n## ", 1)[0]
+            self.assertEqual(
+                [line for line in section.splitlines() if line.startswith("|")],
+                [
+                    "| Path | Kind | Ecosystem |",
+                    "| --- | --- | --- |",
+                    "| gradle/libs.versions.toml | manifest | Gradle |",
+                    "| services/api/Gradle/Libs.Versions.TOML | manifest | Gradle |",
+                    "| tools/gradle/libs.versions.toml | manifest | Gradle |",
+                ],
+            )
+            for path in excluded:
+                self.assertNotIn(f"| {path} |", section)
+            repeated = repo_inventory.build_inventory(root)
+            self.assertEqual(report, repo_inventory.render_json(repeated))
+            self.assertEqual(markdown, repo_inventory.render_markdown(repeated))
+
     def test_gradle_settings_exclude_lookalikes_and_ignored_directories(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)

@@ -547,6 +547,16 @@ _PYTHON_REQUIREMENTS_NAME = re.compile(r"^requirements\d*(?:[-_.].*)?\.(?:in|txt
 _PYTHON_PYLOCK_NAME = re.compile(r"^pylock\.[^.]+\.toml\Z")
 
 
+def _is_gradle_version_catalog(path: Path) -> bool:
+    """The default Gradle version catalog: gradle/libs.versions.toml in a build."""
+    parts = path.parts
+    return (
+        len(parts) >= 2
+        and parts[-1].casefold() == "libs.versions.toml"
+        and parts[-2].casefold() == "gradle"
+    )
+
+
 def _manifest_kind(path: Path) -> Optional[Tuple[str, str]]:
     name = path.name.casefold()
     if name in MANIFEST_FILES:
@@ -557,6 +567,8 @@ def _manifest_kind(path: Path) -> Optional[Tuple[str, str]]:
         return "lockfile", "Python"
     if _PYTHON_REQUIREMENTS_NAME.match(name):
         return "manifest", "Python"
+    if _is_gradle_version_catalog(path):
+        return "manifest", "Gradle"
     if path.suffix.casefold() in {".csproj", ".fsproj", ".sln", ".slnx", ".vbproj"}:
         return "manifest", ".NET"
     return None
