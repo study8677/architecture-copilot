@@ -117,6 +117,8 @@ def replay(
     max_cost=MAX_COST_CENTS,
 ):
     """Execute scripted tool calls without live models, databases, or side effects."""
+    if not isinstance(guarded, bool):
+        raise ValueError("guarded must be a boolean")  # noqa: TRY004
     for name, limit in (("max_steps", max_steps), ("max_cost", max_cost)):
         if not isinstance(limit, int) or isinstance(limit, bool) or limit < 0:
             raise ValueError(f"{name} must be a non-negative integer")

@@ -66,6 +66,8 @@ def _validate_score(value, field):
 
 def replay(tenant, chunks, *, guarded, min_score=MIN_SCORE):
     """Rank validated candidates, preserving retrieval order for equal scores."""
+    if not isinstance(guarded, bool):
+        raise ValueError("guarded must be a boolean")  # noqa: TRY004
     if not isinstance(tenant, str) or not tenant.strip():
         raise ValueError("tenant must be a non-empty string")
     _validate_score(min_score, "min_score")

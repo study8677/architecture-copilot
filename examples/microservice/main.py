@@ -60,6 +60,8 @@ CASES = {
 
 def replay(requests, *, guarded, cooldown_at=None, budget_ms=HOP_BUDGET_MS):
     """Simulate Order -> Inventory calls without network, threads, or real state."""
+    if not isinstance(guarded, bool):
+        raise ValueError("guarded must be a boolean")  # noqa: TRY004
     if (
         isinstance(budget_ms, bool)
         or not isinstance(budget_ms, (int, float))
@@ -77,7 +79,6 @@ def replay(requests, *, guarded, cooldown_at=None, budget_ms=HOP_BUDGET_MS):
     elapsed_ms = 0
     outcomes = []
     consecutive_failures = 0
-    breaker_open = False
     seen_keys = set()
 
     for idx, request in enumerate(requests):
@@ -97,17 +98,17 @@ def replay(requests, *, guarded, cooldown_at=None, budget_ms=HOP_BUDGET_MS):
             if not isinstance(event, str) or event not in ATTEMPT_MS:
                 raise ValueError(f"unexpected downstream event: {event}")
 
-        if cooldown_at is not None and idx == cooldown_at and breaker_open:
-            # Cooldown elapsed: allow a single half-open probe.
-            breaker_open = False
-
-        if guarded and breaker_open:
+        breaker_open = guarded and consecutive_failures >= BREAKER_THRESHOLD
+        if breaker_open and idx != cooldown_at:
             outcomes.append("circuit-open")
             continue
 
+        # Only a successful single probe can reset the failure count.
+        if guarded:
+            attempts = attempts[:1] if breaker_open else attempts[:3]
         req_elapsed = 0
         req_outcome = "failed"
-        for event in attempts[:3] if guarded else attempts:
+        for event in attempts:
             step_ms = ATTEMPT_MS[event]
             if guarded and req_elapsed + step_ms > budget_ms:
                 break
@@ -139,8 +140,6 @@ def replay(requests, *, guarded, cooldown_at=None, budget_ms=HOP_BUDGET_MS):
 
         if guarded and req_outcome == "refused":
             consecutive_failures += 1
-        if guarded and consecutive_failures >= BREAKER_THRESHOLD:
-            breaker_open = True
         outcomes.append(req_outcome)
 
     return Trace(downstream_calls, reservations, elapsed_ms, tuple(outcomes))

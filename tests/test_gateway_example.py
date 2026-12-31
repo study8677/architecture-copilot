@@ -14,6 +14,11 @@ spec.loader.exec_module(gateway)
 
 
 class GatewayExampleTests(unittest.TestCase):
+    def test_policy_must_be_an_explicit_boolean(self):
+        for value in (None, 0, 1, "", "false"):
+            with self.subTest(guarded=value), self.assertRaisesRegex(ValueError, "guarded"):
+                gateway.replay(*gateway.CASES["partial"], guarded=value)
+
     def test_original_failure_is_reproducible(self):
         partial = gateway.replay(*gateway.CASES["partial"], guarded=False)
         self.assertEqual(partial, (("A", "B"), "Blue Blue sky", "complete"))

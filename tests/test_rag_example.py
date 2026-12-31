@@ -13,6 +13,11 @@ spec.loader.exec_module(rag)
 
 
 class RagExampleTests(unittest.TestCase):
+    def test_policy_must_be_an_explicit_boolean(self):
+        for value in (None, 0, 1, "", "false"):
+            with self.subTest(guarded=value), self.assertRaisesRegex(ValueError, "guarded"):
+                rag.replay(*rag.CASES["cross-tenant"], guarded=value)
+
     def test_original_failures_are_reproducible(self):
         self.assertEqual(
             rag.replay(*rag.CASES["cross-tenant"], guarded=False),

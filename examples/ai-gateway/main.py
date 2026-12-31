@@ -24,6 +24,8 @@ CASES = {
 
 def replay(primary, backup, *, guarded):
     """Record what the caller sees. No model, client SDK, network or real billing."""
+    if not isinstance(guarded, bool):
+        raise ValueError("guarded must be a boolean")  # noqa: TRY004
     attempts = []
     visible = ""
     for name, script in (("A", primary), ("B", backup)):

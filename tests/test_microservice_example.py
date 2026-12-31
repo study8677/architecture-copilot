@@ -13,6 +13,11 @@ spec.loader.exec_module(microservice)
 
 
 class MicroserviceExampleTests(unittest.TestCase):
+    def test_policy_must_be_an_explicit_boolean(self):
+        for value in (None, 0, 1, "", "false"):
+            with self.subTest(guarded=value), self.assertRaisesRegex(ValueError, "guarded"):
+                microservice.replay(microservice.CASES["timeout-dup"][1], guarded=value)
+
     def test_original_failures_are_reproducible(self):
         dup = microservice.replay(microservice.CASES["timeout-dup"][1], guarded=False)
         self.assertEqual(dup, microservice.Trace(2, 2, 540, ("ok",)))
@@ -90,6 +95,20 @@ class MicroserviceExampleTests(unittest.TestCase):
                 3, 0, 1500, ("uncertain", "uncertain", "uncertain", "circuit-open")
             ),
         )
+
+    def test_refused_half_open_probe_cannot_retry(self):
+        trace = microservice.replay(
+            (("timeout",), ("timeout",), ("refused", "ok"), ("ok",)),
+            guarded=True,
+            cooldown_at=2,
+        )
+        self.assertEqual(
+            trace,
+            microservice.Trace(3, 0, 1010, ("uncertain", "uncertain", "refused", "circuit-open")),
+        )
+        # The cooldown index alone must not limit a healthy circuit.
+        trace = microservice.replay([("refused", "ok")], guarded=True, cooldown_at=0)
+        self.assertEqual(trace, microservice.Trace(2, 1, 50, ("ok",)))
 
     def test_unknown_downstream_event_fails_loudly(self):
         with self.assertRaises(ValueError):

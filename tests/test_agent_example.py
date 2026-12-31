@@ -13,6 +13,11 @@ spec.loader.exec_module(agent)
 
 
 class AgentExampleTests(unittest.TestCase):
+    def test_policy_must_be_an_explicit_boolean(self):
+        for value in (None, 0, 1, "", "false"):
+            with self.subTest(guarded=value), self.assertRaisesRegex(ValueError, "guarded"):
+                agent.replay(agent.CASES["unapproved-write"][1], guarded=value)
+
     def test_original_failures_are_reproducible(self):
         self.assertEqual(
             agent.replay(agent.CASES["repeat-loop"][1], guarded=False),
