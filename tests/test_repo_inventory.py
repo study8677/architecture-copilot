@@ -12,7 +12,6 @@ from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
 from unittest import mock
 
-
 SCRIPT_PATH = (
     Path(__file__).resolve().parents[1]
     / "skills"
@@ -282,7 +281,7 @@ class RepositoryInventoryTests(unittest.TestCase):
                 for path in routes + [prefix + "other/index.js", "main.js"]:
                     write_file(root, path)
 
-                def candidates():
+                def candidates(root):
                     return [
                         (item["path"], item["evidence"])
                         for item in repo_inventory.build_inventory(root)["entry_candidates"]
@@ -290,13 +289,13 @@ class RepositoryInventoryTests(unittest.TestCase):
 
                 expected = [(path, "framework web route entry") for path in routes]
                 expected.append(("main.js", "common JavaScript entry filename"))
-                self.assertEqual(candidates(), expected)
+                self.assertEqual(candidates(root), expected)
 
                 manifest = prefix + "package.json"
                 write_file(root, manifest, json.dumps({"main": "pages/index.js"}))
                 target = prefix + "pages/index.js"
                 self.assertEqual(
-                    candidates(),
+                    candidates(root),
                     [(target, f"referenced by main field in {manifest}")]
                     + [item for item in expected if item[0] != target],
                 )
@@ -610,34 +609,33 @@ class RepositoryInventoryTests(unittest.TestCase):
             {"RAILWAY.JSON", "Railway.TOML"},
         ]
         for railway in variant_groups:
-            with self.subTest(railway=sorted(railway)):
-                with tempfile.TemporaryDirectory() as directory:
-                    root = Path(directory)
-                    for path in railway | ordinary:
-                        write_file(root, path)
+            with self.subTest(railway=sorted(railway)), tempfile.TemporaryDirectory() as directory:
+                root = Path(directory)
+                for path in railway | ordinary:
+                    write_file(root, path)
 
-                    inventory = repo_inventory.build_inventory(root)
+                inventory = repo_inventory.build_inventory(root)
 
-                    evidence = {
-                        item["path"]: (item["category"], item["evidence"])
-                        for item in inventory["deployment_and_ci"]
-                    }
-                    expected = {
-                        path: ("deployment", "deployment platform configuration")
-                        for path in railway
-                    }
-                    self.assertEqual(evidence, expected)
+                evidence = {
+                    item["path"]: (item["category"], item["evidence"])
+                    for item in inventory["deployment_and_ci"]
+                }
+                expected = {
+                    path: ("deployment", "deployment platform configuration")
+                    for path in railway
+                }
+                self.assertEqual(evidence, expected)
 
-                    markdown = repo_inventory.render_markdown(inventory)
-                    section = markdown.split("## Deployment and CI\n", 1)[1]
-                    section = section.split("\n## Tests", 1)[0]
-                    for path in railway:
-                        self.assertIn(
-                            f"| {path} | deployment | deployment platform configuration |",
-                            section,
-                        )
-                    for path in ordinary:
-                        self.assertNotIn(f"| {path} |", section)
+                markdown = repo_inventory.render_markdown(inventory)
+                section = markdown.split("## Deployment and CI\n", 1)[1]
+                section = section.split("\n## Tests", 1)[0]
+                for path in railway:
+                    self.assertIn(
+                        f"| {path} | deployment | deployment platform configuration |",
+                        section,
+                    )
+                for path in ordinary:
+                    self.assertNotIn(f"| {path} |", section)
 
     def test_python_requirements_manifests_exclude_requirements_documents(self):
         manifests = {
@@ -1054,7 +1052,7 @@ class RepositoryInventoryTests(unittest.TestCase):
             self.assertEqual(evidence_paths(inventory, "lockfiles"), {"apps/web/pnpm-lock.yaml"})
 
             markdown = repo_inventory.render_markdown(inventory)
-            for path in {"pnpm-workspace.yaml", "nested/pnpm-workspace.yaml"}:
+            for path in ("pnpm-workspace.yaml", "nested/pnpm-workspace.yaml"):
                 self.assertIn(f"| {path} | manifest | pnpm |", markdown)
             self.assertIn("| apps/web/pnpm-lock.yaml | lockfile | pnpm |", markdown)
             self.assertNotIn("| pnpm-workspace.yaml.bak | manifest |", markdown)
@@ -2809,6 +2807,7 @@ class RepositoryInventoryTests(unittest.TestCase):
 
             self.assertEqual(inventory["summary"]["files_scanned"], 1)
             self.assertFalse(inventory["summary"]["complete"])
+            self.assertEqual(inventory["summary"]["directories_scanned"], 1)
             self.assertEqual(inventory["unreadable_directories"], ["private"])
             self.assertEqual(inventory["ignored_directories"], ["node_modules"])
             self.assertIn("Scan coverage: incomplete", markdown)
@@ -3395,6 +3394,349 @@ print(json.dumps({
             self.assertIn("| deps/vcpkg.json | manifest | vcpkg |", markdown)
             self.assertNotIn("| vcpkg-configuration.json | manifest |", markdown)
             self.assertEqual(inventory, json.loads(repo_inventory.render_json(inventory)))
+
+
+class InventoryBoundaryTests(unittest.TestCase):
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.root = Path(temp.name).resolve()
+
+    def test_worktree_pointer_and_files_named_like_ignored_directories(self):
+        for name in (".git", "nested/.git", "nested/sub/.Git", "BUILD", "dist", "vendor", "nested/main.py"):
+            write_file(self.root, name)
+        result = repo_inventory.build_inventory(self.root)
+        rows = result["top_level_structure"]
+        self.assertEqual([r["path"] for r in rows], ["BUILD", "dist", "nested", "vendor"])
+        self.assertEqual(sum(r["files"] for r in rows), result["summary"]["files_scanned"])
+        self.assertEqual(result["summary"]["files_scanned"], 4)
+
+    def test_symlinks_are_neither_followed_nor_classified_as_ignored(self):
+        target = write_file(self.root, "src/main.py")
+        try:
+            (self.root / "node_modules").symlink_to(target.parent, target_is_directory=True)
+            (self.root / "app.py").symlink_to(target)
+            (self.root / "src/loop").symlink_to(self.root, target_is_directory=True)
+        except OSError:
+            self.skipTest("symlinks unavailable")
+        result = repo_inventory.build_inventory(self.root)
+        self.assertEqual(result["ignored_directories"], [])
+        self.assertEqual(result["summary"]["files_scanned"], 1)
+        self.assertEqual(evidence_paths(result, "entry_candidates"), {"src/main.py"})
+        self.assertEqual([r["type"] for r in result["top_level_structure"]],
+                         ["symlink", "symlink", "directory"])
+
+    def test_windows_junctions_are_pruned_before_looking_for_markers(self):
+        write_file(self.root, "linked/main.py")
+        write_file(self.root, "node_modules/package.json")
+        write_file(self.root, "src/app.py")
+        junctions = {self.root / "linked", self.root / "node_modules"}
+        with mock.patch.object(
+            os.path, "isjunction", create=True, side_effect=junctions.__contains__
+        ), mock.patch.object(repo_inventory, "_is_python_virtualenv", return_value=False) as marker:
+            report = repo_inventory.build_inventory(self.root)
+        marker.assert_called_once_with(self.root / "src")
+        self.assertEqual(report["ignored_directories"], [])
+        self.assertEqual(report["summary"]["files_scanned"], 1)
+        self.assertEqual(evidence_paths(report, "entry_candidates"), {"src/app.py"})
+        self.assertEqual([row["type"] for row in report["top_level_structure"]],
+                         ["symlink", "symlink", "directory"])
+
+    def test_junction_detection_before_python_312(self):
+        path = mock.Mock()
+        path.is_symlink.return_value = False
+        with mock.patch.object(repo_inventory, "os") as windows, mock.patch.object(
+            repo_inventory.stat, "IO_REPARSE_TAG_MOUNT_POINT", 0xA0000003, create=True
+        ):
+            windows.name = "nt"
+            windows.path = object()  # No isjunction support.
+            path.lstat.return_value.st_reparse_tag = 0xA0000003
+            self.assertTrue(repo_inventory._is_link(path))
+            path.lstat.return_value.st_reparse_tag = 0
+            self.assertFalse(repo_inventory._is_link(path))
+            path.lstat.side_effect = FileNotFoundError
+            self.assertFalse(repo_inventory._is_link(path))
+
+    def test_metadata_failures_do_not_abort_walk(self):
+        write_file(self.root, "src/app.py")
+        write_file(self.root, "main.py")
+        with mock.patch.object(Path, "is_symlink", side_effect=PermissionError):
+            result = repo_inventory.build_inventory(self.root)
+        self.assertEqual(result["unreadable_directories"], ["src"])
+        self.assertFalse(result["summary"]["complete"])
+        self.assertEqual(result["summary"]["files_scanned"], 0)
+        with mock.patch.object(Path, "lstat", side_effect=PermissionError):
+            self.assertEqual(repo_inventory._safe_size(self.root / "main.py"), 0)
+        with mock.patch.object(Path, "is_file", side_effect=PermissionError):
+            self.assertFalse(repo_inventory._is_python_virtualenv(self.root))
+            self.assertFalse(repo_inventory.scan_repository(self.root).files)
+
+    def test_out_of_tree_walk_error_is_reported_without_relative_path_crash(self):
+        def walk(*args, onerror, **kwargs):
+            onerror(PermissionError(13, "denied", str(self.root.parent)))
+        with mock.patch("os.walk", walk), self.assertRaisesRegex(ValueError, "cannot list"):
+            repo_inventory.scan_repository(self.root)
+
+    def test_manifest_rejects_invalid_data_and_excessive_nesting(self):
+        path = self.root / "package.json"
+        for raw in (b"\xff", b"[]", b"[" * 10000 + b"]" * 10000, b"1" * 10000):
+            with self.subTest(raw=raw[:10]):
+                path.write_bytes(raw)
+                inventory = repo_inventory.build_inventory(self.root)
+                self.assertEqual(inventory["entry_candidates"], [])
+                self.assertEqual(evidence_paths(inventory, "manifests"), {"package.json"})
+
+    @unittest.skipUnless(hasattr(os, "mkfifo"), "requires named pipes")
+    def test_manifest_replaced_by_fifo_is_never_opened(self):
+        path = write_file(self.root, "package.json", "{}")
+        scan = repo_inventory.scan_repository(self.root)
+        path.unlink()
+        os.mkfifo(path)
+        with mock.patch.object(os, "open") as open_file:
+            self.assertEqual(repo_inventory._package_entry_targets(path, scan), [])
+            open_file.assert_not_called()
+        self.assertFalse(repo_inventory.scan_repository(self.root).files)
+
+    def test_manifest_size_checked_even_on_metadata_failure_or_growth(self):
+        write_file(self.root, "boot.js")
+        path = write_file(self.root, "package.json", '{"main":"boot.js"}' + " " * 1_000_000)
+        scan = repo_inventory.scan_repository(self.root)
+        with mock.patch.object(Path, "lstat", side_effect=PermissionError):
+            self.assertFalse(repo_inventory._package_entry_targets(path, scan))
+        # Simulate growth after both metadata checks. A truncated read would
+        # still be valid JSON, so the extra byte must invalidate the result.
+        info = path.stat()
+        small = os.stat_result((*info[:6], 20, *info[7:]))
+        with mock.patch.object(Path, "lstat", return_value=small), mock.patch("os.fstat", return_value=small):
+            self.assertFalse(repo_inventory._package_entry_targets(path, scan))
+
+    def test_manifest_identity_check_and_portable_fallback(self):
+        path = write_file(self.root, "package.json", '{"main":"boot.js"}')
+        write_file(self.root, "boot.js")
+        scan = repo_inventory.scan_repository(self.root)
+        with mock.patch.object(os, "supports_dir_fd", set()):
+            self.assertEqual(repo_inventory._package_entry_targets(path, scan)[0][0], "boot.js")
+            with mock.patch.object(Path, "resolve", return_value=self.root / "outside"):
+                self.assertFalse(repo_inventory._package_entry_targets(path, scan))
+            with mock.patch.object(Path, "resolve", side_effect=RuntimeError("link loop")):
+                self.assertFalse(repo_inventory._package_entry_targets(path, scan))
+        with mock.patch("os.fstat", return_value=(self.root / "boot.js").stat()), mock.patch("os.fdopen") as read:
+            self.assertFalse(repo_inventory._package_entry_targets(path, scan))
+            read.assert_not_called()
+
+    def test_manifest_cannot_follow_a_replaced_parent(self):
+        path = write_file(self.root, "pkg/package.json", "{}")
+        write_file(self.root, "pkg/boot.js")
+        scan = repo_inventory.scan_repository(self.root)
+        (self.root / "pkg").rename(self.root / "moved")
+        write_file(self.root, "moved/package.json", '{"main":"boot.js"}')
+        try:
+            (self.root / "pkg").symlink_to(self.root / "moved", target_is_directory=True)
+        except OSError:
+            self.skipTest("symlinks unavailable")
+        self.assertEqual(repo_inventory._package_entry_targets(path, scan), [])
+
+    def test_manifest_replaced_by_link_after_scan(self):
+        path = write_file(self.root, "package.json", "{}")
+        target = write_file(self.root, "data", '{"main":"boot.js"}')
+        write_file(self.root, "boot.js")
+        scan = repo_inventory.scan_repository(self.root)
+        before = path.lstat()
+        path.unlink()
+        try:
+            path.symlink_to(target)
+        except OSError:
+            self.skipTest("symlinks unavailable")
+        self.assertEqual(repo_inventory._package_entry_targets(path, scan), [])
+        # Also simulate replacement between the initial lstat and open.
+        with mock.patch.object(Path, "lstat", return_value=before):
+            self.assertEqual(repo_inventory._package_entry_targets(path, scan), [])
+
+    def test_root_manifest_index_and_out_of_bounds_targets(self):
+        write_file(self.root, "..js")
+        write_file(self.root, "index.ts")
+        path = self.root / "package.json"
+        for field, value in (("main", "."), ("module", "./")):
+            path.write_text(json.dumps({field: value, "exports": ".", "bin": "./"}), encoding="utf-8")
+            scan = repo_inventory.scan_repository(self.root)
+            self.assertEqual(repo_inventory._package_entry_targets(path, scan),
+                             [("index.ts", f"referenced by {field} field in package.json")])
+        write_file(self.root, "index.js")
+        path = write_file(self.root, "sub/pkg/package.json", '{"main":"../.."}')
+        scan = repo_inventory.scan_repository(self.root)
+        self.assertEqual(repo_inventory._package_entry_targets(path, scan)[0][0], "index.js")
+        for target in ("", "/index.js", "../index.js", "..", r"..\index.js", "C:/index.js"):
+            with self.subTest(target=target):
+                self.assertIsNone(repo_inventory._normalise_manifest_target("package.json", target))
+
+    def test_manifest_ignores_invalid_bin_values_and_external_targets(self):
+        path = write_file(self.root, "package.json", '{"main":"../boot.js","bin":{"bad":1}}')
+        write_file(self.root, "boot.js")
+        scan = repo_inventory.scan_repository(self.root)
+        self.assertFalse(repo_inventory._package_entry_targets(path, scan))
+
+    def test_manifest_directory_targets_do_not_match_sibling_files(self):
+        write_file(self.root, "packages/api.js")
+        write_file(self.root, "packages/api/index.js")
+        for manifest, field, value in (
+            ("packages/api/package.json", "main", "."),
+            ("packages/api/package.json", "module", "./"),
+            ("package.json", "main", "packages/api/"),
+        ):
+            with self.subTest(manifest=manifest, field=field):
+                payload = {field: value, "bin": "packages/api.js/", "exports": "packages/api.js/."}
+                path = write_file(self.root, manifest, json.dumps(payload))
+                scan = repo_inventory.scan_repository(self.root)
+                self.assertEqual(
+                    repo_inventory._package_entry_targets(path, scan),
+                    [("packages/api/index.js", f"referenced by {field} field in {manifest}")],
+                )
+
+    def test_directory_entry_and_exact_targets_preserve_all_package_fields(self):
+        write_file(self.root, "api.js")
+        write_file(self.root, "api/index.js")
+        payload = {
+            "main": "./api/",
+            "module": "./api/index",
+            "exports": {".": "./api/index.js"},
+            "bin": {"one": "./api/index.js", "two": "./api/index.js"},
+        }
+        write_file(self.root, "package.json", json.dumps(payload))
+        self.assertEqual(
+            repo_inventory.build_inventory(self.root)["entry_candidates"],
+            [{
+                "path": "api/index.js",
+                "evidence": "referenced by main, module, exports, and bin fields in package.json",
+            }],
+        )
+
+    def test_disappearing_top_level_file_preserves_count(self):
+        path = write_file(self.root, "main.py")
+        scan = repo_inventory.scan_repository(self.root)
+        path.unlink()
+        with mock.patch.object(Path, "iterdir", side_effect=PermissionError):
+            self.assertEqual(repo_inventory._top_level_structure(scan),
+                             [{"path": "main.py", "type": "other", "files": 1, "bytes": 0}])
+
+    def test_replaced_file_named_like_ignored_directory_preserves_count(self):
+        path = write_file(self.root, "BUILD")
+        scan = repo_inventory.scan_repository(self.root)
+        path.unlink()
+        path.mkdir()
+        rows = repo_inventory._top_level_structure(scan)
+        self.assertEqual(sum(row["files"] for row in rows), len(scan.files))
+        self.assertEqual(repo_inventory.build_inventory(self.root)["top_level_structure"], [])
+
+    def test_native_entry_points_makefile_and_deployment_metadata(self):
+        for name in ("Makefile", "cmd/api/main.go", "src/main.rs", "fly.toml"):
+            write_file(self.root, name)
+        result = repo_inventory.build_inventory(self.root)
+        self.assertIn("Makefile", {row["language"] for row in result["language_distribution"]})
+        self.assertEqual(evidence_paths(result, "deployment_and_ci"), {"fly.toml"})
+        self.assertEqual({row["evidence"] for row in result["entry_candidates"]},
+                         {"Go command entry under cmd directory", "Rust binary entry at src/main.rs"})
+
+    def test_case_ties_do_not_depend_on_listing_order(self):
+        names = ["readme.md", "main.py", "test_x.py", "schema.sql", "dockerfile", "go.mod"]
+        names += [name.upper() for name in names]
+        for name in names:
+            write_file(self.root, name)
+        if len(list(self.root.iterdir())) < len(names):
+            self.skipTest("case-insensitive filesystem")
+        with mock.patch("os.walk", return_value=[(str(self.root), [], names)]), mock.patch.object(
+            Path, "iterdir", return_value=[self.root / name for name in names]
+        ):
+            result = repo_inventory.build_inventory(self.root)
+        for key in ("documentation", "entry_candidates", "tests", "data_and_migrations",
+                    "deployment_and_ci", "manifests", "top_level_structure"):
+            with self.subTest(key=key):
+                paths = [item["path"] for item in result[key]]
+                self.assertGreaterEqual(len(paths), 2)
+                self.assertEqual(paths, sorted(paths, key=lambda value: (value.casefold(), value)))
+
+    def test_utf8_safe_renderers_and_strict_json(self):
+        result = repo_inventory.build_inventory(self.root)
+        result["root"] = "中文/caf\udce9.py"
+        text = repo_inventory.render_json(result)
+        decoded = json.loads(text.encode("utf-8"))
+        self.assertIn("中文", decoded["root"])
+        decoded["root"].encode("utf-8")
+        repo_inventory.render_markdown(result).encode("utf-8")
+        for number in (float("nan"), float("inf"), -float("inf")):
+            with self.subTest(number=number), self.assertRaises(ValueError):
+                repo_inventory.render_json({"value": number})
+
+    def test_cli_writes_utf8_to_legacy_encoded_pipes(self):
+        name = "架构.md"
+        write_file(self.root, name)
+        for fmt in ("json", "markdown"):
+            with self.subTest(fmt=fmt):
+                result = subprocess.run(
+                    [sys.executable, str(SCRIPT_PATH), str(self.root), "--format", fmt],
+                    capture_output=True,
+                    env=dict(os.environ, PYTHONIOENCODING="cp1252"),
+                    check=True,
+                )
+                output = result.stdout.decode("utf-8")
+                self.assertIn(name, output)
+                if fmt == "json":
+                    self.assertEqual(evidence_paths(json.loads(output), "documentation"), {name})
+
+    @unittest.skipUnless(os.name == "posix", "requires byte filenames")
+    def test_non_utf8_filename_in_real_inventory(self):
+        name = os.fsdecode(b"caf\xe9.md")
+        try:
+            write_file(self.root, name)
+        except (OSError, UnicodeEncodeError) as exc:
+            self.skipTest(f"cannot create non-UTF-8 filename: {exc}")
+        result = repo_inventory.build_inventory(self.root)
+        self.assertEqual(result["summary"]["files_scanned"], 1)
+        text = repo_inventory.render_json(result)
+        parsed = json.loads(text.encode("utf-8"))
+        self.assertEqual(parsed["documentation"][0]["path"], name.encode("utf-8", "backslashreplace").decode())
+        repo_inventory.render_markdown(result).encode("utf-8")
+
+    def test_markdown_backslashes_pipes_and_code_spans(self):
+        self.assertEqual(repo_inventory._markdown_escape("a\\|b\r\nc\rd`"), r"a\\\|b c d\`")
+        result = repo_inventory.build_inventory(self.root)
+        result["root"] = "one``\n# two"
+        result["ignored_directories"] = ["a`\r\nb"]
+        result["unreadable_directories"] = ["`x`"]
+        text = repo_inventory.render_markdown(result)
+        self.assertIn("```one`` # two```", text)
+        self.assertIn("``a` b``", text)
+        self.assertIn("`` `x` ``", text)
+
+    def test_markdown_paths_remain_literal_and_single_line(self):
+        result = repo_inventory.build_inventory(self.root)
+        name = "![doc](image)<tag>&\x1b\u0085\u2028\u2029\u202e.md"
+        result["documentation"] = [{"path": name, "type": "file", "evidence": "test"}]
+        result["ignored_directories"] = [name]
+        text = repo_inventory.render_markdown(result)
+        self.assertIn(r"!\[doc\](image)&lt;tag&gt;&amp;", text)
+        for control in "\x1b\u0085\u2028\u2029\u202e":
+            self.assertNotIn(control, text)
+        self.assertEqual(json.loads(repo_inventory.render_json(result))["documentation"][0]["path"], name)
+
+    def test_cli_arguments_exit_codes_and_output(self):
+        file = write_file(self.root, "main.py")
+        for arg in ("", "  ", "x\0y", str(file), str(self.root / "absent")):
+            stderr = io.StringIO()
+            with self.subTest(arg=arg), redirect_stderr(stderr), self.assertRaises(SystemExit) as exc:
+                repo_inventory.main([arg])
+            self.assertEqual(exc.exception.code, 2)
+            self.assertIn("error:", stderr.getvalue())
+        for path in (file, self.root / "absent"):
+            with self.subTest(path=path), self.assertRaises(ValueError):
+                repo_inventory.scan_repository(path)
+        for error in (PermissionError("denied"), RuntimeError("loop")):
+            with mock.patch.object(repo_inventory, "build_inventory", side_effect=error), redirect_stderr(io.StringIO()):
+                self.assertEqual(repo_inventory.main([str(self.root)]), 1)
+        for fmt in ("json", "markdown"):
+            output = io.StringIO()
+            with redirect_stdout(output):
+                self.assertEqual(repo_inventory.main([str(self.root), "--format", fmt]), 0)
+            self.assertIn("main.py", output.getvalue())
 
 
 if __name__ == "__main__":
