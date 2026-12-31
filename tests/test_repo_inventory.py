@@ -1243,6 +1243,65 @@ class RepositoryInventoryTests(unittest.TestCase):
             for path in excluded:
                 self.assertNotIn(path, section)
 
+    def test_stack_lockfiles_are_exact_dependency_evidence(self):
+        lockfiles = {
+            "apps/service/stack.yaml.lock": "Haskell Stack",
+            "packages/lib/STACK.YAML.LOCK": "Haskell Stack",
+            "pnpm-lock.yaml": "pnpm",
+            "stack.yaml.lock": "Haskell Stack",
+        }
+        manifests = {"pyproject.toml": "Python"}
+        excluded = {
+            "stack.yaml",
+            "stack.yml.lock",
+            "custom-stack.yaml.lock",
+            "stack.yaml.lock.bak",
+            "stack.yaml.lock.example",
+            "other.yaml.lock",
+            "node_modules/stack.yaml.lock",
+            "build/stack.yaml.lock",
+        }
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            root = Path(temporary_directory)
+            for path in set(lockfiles) | set(manifests) | excluded:
+                write_file(root, path)
+
+            def render(format_name):
+                output = io.StringIO()
+                with redirect_stdout(output):
+                    self.assertEqual(
+                        repo_inventory.main([str(root), "--format", format_name]), 0
+                    )
+                return output.getvalue()
+
+            json_output = render("json")
+            inventory = json.loads(json_output)
+            self.assertEqual(
+                [(item["path"], item["ecosystem"]) for item in inventory["lockfiles"]],
+                list(lockfiles.items()),
+            )
+            self.assertEqual(
+                {item["path"]: item["ecosystem"] for item in inventory["manifests"]},
+                manifests,
+            )
+            markdown = render("markdown")
+            section = markdown.split("## Manifests and lockfiles\n", 1)[1]
+            section = section.split("\n## Entry candidates", 1)[0]
+            self.assertEqual(
+                [line for line in section.splitlines() if line.startswith("|")],
+                [
+                    "| Path | Kind | Ecosystem |",
+                    "| --- | --- | --- |",
+                    "| pyproject.toml | manifest | Python |",
+                    "| apps/service/stack.yaml.lock | lockfile | Haskell Stack |",
+                    "| packages/lib/STACK.YAML.LOCK | lockfile | Haskell Stack |",
+                    "| pnpm-lock.yaml | lockfile | pnpm |",
+                    "| stack.yaml.lock | lockfile | Haskell Stack |",
+                ],
+            )
+            self.assertEqual(render("json"), json_output)
+            self.assertEqual(render("markdown"), markdown)
+
     def test_exact_containerfile_names_are_container_build_evidence(self):
         with tempfile.TemporaryDirectory() as temporary_directory:
             root = Path(temporary_directory)

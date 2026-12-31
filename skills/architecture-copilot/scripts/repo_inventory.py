@@ -196,6 +196,7 @@ LOCK_FILES: Mapping[str, str] = {
     "pubspec.lock": "Dart",
     "pylock.toml": "Python",
     "renv.lock": "R",
+    "stack.yaml.lock": "Haskell Stack",
     "uv.lock": "Python",
     "yarn.lock": "Yarn",
 }
