@@ -170,6 +170,7 @@ MANIFEST_FILES: Mapping[str, str] = {
     "settings.gradle.kts": "Gradle",
     "setup.cfg": "Python",
     "setup.py": "Python",
+    "vcpkg.json": "vcpkg",
 }
 
 LOCK_FILES: Mapping[str, str] = {
