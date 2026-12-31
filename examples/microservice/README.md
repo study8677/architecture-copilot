@@ -14,7 +14,7 @@ python3 examples/microservice/main.py
 python3 -m unittest discover -s tests -p 'test_microservice_example.py' -v
 ```
 
-第一条命令识别入口 `main.py`。第二条打印场景、策略、下游调用次数、实际扣减次数、累计耗时和每笔请求结果。第三条验证[六项测试](../../tests/test_microservice_example.py)。重点看这六行。
+第一条命令识别入口 `main.py`。第二条打印场景、策略、下游调用次数、实际扣减次数、累计耗时和每笔请求结果。第三条运行[回归测试](../../tests/test_microservice_example.py)。重点看这六行。
 
 ```text
 timeout-dup    legacy  calls=2  reserved=2   540ms ('ok',)
@@ -24,6 +24,8 @@ retry-storm    guarded calls=2  reserved=0  1000ms ('uncertain', 'uncertain', 'c
 recovery       legacy  calls=8  reserved=2  3080ms ('failed', 'failed', 'failed', 'ok', 'ok')
 recovery       guarded calls=4  reserved=2  1080ms ('uncertain', 'uncertain', 'circuit-open', 'ok', 'ok')
 ```
+
+默认每组尝试代表一笔独立订单。要模拟客户端重发，在同一次 `replay` 中传入 `Request("A", ("accepted-timeout",))` 和 `Request("A", ("ok",))`。受保护策略按键去重，两次调用只扣一次库存。
 
 ## 2. 把这道题交给架构副驾
 
@@ -41,9 +43,9 @@ main -> CASES -> replay -> [breaker check] -> attempt loop (budget + idempotency
 
 | 判断 | 依据 | 影响 |
 |---|---|---|
-| 已观察 | `main.py:28-50` 定义五个场景，`89-106` 在旧策略下忽略 `accepted-timeout` 并无幂等键重发 | `timeout-dup` 下只下了一单却扣了 2 次库存 |
-| 已观察 | `main.py:77-86, 108-116` 旧策略对每次 `timeout` 全量重试；`guarded` 在 `81` 行检查预算，并在 `101-112` 行遇超时立即止损 | `retry-storm` 的下游调用从 9 次降到 2 次，耗时从 4500 ms 降到 1000 ms |
-| 已观察 | `main.py:64-70, 118-121` 连续失败达到 `BREAKER_THRESHOLD` 后打开熔断，并在冷却索引放行一次探测 | `recovery` 中第 3 个请求快速失败，下游恢复后自动闭合 |
+| 已观察 | `replay` 的旧策略在 `accepted-timeout` 后重试，跳过 `seen_keys` 去重 | `timeout-dup` 下只下了一单却扣了 2 次库存 |
+| 已观察 | `replay` 的旧策略在 `timeout` 后继续尝试。受保护策略在每次调用前检查 `budget_ms`，超时即返回 `uncertain` | `retry-storm` 的下游调用从 9 次降到 2 次，耗时从 4500 ms 降到 1000 ms |
+| 已观察 | `replay` 在连续失败达到 `BREAKER_THRESHOLD` 后打开熔断器，在 `cooldown_at` 放行一次探测 | `recovery` 中第 3 个请求快速失败，下游恢复后自动闭合 |
 | 推断 | 若客户端或 API 网关外层也配了重试，真实系统的请求放大倍数还会与内层重试相乘 | 需核对网关、SDK 与服务端三层的超时与重试配置是否叠加 |
 | 未知 | 回放未包含真实连接池上限、P99 耗时分布、数据库隔离级别与异步对账延迟 | 无法直接推导线上最优熔断阈值或冷却时间 |
 

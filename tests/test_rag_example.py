@@ -1,9 +1,10 @@
 """Contract tests for the offline RAG grounding and security exercise."""
 
 import importlib.util
+import io
 import unittest
+from contextlib import redirect_stdout
 from pathlib import Path
-
 
 EXAMPLE = Path(__file__).resolve().parents[1] / "examples" / "rag"
 spec = importlib.util.spec_from_file_location("rag_demo", EXAMPLE / "main.py")
@@ -12,6 +13,11 @@ spec.loader.exec_module(rag)
 
 
 class RagExampleTests(unittest.TestCase):
+    def test_policy_must_be_an_explicit_boolean(self):
+        for value in (None, 0, 1, "", "false"):
+            with self.subTest(guarded=value), self.assertRaisesRegex(ValueError, "guarded"):
+                rag.replay(*rag.CASES["cross-tenant"], guarded=value)
+
     def test_original_failures_are_reproducible(self):
         self.assertEqual(
             rag.replay(*rag.CASES["cross-tenant"], guarded=False),
@@ -149,9 +155,8 @@ class RagExampleTests(unittest.TestCase):
                 ):
                     with self.subTest(
                         chunk_id=chunk_id, guarded=guarded, source=source_name
-                    ):
-                        with self.assertRaises(ValueError):
-                            rag.replay("acme", chunks, guarded=guarded)
+                    ), self.assertRaises(ValueError):
+                        rag.replay("acme", chunks, guarded=guarded)
 
         valid_id = " doc#2 "
         valid_chunks = (
@@ -175,6 +180,45 @@ class RagExampleTests(unittest.TestCase):
         for guarded in (True, False):
             with self.subTest(guarded=guarded), self.assertRaises(ValueError):
                 rag.replay("acme", iter(bad_chunks), guarded=guarded)
+
+    def test_invalid_scores_and_thresholds(self):
+        for value in (True, False, "0.9", None, -0.1, 2, float("inf"), -float("inf"), float("nan")):
+            with self.subTest(threshold=value), self.assertRaises(ValueError):
+                rag.replay("acme", (), guarded=True, min_score=value)
+            with self.subTest(score=value), self.assertRaises(ValueError):
+                rag.replay("acme", [rag.Chunk("x", "acme", True, value, "hi")], guarded=True)
+
+    def test_tenant_and_metadata_types(self):
+        chunk = rag.Chunk("x", "acme", True, 1, "hi")
+        for tenant in ("  ", 7, None):
+            with self.subTest(tenant=tenant), self.assertRaises(ValueError):
+                rag.replay(tenant, [chunk._replace(tenant=tenant)], guarded=True)
+        for change in ({"tenant": " "}, {"tenant": 7}, {"chunk_id": 1}, {"text": None},
+                       {"fresh": "false"}, {"injected": 0}, {"injected": "false"}):
+            with self.subTest(change=change), self.assertRaises(ValueError):
+                rag.replay("acme", [chunk._replace(**change)], guarded=True)
+        for chunks in (None, [None], "raw", b"", {}, {chunk: False}):
+            with self.subTest(chunks=chunks), self.assertRaises(ValueError):
+                rag.replay("acme", chunks, guarded=True)
+
+    def test_unambiguous_citations_and_stable_ties(self):
+        first = rag.Chunk("z", "acme", True, 0, "first")
+        other = first._replace(text="second")
+        with self.assertRaises(ValueError):
+            rag.replay("acme", iter([first, other]), guarded=True)
+        self.assertEqual(
+            rag.replay("acme", [first, other._replace(chunk_id="a")], guarded=True, min_score=0),
+            rag.Answer("grounded", ("z",), "first"),
+        )
+
+    def test_main_prints_both_policies_for_each_case(self):
+        output = io.StringIO()
+        with redirect_stdout(output):
+            rag.main()
+        rows = [line.split()[:2] for line in output.getvalue().splitlines()]
+        self.assertEqual(rows, [
+            [case, policy] for case in rag.CASES for policy in ("legacy", "guarded")
+        ])
 
 
 if __name__ == "__main__":
