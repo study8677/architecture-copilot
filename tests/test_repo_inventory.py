@@ -813,6 +813,40 @@ class RepositoryInventoryTests(unittest.TestCase):
                 [f"| {item['path']} | manifest | {item['ecosystem']} |" for item in manifests],
             )
 
+    def test_elm_json_manifests_in_json_and_markdown(self):
+        manifests = [
+            {"path": "elm.json", "ecosystem": "Elm"},
+            {"path": "frontend/ELM.JSON", "ecosystem": "Elm"},
+            {"path": "package.json", "ecosystem": "Node.js"},
+        ]
+        excluded = [
+            "elm.json.bak",
+            "myelm.json",
+            "docs/elm.json.md",
+            "vendor/elm.json",
+            "node_modules/pkg/elm.json",
+        ]
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            for item in reversed(manifests):
+                write_file(root, item["path"])
+            for path in excluded + ["src/Main.elm"]:
+                write_file(root, path)
+
+            with redirect_stdout(io.StringIO()) as output:
+                self.assertEqual(repo_inventory.main([str(root), "--format", "json"]), 0)
+            inventory = json.loads(output.getvalue())
+            self.assertEqual(inventory["manifests"], manifests)
+            languages = {item["language"]: item["files"] for item in inventory["language_distribution"]}
+            self.assertEqual(languages["JSON"], 4)
+
+            markdown = repo_inventory.render_markdown(inventory)
+            rows = [line for line in markdown.splitlines() if " | manifest | " in line]
+            self.assertEqual(
+                rows,
+                [f"| {item['path']} | manifest | {item['ecosystem']} |" for item in manifests],
+            )
+
     def test_clojure_deps_edn_manifests_in_json_and_markdown(self):
         manifests = {"deps.edn", "lib/DEPS.EDN", "nested/deps.edn"}
         excluded = {

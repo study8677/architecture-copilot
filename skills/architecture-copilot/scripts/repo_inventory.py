@@ -157,6 +157,7 @@ MANIFEST_FILES: Mapping[str, str] = {
     "deno.json": "Deno",
     "deno.jsonc": "Deno",
     "deps.edn": "Clojure",
+    "elm.json": "Elm",
     "environment.yml": "Python",
     "environment.yaml": "Python",
     "flake.nix": "Nix",
