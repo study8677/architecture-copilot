@@ -14,7 +14,7 @@ python3 examples/microservice/main.py
 python3 -m unittest discover -s tests -p 'test_microservice_example.py' -v
 ```
 
-The inventory identifies `main.py` as an entry point. The replay prints the scenario, policy, downstream call count, reservation count, elapsed milliseconds, and per-request outcomes. The last command runs [six tests](../../tests/test_microservice_example.py). Compare these six lines.
+The inventory identifies `main.py` as an entry point. The replay prints the scenario, policy, downstream call count, reservation count, elapsed milliseconds, and per-request outcomes. The last command runs [the regression tests](../../tests/test_microservice_example.py). Compare these six lines.
 
 ```text
 timeout-dup    legacy  calls=2  reserved=2   540ms ('ok',)
@@ -24,6 +24,8 @@ retry-storm    guarded calls=2  reserved=0  1000ms ('uncertain', 'uncertain', 'c
 recovery       legacy  calls=8  reserved=2  3080ms ('failed', 'failed', 'failed', 'ok', 'ok')
 recovery       guarded calls=4  reserved=2  1080ms ('uncertain', 'uncertain', 'circuit-open', 'ok', 'ok')
 ```
+
+Each attempt sequence represents a separate order by default. To simulate a client retry, pass `Request("A", ("accepted-timeout",))` and `Request("A", ("ok",))` in one replay. The guarded policy reserves stock once across both calls.
 
 ## 2. Ask Architecture Copilot
 
@@ -41,9 +43,9 @@ main -> CASES -> replay -> [breaker check] -> attempt loop (budget + idempotency
 
 | Confidence | Evidence | Consequence |
 |---|---|---|
-| Observed | `main.py:28-50` defines five scenarios; lines `89-106` ignore `accepted-timeout` and retry without an idempotency key under `legacy` | `timeout-dup` creates 2 reservations for 1 checkout request |
-| Observed | `main.py:77-86, 108-116` retry every `timeout` under `legacy`; `guarded` checks `budget_ms` at line `81` and halts on timeout at `101-112` | `retry-storm` drops from 9 calls / 4500 ms to 2 calls / 1000 ms |
-| Observed | `main.py:64-70, 118-121` open the breaker once consecutive failures reach `BREAKER_THRESHOLD` and allow a probe after cooldown | Request 3 in `recovery` fails fast (`circuit-open`), then traffic resumes cleanly |
+| Observed | In `replay`, the legacy policy retries after `accepted-timeout` and skips the `seen_keys` check | `timeout-dup` creates 2 reservations for 1 checkout request |
+| Observed | The legacy loop in `replay` retries on timeout. The guarded loop checks `budget_ms` before each attempt and stops with `uncertain` on timeout | `retry-storm` drops from 9 calls / 4500 ms to 2 calls / 1000 ms |
+| Observed | In `replay`, consecutive failures at `BREAKER_THRESHOLD` open the breaker and `cooldown_at` allows a probe | Request 3 in `recovery` fails fast (`circuit-open`), then traffic resumes cleanly |
 | Inferred | If API gateways or client SDKs also retry timeouts, effective amplification multiplies across layers | Audit client, gateway, and service-to-service timeout/retry configs together |
 | Unknown | The replay models no pool limits, real P99 latency histograms, or reconciliation lag | Optimal production breaker thresholds and cooldown windows remain unknown |
 

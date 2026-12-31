@@ -4,50 +4,264 @@
 from __future__ import annotations
 
 import json
+import ntpath
 import re
 import sys
-from pathlib import Path
-
+import unicodedata
+from pathlib import Path, PureWindowsPath
 
 ROOT = Path(__file__).resolve().parents[1]
-errors: list[str] = []
+SLUG = re.compile(r"[a-z0-9][a-z0-9-]*")
+# YAML allows the indentation digit before or after the chomping indicator.
+BLOCK_HEADER = re.compile(r"[>|](?:[1-9][-+]?|[-+][1-9]?)?(?:\s+#.*)?")
+CASE_FIELDS = {"id", "category", "prompt", "expected", "forbidden"}
+FIXTURE_FIELDS = {"id", "cwd", "mode", "requirements"}
+REQUIRED_CASES = (
+    "repository-audit-inspect-first",
+    "evolution-signal-driven",
+    "direct-notification-minimal",
+)
+REQUIRED_FIXTURE_MODES = {
+    "repository-audit-inspect-first": "read-only",
+    "nontrigger-nextjs-config-fix": "disposable-write",
+}
 
 
-def read(relative: str) -> str:
-    path = ROOT / relative
-    if not path.is_file():
-        errors.append(f"missing required file: {relative}")
-        return ""
-    return path.read_text(encoding="utf-8")
+def _validate_list(value: object, label: str, field: str) -> list[str]:
+    if not isinstance(value, list) or not value or not all(
+        isinstance(item, str) and item.strip() for item in value
+    ):
+        return [f"{label} {field} must be a non-empty list of non-blank strings"]
+    if len({item.strip() for item in value}) != len(value):
+        return [f"{label} has duplicate {field} entries"]
+    return []
 
 
-def validate_case_fixture(case: dict, label: str) -> list[str]:
-    """Validate optional nested fixture metadata shape without touching the filesystem."""
+def _valid_cwd(value: str, root: Path | None, mode: object) -> bool:
+    if not value or value != value.strip():
+        return False
+    # A drive in any component can change the base when joining on Windows.
+    if "\\" in value or ":" in value:
+        return False
+    # Reject controls and Unicode line/paragraph separators, preserving interior spaces.
+    if any(unicodedata.category(ch) in {"Cc", "Cs", "Zl", "Zp"} for ch in value):
+        return False
+    path = PureWindowsPath(value)
+    if path.anchor or any(part.strip() == ".." for part in path.parts):
+        return False
+    if hasattr(ntpath, "isreserved"):
+        if ntpath.isreserved(value):
+            return False
+    elif re.search(r'[<>"|?*]', value) or any(
+        part.endswith((" ", ".")) or PureWindowsPath(part).is_reserved() for part in path.parts
+    ):
+        return False
+    if root is None:
+        return True
+    try:
+        base = root.resolve(strict=True)
+        if not base.is_dir():
+            return False
+        directory = base
+        for part in path.parts:
+            candidate = directory / part
+            try:
+                candidate.lstat()
+            except FileNotFoundError:
+                # A disposable fixture may be injected later by the runner.
+                return mode == "disposable-write"
+            directory = candidate.resolve(strict=True)
+            if not directory.is_relative_to(base) or not directory.is_dir():
+                return False
+        return True
+    except (OSError, RuntimeError, ValueError):
+        return False
+
+
+def validate_case_fixture(case: dict, label: str, *, root: Path | None = None) -> list[str]:
+    """Check fixture metadata. Supply root to also verify resolved paths."""
     if "fixture" not in case:
         return []
     fixture = case["fixture"]
     if not isinstance(fixture, dict):
         return [f"{label} fixture must be an object"]
-    fixture_errors: list[str] = []
+    errors = []
+    unknown = fixture.keys() - FIXTURE_FIELDS
+    if unknown:
+        errors.append(f"{label} unknown fixture fields: {sorted(unknown)}")
     for field in ("id", "cwd", "mode"):
         value = fixture.get(field)
         if not isinstance(value, str) or not value.strip():
-            fixture_errors.append(
-                f"{label} fixture.{field} must be a non-empty string"
-            )
-    requirements = fixture.get("requirements")
-    if (
-        not isinstance(requirements, list)
-        or not requirements
-        or not all(isinstance(item, str) and item.strip() for item in requirements)
-    ):
-        fixture_errors.append(
-            f"{label} fixture.requirements must be a non-empty list of non-blank strings"
-        )
-    return fixture_errors
+            errors.append(f"{label} fixture.{field} must be a non-empty string")
+        elif field == "id" and not SLUG.fullmatch(value):
+            errors.append(f"{label} invalid fixture.id: {value!r}")
+        elif field == "mode" and value not in ("read-only", "disposable-write"):
+            errors.append(f"{label} invalid fixture.mode: {value!r}")
+        elif field == "cwd" and not _valid_cwd(value, root, fixture.get("mode")):
+            errors.append(f"{label} invalid fixture.cwd: {value!r}")
+    errors.extend(_validate_list(fixture.get("requirements"), label, "fixture.requirements"))
+    return errors
 
 
-def main() -> None:
+def _unique_object(pairs):
+    result = {}
+    for key, value in pairs:
+        if key in result:
+            raise ValueError(f"duplicate JSON key: {key!r}")
+        result[key] = value
+    return result
+
+
+def _reject_constant(value):
+    raise ValueError(f"invalid JSON constant: {value}")
+
+
+def _validate_cases(raw: str, root: Path, errors: list[str]) -> int:
+    try:
+        cases = json.loads(raw, object_pairs_hook=_unique_object, parse_constant=_reject_constant)
+    except (ValueError, RecursionError) as exc:
+        errors.append(f"evals/cases.json is invalid JSON: {exc}")
+        cases = []
+
+    if not isinstance(cases, list):
+        errors.append("evals/cases.json must contain a top-level list")
+        cases = []
+    if len(cases) < 10:
+        errors.append(f"expected at least 10 behavior eval cases, found {len(cases)}")
+
+    case_ids: set[str] = set()
+    fixture_ids: set[str] = set()
+    categories: list[str] = []
+    for index, case in enumerate(cases, 1):
+        label = f"eval case #{index}"
+        if not isinstance(case, dict):
+            errors.append(f"{label} must be an object")
+            continue
+        missing = CASE_FIELDS - case.keys()
+        unknown = case.keys() - CASE_FIELDS - {"fixture"}
+        if missing:
+            errors.append(f"{label} is missing fields: {sorted(missing)}")
+        if unknown:
+            errors.append(f"{label} unknown fields: {sorted(unknown)}")
+        if "id" in case:
+            case_id = case["id"]
+            if not isinstance(case_id, str) or not SLUG.fullmatch(case_id):
+                errors.append(f"{label} has an invalid id: {case_id!r}")
+            elif case_id in case_ids:
+                errors.append(f"duplicate eval case id: {case_id}")
+            else:
+                case_ids.add(case_id)
+        for field in ("category", "prompt"):
+            if field not in case:
+                continue
+            value = case[field]
+            if not isinstance(value, str) or not value.strip():
+                errors.append(f"{label} {field} must be a non-empty string")
+            elif field == "category":
+                categories.append(value)
+        for field in ("expected", "forbidden"):
+            if field in case:
+                errors.extend(_validate_list(case[field], label, field))
+        errors.extend(validate_case_fixture(case, label, root=root))
+        fixture = case.get("fixture")
+        if isinstance(case.get("id"), str):
+            mode = REQUIRED_FIXTURE_MODES.get(case["id"])
+            if mode and (not isinstance(fixture, dict) or fixture.get("mode") != mode):
+                errors.append(f"{case['id']} requires a {mode} fixture")
+        fixture_id = fixture.get("id") if isinstance(fixture, dict) else None
+        if isinstance(fixture_id, str) and SLUG.fullmatch(fixture_id):
+            if fixture_id in fixture_ids:
+                errors.append(f"{label} duplicate fixture id: {fixture_id}")
+            fixture_ids.add(fixture_id)
+
+    for case_id in REQUIRED_CASES:
+        if case_id not in case_ids:
+            errors.append(f"missing eval case required by rubric: {case_id}")
+
+    required_category_prefixes = [
+        "trigger.forward-design",
+        "trigger.review",
+        "trigger.repository-audit",
+        "trigger.evolution",
+        "trigger.direct-solution",
+        "non-trigger.implementation",
+    ]
+    for prefix in required_category_prefixes:
+        if not any(category == prefix or category.startswith(prefix + ".") for category in categories):
+            errors.append(f"behavior evals are missing category prefix: {prefix}")
+    if sum(category.startswith("non-trigger.") for category in categories) < 3:
+        errors.append("rubric requires at least 3 non-trigger cases")
+    return len(cases)
+
+
+def _has_description(lines: list[str]) -> bool:
+    # The scalar may start on the key's line or on a later indented line.
+    values = (line.strip() for line in lines)
+    first = next((value for value in values if value and not value.startswith("#")), "")
+    if BLOCK_HEADER.fullmatch(first):
+        # Inside a block scalar an indented '#' is literal text.
+        return any(values)
+    text = " ".join([first, *values]).strip()
+    return bool(text) and not re.fullmatch(
+        r"""(?:'\s*'|"\s*"|~|null|Null|NULL|\[\s*\]|\{\s*\})(?:\s+#.*)?""", text
+    )
+
+
+def _check_frontmatter(skill: str, errors: list[str]) -> None:
+    # The skill uses a small YAML subset: two top-level fields and a possibly
+    # folded description. Only a standalone delimiter can close the header.
+    lines = skill.splitlines()
+    if not lines or lines[0] != "---":
+        errors.append("SKILL.md must start with YAML frontmatter")
+        return
+    if "---" not in lines[1:]:
+        errors.append("SKILL.md frontmatter is not closed")
+        return
+    fields = {}
+    key = None
+    description_lines = []
+    for line in lines[1:lines.index("---", 1)]:
+        if not line.strip() or line.startswith("#"):
+            continue
+        if line.startswith(" ") and key == "description":
+            description_lines.append(line)
+            continue
+        key, sep, value = line.partition(":")
+        if (
+            not sep
+            or (value and not value[0].isspace())
+            or key not in ("name", "description")
+            or key in fields
+        ):
+            errors.append("SKILL.md frontmatter must contain only name and description")
+            key = None
+            continue
+        fields[key] = value.strip()
+    if fields.get("name") != "architecture-copilot":
+        errors.append("SKILL.md name must be architecture-copilot")
+    if not _has_description([fields.get("description", ""), *description_lines]):
+        errors.append("SKILL.md description must be non-empty")
+
+
+def run_checks(root: Path = ROOT) -> tuple[list[str], dict[str, int]]:
+    errors: list[str] = []
+    contents: dict[str, str] = {}
+
+    def read(relative: str) -> str:
+        if relative not in contents:
+            try:
+                path = (root / relative).resolve(strict=True)
+                if not path.is_relative_to(root.resolve(strict=True)) or not path.is_file():
+                    raise ValueError("expected a regular file inside the repository")
+                contents[relative] = path.read_text(encoding="utf-8")
+            except FileNotFoundError:
+                errors.append(f"missing required file: {relative}")
+                contents[relative] = ""
+            except (OSError, RuntimeError, ValueError) as exc:
+                errors.append(f"cannot read {relative}: {exc}")
+                contents[relative] = ""
+        return contents[relative]
+
     required_files = [
         "skills/architecture-copilot/SKILL.md",
         "skills/architecture-copilot/agents/openai.yaml",
@@ -64,25 +278,8 @@ def main() -> None:
     for required in required_files:
         read(required)
 
-
     skill = read("skills/architecture-copilot/SKILL.md")
-    if not skill.startswith("---\n"):
-        errors.append("SKILL.md must start with YAML frontmatter")
-    else:
-        parts = skill.split("---", 2)
-        if len(parts) < 3:
-            errors.append("SKILL.md frontmatter is not closed")
-        else:
-            frontmatter = parts[1]
-            keys = set(re.findall(r"^([A-Za-z][A-Za-z0-9_-]*):", frontmatter, re.MULTILINE))
-            if keys != {"name", "description"}:
-                errors.append(
-                    "SKILL.md frontmatter must contain only name and description; "
-                    f"found {sorted(keys)}"
-                )
-            if not re.search(r'^name:\s*architecture-copilot\s*$', frontmatter, re.MULTILINE):
-                errors.append("SKILL.md name must be architecture-copilot")
-
+    _check_frontmatter(skill, errors)
 
     surfaces = {
         "SKILL.md": skill,
@@ -107,7 +304,6 @@ def main() -> None:
         if "修 bug" not in content or "不要" not in content:
             errors.append(f"{surface_name} must preserve the non-architecture implementation boundary")
 
-
     openai_yaml = read("skills/architecture-copilot/agents/openai.yaml")
     for field in ("display_name:", "short_description:", "default_prompt:"):
         if field not in openai_yaml:
@@ -115,14 +311,12 @@ def main() -> None:
     if "$architecture-copilot" not in openai_yaml:
         errors.append("agents/openai.yaml default_prompt must mention $architecture-copilot")
 
-
     repository_review = read("skills/architecture-copilot/references/repository-review.md")
     for anchor in ("先检查，后提问", "已观察", "推断", "未知", "主数据流", "杠杆参考值"):
         if anchor not in repository_review:
             errors.append(f"repository-review.md is missing workflow anchor: {anchor}")
     if "scripts/repo_inventory.py" not in skill:
         errors.append("SKILL.md must route repository audits through the bundled inventory script")
-
 
     catalog: dict[str, str] = {}
     for line in skill.splitlines():
@@ -132,9 +326,9 @@ def main() -> None:
         if len(columns) != 4:
             continue
         slug, reference_pack = columns[1], columns[3]
-        if not re.fullmatch(r"[a-z0-9][a-z0-9-]*", slug):
+        if not SLUG.fullmatch(slug):
             continue
-        if not re.fullmatch(r"[a-z0-9][a-z0-9-]*", reference_pack):
+        if not SLUG.fullmatch(reference_pack):
             errors.append(f"catalog row {slug} has invalid reference pack: {reference_pack}")
             continue
         if slug in catalog:
@@ -150,67 +344,14 @@ def main() -> None:
         if f"(`{slug}`)" not in reference:
             errors.append(f"catalog entry {slug} is not present in {reference_pack}.md")
 
-
-    try:
-        cases = json.loads(read("evals/cases.json"))
-    except json.JSONDecodeError as exc:
-        errors.append(f"evals/cases.json is invalid JSON: {exc}")
-        cases = []
-
-    if not isinstance(cases, list):
-        errors.append("evals/cases.json must contain a top-level list")
-        cases = []
-    if len(cases) < 10:
-        errors.append(f"expected at least 10 behavior eval cases, found {len(cases)}")
-
-    case_ids: set[str] = set()
-    categories: list[str] = []
-    for index, case in enumerate(cases):
-        label = f"eval case #{index + 1}"
-        if not isinstance(case, dict):
-            errors.append(f"{label} must be an object")
-            continue
-        missing = {"id", "category", "prompt", "expected", "forbidden"} - set(case)
-        if missing:
-            errors.append(f"{label} is missing fields: {sorted(missing)}")
-            continue
-        case_id = case["id"]
-        if not isinstance(case_id, str) or not re.fullmatch(r"[a-z0-9][a-z0-9-]*", case_id):
-            errors.append(f"{label} has an invalid id: {case_id!r}")
-        elif case_id in case_ids:
-            errors.append(f"duplicate eval case id: {case_id}")
-        else:
-            case_ids.add(case_id)
-        if not isinstance(case["category"], str):
-            errors.append(f"{label} category must be a string")
-        else:
-            categories.append(case["category"])
-        if not isinstance(case["prompt"], str) or not case["prompt"].strip():
-            errors.append(f"{label} prompt must be a non-empty string")
-        for field in ("expected", "forbidden"):
-            value = case[field]
-            if not isinstance(value, list) or not value or not all(isinstance(item, str) and item.strip() for item in value):
-                errors.append(f"{label} {field} must be a non-empty list of strings")
-        errors.extend(validate_case_fixture(case, label))
-
-    required_category_prefixes = [
-        "trigger.forward-design",
-        "trigger.review",
-        "trigger.repository-audit",
-        "trigger.evolution",
-        "trigger.direct-solution",
-        "non-trigger.implementation",
-    ]
-    for prefix in required_category_prefixes:
-        if not any(category.startswith(prefix) for category in categories):
-            errors.append(f"behavior evals are missing category prefix: {prefix}")
-
-
+    case_count = _validate_cases(read("evals/cases.json"), root, errors)
     rubric = read("evals/rubric.md")
+    for case_id in REQUIRED_CASES:
+        if f"`{case_id}`" not in rubric:
+            errors.append(f"evals/rubric.md must reference {case_id}")
     for anchor in ("通过门槛", "失败", "证据", "独立"):
         if anchor not in rubric:
             errors.append(f"evals/rubric.md is missing rubric anchor: {anchor}")
-
 
     stale_patterns = {
         "fixed Chinese tutorial count": r"26\s*章",
@@ -223,19 +364,24 @@ def main() -> None:
         if re.search(pattern, readmes, re.IGNORECASE):
             errors.append(f"user-facing docs contain {label}; use upstream-relative wording")
 
+    return errors, {"catalog": len(catalog), "cases": case_count, "anchors": len(shared_anchors)}
 
+
+def main(root: Path = ROOT) -> int:
+    errors, counts = run_checks(root)
     if errors:
         print("quality checks failed:", file=sys.stderr)
         for error in errors:
             print(f"- {error}", file=sys.stderr)
-        raise SystemExit(1)
+        return 1
 
     print(
         "quality checks passed: "
-        f"{len(catalog)} catalog entries, {len(cases)} behavior eval cases, "
-        f"{len(shared_anchors)} cross-surface anchors"
+        f"{counts['catalog']} catalog entries, {counts['cases']} behavior eval cases, "
+        f"{counts['anchors']} cross-surface anchors"
     )
+    return 0
 
 
 if __name__ == "__main__":
-    main()
+    raise SystemExit(main())

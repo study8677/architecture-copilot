@@ -14,7 +14,7 @@ python3 examples/agent/main.py
 python3 -m unittest discover -s tests -p 'test_agent_example.py' -v
 ```
 
-第一条命令识别入口 `main.py`。第二条打印场景、策略、执行步数、累计成本、副作用和结束状态。第三条验证[八项测试](../../tests/test_agent_example.py)。重点看这八行。
+第一条命令识别入口 `main.py`。第二条打印场景、策略、执行步数、累计成本、副作用和结束状态。第三条运行[回归测试](../../tests/test_agent_example.py)。重点看这八行。
 
 ```text
 repeat-loop      legacy  steps=6  cost= 6c effects=-              completed
@@ -43,9 +43,9 @@ main -> CASES -> replay -> [step/schema/repeat/cost/HITL gates] -> RunTrace
 
 | 判断 | 依据 | 影响 |
 |---|---|---|
-| 已观察 | `main.py:51-95` 定义六个场景，`138-144` 在旧策略下跳过所有门禁直接累加步数与副作用 | `repeat-loop` 空转 6 次，`cost-overrun` 超预算，`bad-schema` 与 `unapproved-write` 直接落库 |
-| 已观察 | `main.py:119-136` 依次执行步数上限、必填参数校验、重复签名检测、成本预算和 `requires_approval` 门禁 | 非法参数在执行前拦截为 `rejected-schema`，高危写停在 `awaiting-approval` |
-| 已观察 | `main.py:88-94` 显示仅当 `refund_order` 在 `approved` 集合内且参数完整时才执行 | 受控审批场景 `approved-write` 可正常完成闭环 |
+| 已观察 | 使用 `legacy` 时，`replay` 跳过 `if guarded` 分支，直接累加步数、成本和副作用 | `repeat-loop` 空转 6 次，`cost-overrun` 超预算，`bad-schema` 与 `unapproved-write` 直接落库 |
+| 已观察 | `replay` 依次检查步数、参数、重复签名、成本和审批。`_valid_argument` 校验字段值，未声明的参数也会被拒绝 | 非法参数在执行前拦截为 `rejected-schema`，高危写停在 `awaiting-approval` |
+| 已观察 | `CASES["approved-write"]` 为参数完整的 `refund_order` 显式授权 | 受控审批场景 `approved-write` 可正常完成闭环 |
 | 推断 | 若工单正文或检索结果混入恶意提示词，大模型仍可能发起高危工具调用；光靠 prompt 禁止无法阻断 | 必须由编排层硬门禁（Schema + HITL）而非提示词做最终裁决 |
 | 未知 | 回放未包含真实 LLM 推理 token 成本、长任务持久化恢复以及人工审批积压延迟 | 无法据此确定线上最合理的 `MAX_COST_CENTS` 与审批超时阈值 |
 
