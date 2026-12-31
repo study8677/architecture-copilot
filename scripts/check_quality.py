@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import json
+import ntpath
 import re
 import sys
 import unicodedata
@@ -20,6 +21,10 @@ REQUIRED_CASES = (
     "evolution-signal-driven",
     "direct-notification-minimal",
 )
+REQUIRED_FIXTURE_MODES = {
+    "repository-audit-inspect-first": "read-only",
+    "nontrigger-nextjs-config-fix": "disposable-write",
+}
 
 
 def _validate_list(value: object, label: str, field: str) -> list[str]:
@@ -39,18 +44,36 @@ def _valid_cwd(value: str, root: Path | None, mode: object) -> bool:
     if "\\" in value or ":" in value:
         return False
     # Reject controls and Unicode line/paragraph separators, preserving interior spaces.
-    if any(unicodedata.category(ch) in {"Cc", "Zl", "Zp"} for ch in value):
+    if any(unicodedata.category(ch) in {"Cc", "Cs", "Zl", "Zp"} for ch in value):
         return False
     path = PureWindowsPath(value)
     if path.anchor or any(part.strip() == ".." for part in path.parts):
         return False
+    if hasattr(ntpath, "isreserved"):
+        if ntpath.isreserved(value):
+            return False
+    elif re.search(r'[<>"|?*]', value) or any(
+        part.endswith((" ", ".")) or PureWindowsPath(part).is_reserved() for part in path.parts
+    ):
+        return False
     if root is None:
         return True
     try:
-        directory = root.joinpath(*path.parts).resolve()
-        return directory.is_relative_to(root.resolve()) and (
-            mode != "read-only" or directory.is_dir()
-        )
+        base = root.resolve(strict=True)
+        if not base.is_dir():
+            return False
+        directory = base
+        for part in path.parts:
+            candidate = directory / part
+            try:
+                candidate.lstat()
+            except FileNotFoundError:
+                # A disposable fixture may be injected later by the runner.
+                return mode == "disposable-write"
+            directory = candidate.resolve(strict=True)
+            if not directory.is_relative_to(base) or not directory.is_dir():
+                return False
+        return True
     except (OSError, RuntimeError, ValueError):
         return False
 
@@ -141,6 +164,10 @@ def _validate_cases(raw: str, root: Path, errors: list[str]) -> int:
                 errors.extend(_validate_list(case[field], label, field))
         errors.extend(validate_case_fixture(case, label, root=root))
         fixture = case.get("fixture")
+        if isinstance(case.get("id"), str):
+            mode = REQUIRED_FIXTURE_MODES.get(case["id"])
+            if mode and (not isinstance(fixture, dict) or fixture.get("mode") != mode):
+                errors.append(f"{case['id']} requires a {mode} fixture")
         fixture_id = fixture.get("id") if isinstance(fixture, dict) else None
         if isinstance(fixture_id, str) and SLUG.fullmatch(fixture_id):
             if fixture_id in fixture_ids:
@@ -162,6 +189,8 @@ def _validate_cases(raw: str, root: Path, errors: list[str]) -> int:
     for prefix in required_category_prefixes:
         if not any(category == prefix or category.startswith(prefix + ".") for category in categories):
             errors.append(f"behavior evals are missing category prefix: {prefix}")
+    if sum(category.startswith("non-trigger.") for category in categories) < 3:
+        errors.append("rubric requires at least 3 non-trigger cases")
     return len(cases)
 
 
@@ -173,7 +202,9 @@ def _has_description(lines: list[str]) -> bool:
         # Inside a block scalar an indented '#' is literal text.
         return any(values)
     text = " ".join([first, *values]).strip()
-    return bool(text) and not re.fullmatch(r"""(?:'\s*'|"\s*")(?:\s+#.*)?""", text)
+    return bool(text) and not re.fullmatch(
+        r"""(?:'\s*'|"\s*"|~|null|Null|NULL|\[\s*\]|\{\s*\})(?:\s+#.*)?""", text
+    )
 
 
 def _check_frontmatter(skill: str, errors: list[str]) -> None:
@@ -196,7 +227,12 @@ def _check_frontmatter(skill: str, errors: list[str]) -> None:
             description_lines.append(line)
             continue
         key, sep, value = line.partition(":")
-        if not sep or key not in ("name", "description") or key in fields:
+        if (
+            not sep
+            or (value and not value[0].isspace())
+            or key not in ("name", "description")
+            or key in fields
+        ):
             errors.append("SKILL.md frontmatter must contain only name and description")
             key = None
             continue
@@ -214,11 +250,14 @@ def run_checks(root: Path = ROOT) -> tuple[list[str], dict[str, int]]:
     def read(relative: str) -> str:
         if relative not in contents:
             try:
-                contents[relative] = (root / relative).read_text(encoding="utf-8")
+                path = (root / relative).resolve(strict=True)
+                if not path.is_relative_to(root.resolve(strict=True)) or not path.is_file():
+                    raise ValueError("expected a regular file inside the repository")
+                contents[relative] = path.read_text(encoding="utf-8")
             except FileNotFoundError:
                 errors.append(f"missing required file: {relative}")
                 contents[relative] = ""
-            except (OSError, UnicodeError) as exc:
+            except (OSError, RuntimeError, ValueError) as exc:
                 errors.append(f"cannot read {relative}: {exc}")
                 contents[relative] = ""
         return contents[relative]

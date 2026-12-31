@@ -1,6 +1,7 @@
 import importlib.util
 import io
 import json
+import os
 import tempfile
 import unittest
 from contextlib import redirect_stderr, redirect_stdout
@@ -75,7 +76,7 @@ class QualityGateTests(unittest.TestCase):
         # Mirror only the gate inputs. Never mutate the actual checkout.
         temp = tempfile.TemporaryDirectory()
         self.addCleanup(temp.cleanup)
-        self.root = Path(temp.name)
+        self.root = Path(temp.name).resolve()
         source = SCRIPT_PATH.parents[1]
         for pattern in ("*.md", ".cursor/rules/*.mdc", ".github/workflows/*.yml",
                         "evals/*", "skills/architecture-copilot/**/*"):
@@ -123,6 +124,33 @@ class QualityGateTests(unittest.TestCase):
         with mock.patch.object(Path, "read_text", side_effect=PermissionError("denied")):
             self.assertIn("denied", self.errors())
 
+    @unittest.skipUnless(hasattr(os, "mkfifo"), "requires named pipes")
+    def test_required_file_must_be_regular_before_reading(self):
+        doc = self.root / "INSTALL.md"
+        doc.unlink()
+        os.mkfifo(doc)
+        # Never open the pipe, even if the check regresses.
+        read_text = Path.read_text
+
+        def read_regular(path, *args, **kwargs):
+            self.assertNotEqual(path, doc)
+            return read_text(path, *args, **kwargs)
+
+        with mock.patch.object(Path, "read_text", read_regular):
+            self.assertIn("INSTALL.md", self.errors())
+
+    def test_required_file_cannot_resolve_outside_checkout(self):
+        with tempfile.TemporaryDirectory() as other:
+            external = Path(other) / "document.md"
+            external.write_text("external", encoding="utf-8")
+            doc = self.root / "INSTALL.md"
+            doc.unlink()
+            try:
+                doc.symlink_to(external)
+            except OSError:
+                self.skipTest("symlinks unavailable")
+            self.assertIn("INSTALL.md", self.errors())
+
     def test_frontmatter_delimiters_and_nonempty_description(self):
         body = self.skill.read_text(encoding="utf-8").split("\n---\n", 1)[1]
         start = "---\nname: architecture-copilot\ndescription: "
@@ -131,6 +159,7 @@ class QualityGateTests(unittest.TestCase):
             ("---\n", "not closed"),
             ("---\ndescription\n  text\n---\n", "only name and description"),
             ("---\nname: wrong\ndescription: ok\n---\n", "name must be"),
+            ("---\nname:architecture-copilot\ndescription:ok\n---\n", "only name and description"),
             (start + "a --- b\nextra: x\n---\n", "only name and description"),
             (start + "x\ndescription: x\n---\n", "only name and description"),
             (start + "   \n---\n", "description must"),
@@ -146,7 +175,8 @@ class QualityGateTests(unittest.TestCase):
     def test_frontmatter_empty_description_with_comments(self):
         for value in (">- # comment", "|2+ # comment", ">-2", "|\n  ", "# comment",
                       "\n  # only a comment", "'' # comment", '"  " # comment',
-                      "\n  '' # comment", "\n  >- # comment", '"\n  "'):
+                      "\n  '' # comment", "\n  >- # comment", '"\n  "',
+                      "null", "~ # absent", "NULL", "[]", "{}"):
             with self.subTest(value=value):
                 errors = []
                 CHECK_QUALITY._check_frontmatter(
@@ -156,7 +186,8 @@ class QualityGateTests(unittest.TestCase):
 
     def test_frontmatter_description_preserves_scalar_content(self):
         for value in (">- # comment\n  text", "|2- # comment\n  # literal text",
-                      "\n  # comment\n  text", '"# quoted text" # comment'):
+                      "\n  # comment\n  text", '"# quoted text" # comment',
+                      '"null"', "|\n  ~"):
             with self.subTest(value=value):
                 errors = []
                 CHECK_QUALITY._check_frontmatter(
@@ -176,13 +207,20 @@ class QualityGateTests(unittest.TestCase):
                     "fixed Chinese tutorial", "fixed English template"):
             self.assertIn(msg, errors)
 
-    def test_json_syntax_depth_and_duplicate_keys(self):
-        for raw in ("[", '[{"fixture":{"id":"a","id":"b"}}]', "[NaN]", "[" * 10000 + "]" * 10000):
+    def test_json_syntax_and_duplicate_keys(self):
+        for raw in ("[", '[{"fixture":{"id":"a","id":"b"}}]', "[NaN]"):
             with self.subTest(raw=raw[:50]):
                 self.case_file.write_text(raw, encoding="utf-8")
                 self.assertIn("invalid JSON", self.errors())
         self.check_cases({}, "top-level list", "at least 10", "missing category prefix")
         self.check_cases([None], "must be an object")
+
+    def test_deep_arrays_are_rejected_even_when_the_decoder_accepts_them(self):
+        raw = "[" * 10000 + "]" * 10000
+        self.case_file.write_text(raw, encoding="utf-8")
+        self.assertRegex(self.errors(), r"invalid JSON|eval case #1 must be an object")
+        with mock.patch.object(json, "loads", side_effect=RecursionError):
+            self.assertIn("invalid JSON", self.errors())
 
     def test_case_diagnostics_accumulate_even_with_missing_fields(self):
         bad = {"id": "BAD", "prompt": " ", "category": " ", "fixtrue": {},
@@ -207,6 +245,20 @@ class QualityGateTests(unittest.TestCase):
             with self.subTest(case_id=case_id):
                 renamed = [dict(c, id="renamed") if c["id"] == case_id else c for c in self.cases]
                 self.check_cases(renamed, case_id)
+
+    def test_rubric_non_trigger_coverage_and_fixture_modes(self):
+        remaining = [c for c in self.cases if not c["category"].startswith("non-trigger.")]
+        remaining.extend([c for c in self.cases if c["category"].startswith("non-trigger.")][:2])
+        self.check_cases(remaining, "at least 3 non-trigger")
+        for case_id in ("repository-audit-inspect-first", "nontrigger-nextjs-config-fix"):
+            with self.subTest(case=case_id):
+                case = next(c for c in self.cases if c["id"] == case_id)
+                missing = case.copy()
+                fixture = missing.pop("fixture")
+                wrong_mode = "read-only" if fixture["mode"] == "disposable-write" else "disposable-write"
+                other = [c for c in self.cases if c is not case]
+                for replacement in (missing, dict(case, fixture=dict(fixture, mode=wrong_mode, cwd="."))):
+                    self.check_cases([*other, replacement], case["id"], fixture["mode"])
 
     def test_fixture_ids_and_requirements(self):
         fixture = next(c["fixture"] for c in self.cases if "fixture" in c)
@@ -233,6 +285,8 @@ class QualityGateTests(unittest.TestCase):
             r"skills\architecture-copilot", r"skills/architecture-copilot\scripts",
             "/tmp", "..", "sub/../dir", "sub/.. /dir", "C:/tmp", "C:tmp",
             "./C:tmp", "sub/C:/tmp", r"\\server\share", "//server/share",
+            "foo./bar", "foo /bar", "nested/aux.txt", "com1/log", "prn", "LPT²",
+            "foo?bar", "foo*bar", 'foo"bar', "<tmp>", "x|y", "bad\udcff",
         )
         for mode in ("read-only", "disposable-write"):
             for root in (None, self.root):
@@ -248,6 +302,12 @@ class QualityGateTests(unittest.TestCase):
                     with self.subTest(mode=mode, root=root, cwd=cwd):
                         self.assertTrue(CHECK_QUALITY._valid_cwd(cwd, root, mode))
 
+    def test_disposable_directory_may_be_missing_but_cannot_be_a_file(self):
+        for cwd in ("README.md", "README.md/subdir"):
+            with self.subTest(cwd=cwd):
+                self.assertFalse(CHECK_QUALITY._valid_cwd(cwd, self.root, "disposable-write"))
+        self.assertTrue(CHECK_QUALITY._valid_cwd("new/project", self.root, "disposable-write"))
+
     def test_fixture_paths_are_portable_and_contained(self):
         fixture = {"id": "demo", "mode": "read-only", "requirements": ["ok"]}
         for cwd in ("..", "sub/../../dir", r"sub\..\dir", "/tmp", "C:/tmp", r"\tmp", "x\0y",
@@ -259,7 +319,10 @@ class QualityGateTests(unittest.TestCase):
             link.symlink_to(self.root.parent, target_is_directory=True)
         except OSError:
             self.skipTest("symlinks unavailable")
-        self.check_cases([dict(self.cases[0], fixture=dict(fixture, cwd="outside"))], "fixture.cwd")
+        for mode in ("read-only", "disposable-write"):
+            with self.subTest(mode=mode):
+                self.assertFalse(CHECK_QUALITY._valid_cwd("outside", self.root, mode))
+                self.assertFalse(CHECK_QUALITY._valid_cwd("outside/missing", self.root, mode))
 
 
 if __name__ == "__main__":
