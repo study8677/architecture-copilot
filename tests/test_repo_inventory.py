@@ -102,6 +102,36 @@ class RepositoryInventoryTests(unittest.TestCase):
                 "docs/architecture.md", evidence_paths(inventory, "documentation")
             )
 
+    def test_cypress_component_filenames_are_test_evidence(self):
+        components = ["src/A.cy.js", "src/B.cy.jsx", "src/C.cy.ts", "src/D.CY.TsX"]
+        excluded = [
+            "src/A.cy.json", "src/B.cy.jsx.bak", "src/C.cys.ts", "node_modules/D.cy.tsx",
+        ]
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            root = Path(temporary_directory)
+            for path in reversed(components + excluded + ["tests/E.cy.ts", "tests/cypress.config.ts"]):
+                write_file(root, path)
+
+            expected = [
+                (path, "file", "test filename pattern") for path in components
+            ] + [
+                ("tests", "directory", "test directory name"),
+                ("tests/cypress.config.ts", "file", "test framework configuration"),
+                ("tests/E.cy.ts", "file", "file under test directory"),
+            ]
+            inventory = repo_inventory.build_inventory(root)
+            report = repo_inventory.render_json(inventory)
+            self.assertEqual(
+                [(row["path"], row["type"], row["evidence"]) for row in json.loads(report)["tests"]],
+                expected,
+            )
+            markdown = repo_inventory.render_markdown(inventory)
+            rows = [f"| {path} | {kind} | {reason} |" for path, kind, reason in expected]
+            self.assertEqual([line for line in markdown.splitlines() if line in rows], rows)
+            repeated = repo_inventory.build_inventory(root)
+            self.assertEqual(report, repo_inventory.render_json(repeated))
+            self.assertEqual(markdown, repo_inventory.render_markdown(repeated))
+
     def test_cypress_configuration_filenames_are_test_evidence(self):
         configs = [
             "apps/web/cypress.config.cjs",
