@@ -1267,7 +1267,7 @@ class InventoryBoundaryTests(unittest.TestCase):
         self.root = Path(temp.name).resolve()
 
     def test_worktree_pointer_and_files_named_like_ignored_directories(self):
-        for name in (".git", "nested/.git", "BUILD", "dist", "vendor", "nested/main.py"):
+        for name in (".git", "nested/.git", "nested/sub/.Git", "BUILD", "dist", "vendor", "nested/main.py"):
             write_file(self.root, name)
         result = repo_inventory.build_inventory(self.root)
         rows = result["top_level_structure"]
@@ -1289,6 +1289,37 @@ class InventoryBoundaryTests(unittest.TestCase):
         self.assertEqual(evidence_paths(result, "entry_candidates"), {"src/main.py"})
         self.assertEqual([r["type"] for r in result["top_level_structure"]],
                          ["symlink", "symlink", "directory"])
+
+    def test_windows_junctions_are_pruned_before_looking_for_markers(self):
+        write_file(self.root, "linked/main.py")
+        write_file(self.root, "node_modules/package.json")
+        write_file(self.root, "src/app.py")
+        junctions = {self.root / "linked", self.root / "node_modules"}
+        with mock.patch.object(
+            os.path, "isjunction", create=True, side_effect=junctions.__contains__
+        ), mock.patch.object(repo_inventory, "_is_python_virtualenv", return_value=False) as marker:
+            report = repo_inventory.build_inventory(self.root)
+        marker.assert_called_once_with(self.root / "src")
+        self.assertEqual(report["ignored_directories"], [])
+        self.assertEqual(report["summary"]["files_scanned"], 1)
+        self.assertEqual(evidence_paths(report, "entry_candidates"), {"src/app.py"})
+        self.assertEqual([row["type"] for row in report["top_level_structure"]],
+                         ["symlink", "symlink", "directory"])
+
+    def test_junction_detection_before_python_312(self):
+        path = mock.Mock()
+        path.is_symlink.return_value = False
+        with mock.patch.object(repo_inventory, "os") as windows, mock.patch.object(
+            repo_inventory.stat, "IO_REPARSE_TAG_MOUNT_POINT", 0xA0000003, create=True
+        ):
+            windows.name = "nt"
+            windows.path = object()  # No isjunction support.
+            path.lstat.return_value.st_reparse_tag = 0xA0000003
+            self.assertTrue(repo_inventory._is_link(path))
+            path.lstat.return_value.st_reparse_tag = 0
+            self.assertFalse(repo_inventory._is_link(path))
+            path.lstat.side_effect = FileNotFoundError
+            self.assertFalse(repo_inventory._is_link(path))
 
     def test_metadata_failures_do_not_abort_walk(self):
         write_file(self.root, "src/app.py")
@@ -1319,6 +1350,17 @@ class InventoryBoundaryTests(unittest.TestCase):
                 self.assertEqual(inventory["entry_candidates"], [])
                 self.assertEqual(evidence_paths(inventory, "manifests"), {"package.json"})
 
+    @unittest.skipUnless(hasattr(os, "mkfifo"), "requires named pipes")
+    def test_manifest_replaced_by_fifo_is_never_opened(self):
+        path = write_file(self.root, "package.json", "{}")
+        scan = repo_inventory.scan_repository(self.root)
+        path.unlink()
+        os.mkfifo(path)
+        with mock.patch.object(os, "open") as open_file:
+            self.assertEqual(repo_inventory._package_entry_targets(path, scan), [])
+            open_file.assert_not_called()
+        self.assertFalse(repo_inventory.scan_repository(self.root).files)
+
     def test_manifest_size_checked_even_on_metadata_failure_or_growth(self):
         write_file(self.root, "boot.js")
         path = write_file(self.root, "package.json", '{"main":"boot.js"}' + " " * 1_000_000)
@@ -1339,6 +1381,8 @@ class InventoryBoundaryTests(unittest.TestCase):
         with mock.patch.object(os, "supports_dir_fd", set()):
             self.assertEqual(repo_inventory._package_entry_targets(path, scan)[0][0], "boot.js")
             with mock.patch.object(Path, "resolve", return_value=self.root / "outside"):
+                self.assertFalse(repo_inventory._package_entry_targets(path, scan))
+            with mock.patch.object(Path, "resolve", side_effect=RuntimeError("link loop")):
                 self.assertFalse(repo_inventory._package_entry_targets(path, scan))
         with mock.patch("os.fstat", return_value=(self.root / "boot.js").stat()), mock.patch("os.fdopen") as read:
             self.assertFalse(repo_inventory._package_entry_targets(path, scan))
@@ -1395,6 +1439,23 @@ class InventoryBoundaryTests(unittest.TestCase):
         scan = repo_inventory.scan_repository(self.root)
         self.assertFalse(repo_inventory._package_entry_targets(path, scan))
 
+    def test_manifest_directory_targets_do_not_match_sibling_files(self):
+        write_file(self.root, "packages/api.js")
+        write_file(self.root, "packages/api/index.js")
+        for manifest, field, value in (
+            ("packages/api/package.json", "main", "."),
+            ("packages/api/package.json", "module", "./"),
+            ("package.json", "main", "packages/api/"),
+        ):
+            with self.subTest(manifest=manifest, field=field):
+                payload = {field: value, "bin": "packages/api.js/", "exports": "packages/api.js/."}
+                path = write_file(self.root, manifest, json.dumps(payload))
+                scan = repo_inventory.scan_repository(self.root)
+                self.assertEqual(
+                    repo_inventory._package_entry_targets(path, scan),
+                    [("packages/api/index.js", f"referenced by {field} field in {manifest}")],
+                )
+
     def test_disappearing_top_level_file_preserves_count(self):
         path = write_file(self.root, "main.py")
         scan = repo_inventory.scan_repository(self.root)
@@ -1402,6 +1463,15 @@ class InventoryBoundaryTests(unittest.TestCase):
         with mock.patch.object(Path, "iterdir", side_effect=PermissionError):
             self.assertEqual(repo_inventory._top_level_structure(scan),
                              [{"path": "main.py", "type": "other", "files": 1, "bytes": 0}])
+
+    def test_replaced_file_named_like_ignored_directory_preserves_count(self):
+        path = write_file(self.root, "BUILD")
+        scan = repo_inventory.scan_repository(self.root)
+        path.unlink()
+        path.mkdir()
+        rows = repo_inventory._top_level_structure(scan)
+        self.assertEqual(sum(row["files"] for row in rows), len(scan.files))
+        self.assertEqual(repo_inventory.build_inventory(self.root)["top_level_structure"], [])
 
     def test_native_entry_points_makefile_and_deployment_metadata(self):
         for name in ("Makefile", "cmd/api/main.go", "src/main.rs", "fly.toml"):
@@ -1442,6 +1512,22 @@ class InventoryBoundaryTests(unittest.TestCase):
             with self.subTest(number=number), self.assertRaises(ValueError):
                 repo_inventory.render_json({"value": number})
 
+    def test_cli_writes_utf8_to_legacy_encoded_pipes(self):
+        name = "架构.md"
+        write_file(self.root, name)
+        for fmt in ("json", "markdown"):
+            with self.subTest(fmt=fmt):
+                result = subprocess.run(
+                    [sys.executable, str(SCRIPT_PATH), str(self.root), "--format", fmt],
+                    capture_output=True,
+                    env=dict(os.environ, PYTHONIOENCODING="cp1252"),
+                    check=True,
+                )
+                output = result.stdout.decode("utf-8")
+                self.assertIn(name, output)
+                if fmt == "json":
+                    self.assertEqual(evidence_paths(json.loads(output), "documentation"), {name})
+
     @unittest.skipUnless(os.name == "posix", "requires byte filenames")
     def test_non_utf8_filename_in_real_inventory(self):
         name = os.fsdecode(b"caf\xe9.md")
@@ -1466,6 +1552,17 @@ class InventoryBoundaryTests(unittest.TestCase):
         self.assertIn("```one`` # two```", text)
         self.assertIn("``a` b``", text)
         self.assertIn("`` `x` ``", text)
+
+    def test_markdown_paths_remain_literal_and_single_line(self):
+        result = repo_inventory.build_inventory(self.root)
+        name = "![doc](image)<tag>&\x1b\u0085\u2028\u2029\u202e.md"
+        result["documentation"] = [{"path": name, "type": "file", "evidence": "test"}]
+        result["ignored_directories"] = [name]
+        text = repo_inventory.render_markdown(result)
+        self.assertIn(r"!\[doc\](image)&lt;tag&gt;&amp;", text)
+        for control in "\x1b\u0085\u2028\u2029\u202e":
+            self.assertNotIn(control, text)
+        self.assertEqual(json.loads(repo_inventory.render_json(result))["documentation"][0]["path"], name)
 
     def test_cli_arguments_exit_codes_and_output(self):
         file = write_file(self.root, "main.py")

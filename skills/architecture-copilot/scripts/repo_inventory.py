@@ -9,6 +9,7 @@ step of an architecture review.
 from __future__ import annotations
 
 import argparse
+import html
 import json
 import os
 import posixpath
@@ -302,6 +303,21 @@ def _relative(path: Path, root: Path) -> str:
     return path.relative_to(root).as_posix()
 
 
+def _is_link(path: Path) -> bool:
+    """Windows directory junctions can redirect a walk just like symlinks."""
+    if path.is_symlink():
+        return True
+    if hasattr(os.path, "isjunction"):
+        return os.path.isjunction(path)
+    # Python before 3.12 exposes junctions only via the Windows reparse tag.
+    if os.name != "nt":
+        return False
+    try:
+        return path.lstat().st_reparse_tag == stat.IO_REPARSE_TAG_MOUNT_POINT
+    except FileNotFoundError:
+        return False
+
+
 def _is_python_virtualenv(directory: Path) -> bool:
     marker = directory / PYTHON_VIRTUALENV_MARKER
     try:
@@ -349,7 +365,7 @@ def scan_repository(root: str | Path) -> RepositoryScan:
             candidate = current_path / name
             relative = _relative(candidate, root_path)
             try:
-                if candidate.is_symlink():
+                if _is_link(candidate):
                     continue
             except OSError:
                 unreadable.add(relative)
@@ -363,7 +379,7 @@ def scan_repository(root: str | Path) -> RepositoryScan:
 
         for name in sorted(filenames, key=_sort_key):
             candidate = current_path / name
-            if name == ".git":
+            if name.casefold() == ".git":
                 continue
             try:
                 if not candidate.is_symlink() and candidate.is_file():
@@ -400,22 +416,25 @@ def _top_level_structure(scan: RepositoryScan) -> list[JSONDict]:
 
     entries: list[JSONDict] = []
     try:
-        children = set(scan.root.iterdir())
+        children = {child.name for child in scan.root.iterdir()}
     except OSError:
         children = set()
     # Preserve counts even if a file disappears between the walk and reporting.
-    children.update(scan.root / name for name in file_counts)
+    children.update(file_counts)
     ignored_top_level = set(scan.ignored_directories)
-    for child in sorted(children, key=lambda path: _sort_key(path.name)):
+    for name in sorted(children, key=_sort_key):
+        child = scan.root / name
         try:
-            if child.is_symlink():
+            if _is_link(child):
                 kind = "symlink"
             elif child.is_dir():
-                if child.name.casefold() in IGNORED_DIRECTORY_NAMES or child.name in ignored_top_level:
+                if name not in file_counts and (
+                    name.casefold() in IGNORED_DIRECTORY_NAMES or name in ignored_top_level
+                ):
                     continue
                 kind = "directory"
             elif child.is_file():
-                if child.name == ".git":
+                if name.casefold() == ".git":
                     continue
                 kind = "file"
             else:
@@ -424,10 +443,10 @@ def _top_level_structure(scan: RepositoryScan) -> list[JSONDict]:
             kind = "other"
         entries.append(
             {
-                "path": child.name,
+                "path": name,
                 "type": kind,
-                "files": file_counts.get(child.name, 0),
-                "bytes": byte_counts.get(child.name, 0),
+                "files": file_counts[name],
+                "bytes": byte_counts[name],
             }
         )
     return entries
@@ -517,7 +536,10 @@ def _normalise_manifest_target(manifest_path: str, target: str) -> str | None:
     normalised = posixpath.normpath(posixpath.join(parent, target))
     if normalised == ".." or normalised.startswith("../"):
         return None
-    return normalised.removeprefix("./")
+    # Preserve an explicit directory target, which normpath would erase.
+    if normalised != "." and posixpath.basename(target) in ("", ".", ".."):
+        return normalised + "/"
+    return normalised
 
 
 MAX_MANIFEST_BYTES = 1_000_000
@@ -531,7 +553,7 @@ def _read_manifest(path: Path, root: Path) -> bytes:
 
     flags = os.O_RDONLY | getattr(os, "O_NONBLOCK", 0) | getattr(os, "O_BINARY", 0)
     with ExitStack() as stack:
-        if hasattr(os, "O_NOFOLLOW") and os.open in os.supports_dir_fd:
+        if hasattr(os, "O_NOFOLLOW") and hasattr(os, "O_DIRECTORY") and os.open in os.supports_dir_fd:
             # Anchor each lookup to an open directory so even a replaced parent
             # cannot redirect the read through a symlink.
             parent = None
@@ -567,7 +589,7 @@ def _package_entry_targets(
 
     try:
         payload = json.loads(_read_manifest(path, scan.root).decode("utf-8-sig"))
-    except (OSError, ValueError, RecursionError):
+    except (OSError, ValueError, RuntimeError):
         return []
     if not isinstance(payload, dict):
         return []
@@ -596,8 +618,10 @@ def _package_entry_targets(
             continue
         if field in ("exports", "bin"):
             candidates = (target,)
-        elif target == ".":
-            candidates = ("index.js", "index.ts")
+        elif target == "." or target.endswith("/"):
+            # Explicit directory targets must not resolve to a sibling file.
+            directory = "" if target == "." else target
+            candidates = (posixpath.join(directory, "index.js"), posixpath.join(directory, "index.ts"))
         else:
             candidates = (
                 target,
@@ -905,11 +929,18 @@ def render_json(inventory: Mapping[str, Any]) -> str:
 
 
 def _single_line(value: str) -> str:
-    return re.sub(r"\r\n?|\n", " ", value)
+    text = re.sub(r"\r\n?|\n", " ", value)
+    # Make terminal controls, line separators and bidi overrides visible.
+    return re.sub(
+        r"[\x00-\x1f\x7f-\x9f\u2028-\u202e\u2066-\u2069]",
+        lambda match: ascii(match[0])[1:-1],
+        text,
+    )
 
 
 def _markdown_escape(value: Any) -> str:
-    return re.sub(r"([\\|`])", r"\\\1", _single_line(str(value)))
+    text = html.escape(_single_line(str(value)), quote=False)
+    return re.sub(r"([\\|`\[\]])", r"\\\1", text)
 
 
 def _markdown_code(value: str) -> str:
@@ -1101,4 +1132,7 @@ def main(argv: Sequence[str] | None = None) -> int:
 
 
 if __name__ == "__main__":
+    # Redirected output on Windows otherwise defaults to the local code page.
+    if hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(encoding="utf-8")
     raise SystemExit(main())
