@@ -486,6 +486,49 @@ class RepositoryInventoryTests(unittest.TestCase):
             expected["infra"] = ("deployment", "infrastructure or deployment directory name")
             self.assertEqual(evidence, expected)
 
+    def test_azure_bicep_files_are_deployment_evidence(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            expected = {
+                "main.bicep": "Azure Bicep template",
+                "parameters.BICEPPARAM": "Azure Bicep parameter file",
+                "ops/modules/network.BICEP": "Azure Bicep template",
+                "ops/modules/network.bicepparam": "Azure Bicep parameter file",
+                "main.tf": "Terraform configuration",
+                "ops/stack.tf.json": "Terraform configuration",
+            }
+            ordinary = {
+                "main.bicep.bak",
+                "ops/params.bicepparam.example",
+                "ops/module.bicep.txt",
+                "ops/params.bicepparam.json",
+                "notes.bicep.md",
+            }
+            ignored = {".git/ignored.BICEPPARAM", "node_modules/pkg/ignored.bicep"}
+            for path in sorted(set(expected) | ordinary | ignored):
+                write_file(root, path)
+
+            inventory = repo_inventory.build_inventory(root)
+            json_text = repo_inventory.render_json(inventory)
+            data = json.loads(json_text)
+            items = data["deployment_and_ci"]
+            self.assertEqual(data["summary"]["files_scanned"], len(expected) + len(ordinary))
+            self.assertEqual(len(items), len(expected))
+            self.assertEqual(
+                {item["path"]: (item["category"], item["evidence"]) for item in items},
+                {path: ("deployment", reason) for path, reason in expected.items()},
+            )
+            markdown = repo_inventory.render_markdown(inventory)
+            section = markdown.split("## Deployment and CI\n", 1)[1].split("\n## Tests", 1)[0]
+            for path, reason in expected.items():
+                self.assertEqual(section.count(f"| {path} | deployment | {reason} |"), 1)
+            for path in ordinary | ignored:
+                self.assertNotIn(f"| {path} |", section)
+
+            repeated = repo_inventory.build_inventory(root)
+            self.assertEqual(repo_inventory.render_json(repeated), json_text)
+            self.assertEqual(repo_inventory.render_markdown(repeated), markdown)
+
     def test_pulumi_project_manifests_in_json_and_markdown(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
