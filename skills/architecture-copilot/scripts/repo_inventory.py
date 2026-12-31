@@ -179,6 +179,7 @@ MANIFEST_FILES: Mapping[str, str] = {
     "settings.gradle.kts": "Gradle",
     "setup.cfg": "Python",
     "setup.py": "Python",
+    "shard.yml": "Crystal Shards",
     "vcpkg.json": "vcpkg",
 }
 
@@ -208,6 +209,7 @@ LOCK_FILES: Mapping[str, str] = {
     "pubspec.lock": "Dart",
     "pylock.toml": "Python",
     "renv.lock": "R",
+    "shard.lock": "Crystal Shards",
     "stack.yaml.lock": "Haskell Stack",
     "uv.lock": "Python",
     "yarn.lock": "Yarn",
