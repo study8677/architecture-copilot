@@ -39,6 +39,36 @@ def evidence_paths(inventory, key):
 
 
 class RepositoryInventoryTests(unittest.TestCase):
+    def test_carthage_dependency_files(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            manifests = {
+                "Cartfile": "Carthage",
+                "ios/CARTFILE.private": "Carthage",
+                "Podfile": "CocoaPods",
+                "Package.swift": "Swift",
+            }
+            locks = {
+                "ios/Cartfile.resolved": "Carthage",
+                "Podfile.lock": "CocoaPods",
+                "Package.resolved": "Swift",
+            }
+            for path in [*manifests, *locks, "Cartfile.bak", "MyCartfile",
+                         "Cartfile.resolved.old", "node_modules/lib/Cartfile"]:
+                write_file(root, path)
+
+            inventory = repo_inventory.build_inventory(root)
+            for key, expected in (("manifests", manifests), ("lockfiles", locks)):
+                self.assertEqual(
+                    {item["path"]: item["ecosystem"] for item in inventory[key]},
+                    expected,
+                )
+            markdown = repo_inventory.render_markdown(inventory)
+            self.assertEqual(markdown.count("Carthage"), 3)
+            repeated = repo_inventory.build_inventory(root)
+            self.assertEqual(json.dumps(inventory), json.dumps(repeated))
+            self.assertEqual(markdown, repo_inventory.render_markdown(repeated))
+
     def test_detects_repository_architecture_evidence(self):
         with tempfile.TemporaryDirectory() as temporary_directory:
             root = Path(temporary_directory)
