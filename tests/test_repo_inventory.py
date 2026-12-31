@@ -556,20 +556,41 @@ class RepositoryInventoryTests(unittest.TestCase):
                 "notes.bicep.md",
             }
             ignored = {".git/ignored.BICEPPARAM", "node_modules/pkg/ignored.bicep"}
+            sizes = {
+                "main.bicep": 10,
+                "ops/modules/network.BICEP": 20,
+                "main.tf": 40,
+                "ops/stack.tf.json": 11,
+                "ops/params.bicepparam.json": 5,
+                "notes.bicep.md": 4,
+            }
             for path in sorted(set(expected) | ordinary | ignored):
-                write_file(root, path)
+                write_file(root, path, "x" * sizes.get(path, 100))
+
+            languages = [
+                {"language": "Bicep", "files": 2, "bytes": 30, "share_percent": 33.3},
+                {"language": "JSON", "files": 2, "bytes": 16, "share_percent": 33.3},
+                {"language": "Terraform", "files": 1, "bytes": 40, "share_percent": 16.7},
+                {"language": "Markdown", "files": 1, "bytes": 4, "share_percent": 16.7},
+            ]
 
             inventory = repo_inventory.build_inventory(root)
             json_text = repo_inventory.render_json(inventory)
             data = json.loads(json_text)
             items = data["deployment_and_ci"]
             self.assertEqual(data["summary"]["files_scanned"], len(expected) + len(ordinary))
+            self.assertEqual(data["language_distribution"], languages)
             self.assertEqual(len(items), len(expected))
             self.assertEqual(
                 {item["path"]: (item["category"], item["evidence"]) for item in items},
                 {path: ("deployment", reason) for path, reason in expected.items()},
             )
             markdown = repo_inventory.render_markdown(inventory)
+            for row in languages:
+                self.assertIn(
+                    f"| {row['language']} | {row['files']} | {row['bytes']} | {row['share_percent']:.1f}% |",
+                    markdown,
+                )
             section = markdown.split("## Deployment and CI\n", 1)[1].split("\n## Tests", 1)[0]
             for path, reason in expected.items():
                 self.assertEqual(section.count(f"| {path} | deployment | {reason} |"), 1)

@@ -60,6 +60,7 @@ LANGUAGE_EXTENSIONS: Mapping[str, str] = {
     ".asciidoc": "AsciiDoc",
     ".astro": "Astro",
     ".bash": "Shell",
+    ".bicep": "Bicep",
     ".c": "C",
     ".cc": "C++",
     ".cjs": "JavaScript",
