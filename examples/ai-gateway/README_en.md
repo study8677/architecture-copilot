@@ -14,7 +14,7 @@ python3 examples/ai-gateway/main.py
 python3 -m unittest discover -s tests -p 'test_gateway_example.py' -v
 ```
 
-The inventory identifies `main.py` as a possible entry point. The replay prints the scenario, policy, attempts, final status and visible text. The last command runs [five tests](../../tests/test_gateway_example.py). Compare these four lines.
+The inventory identifies `main.py` as a possible entry point. The replay prints the scenario, policy, attempts, final status and visible text. The last command runs [the regression tests](../../tests/test_gateway_example.py). Compare these four lines.
 
 ```text
 no-reply     legacy  A>B complete    'Blue sky'
@@ -41,8 +41,8 @@ main -> CASES -> replay -> A -> [B] -> Trace -> terminal
 
 | Confidence | Evidence | Consequence |
 |---|---|---|
-| Observed | `main.py:15-21` defines inputs. Lines 28–34 append chunks across attempts and return on any `done` event | The legacy `partial` trace marks a mixed answer complete |
-| Observed | `main.py:37-44` checks visible text and timeouts. Only an explicit rejection before output permits a switch | `rejected` completes on B. Two rejections end with an unavailable response |
+| Observed | In `replay`, each attempt appends chunks to `visible` and any `done` event ends the replay | The legacy `partial` trace marks a mixed answer complete |
+| Observed | The guarded branch in `replay` checks `visible` before testing for a timeout. Only explicit rejection before output permits a switch | `rejected` completes on B. Two rejections end with an unavailable response |
 | Inferred | In `no-reply`, the legacy policy attempts both A and B. A may have accepted the request | Extra costs are possible. Compare the request IDs with provider acceptance records and usage |
 | Unknown | The replay has no client, transport, invoice or deployment configuration | The frequency of interruptions, actual charges and client retries remain unknown |
 
