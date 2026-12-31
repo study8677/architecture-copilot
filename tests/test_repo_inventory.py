@@ -1896,6 +1896,40 @@ class RepositoryInventoryTests(unittest.TestCase):
             self.assertEqual(report, repo_inventory.render_json(repeated))
             self.assertEqual(markdown, repo_inventory.render_markdown(repeated))
 
+    def test_language_distribution_counts_fortran_files(self):
+        for python_bytes in (15, 40):
+            with self.subTest(python_bytes=python_bytes), tempfile.TemporaryDirectory() as directory:
+                root = Path(directory)
+                write_file(root, "main.f90", "x" * 10)
+                write_file(root, "src/solver.F90", "x" * 20)
+                write_file(root, "app.py", "x" * python_bytes)
+                write_file(root, "main.f901", "x" * 5)
+                write_file(root, "main.f90.bak", "x" * 7)
+                write_file(root, "src/solver.F90.example", "x" * 9)
+                write_file(root, "node_modules/generated.f90", "x" * 50)
+                write_file(root, "vendor/generated.F90", "x" * 60)
+
+                inventory = repo_inventory.build_inventory(root)
+                self.assertEqual(inventory["summary"]["files_scanned"], 6)
+                self.assertEqual(
+                    json.loads(repo_inventory.render_json(inventory))["language_distribution"],
+                    [
+                        {"language": "Fortran", "files": 2, "bytes": 30, "share_percent": 66.7},
+                        {"language": "Python", "files": 1, "bytes": python_bytes, "share_percent": 33.3},
+                    ],
+                )
+                markdown = repo_inventory.render_markdown(inventory)
+                section = markdown.split("## Language distribution\n", 1)[1].split("\n## ", 1)[0]
+                self.assertEqual(
+                    [line for line in section.splitlines() if line.startswith("|")],
+                    [
+                        "| Language | Files | Bytes | Share of recognized files |",
+                        "| --- | --- | --- | --- |",
+                        "| Fortran | 2 | 30 | 66.7% |",
+                        f"| Python | 1 | {python_bytes} | 33.3% |",
+                    ],
+                )
+
     def test_language_distribution_counts_julia_files(self):
         with tempfile.TemporaryDirectory() as temporary_directory:
             root = Path(temporary_directory)

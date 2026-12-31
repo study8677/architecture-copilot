@@ -77,6 +77,7 @@ LANGUAGE_EXTENSIONS: Mapping[str, str] = {
     ".erl": "Erlang",
     ".ex": "Elixir",
     ".exs": "Elixir",
+    ".f90": "Fortran",
     ".fish": "Shell",
     ".fs": "F#",
     ".fsi": "F#",
