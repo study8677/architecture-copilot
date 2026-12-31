@@ -1638,6 +1638,31 @@ class RepositoryInventoryTests(unittest.TestCase):
             ])
             self.assertLessEqual(relative.call_count, 2 * len(scan.files) + len(manifests))
 
+    def test_flutter_entry_candidates_require_a_project_pubspec(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            for path in (
+                "pubspec.yaml", "lib/main.dart", "test/main.dart", "lib/sub/main.dart",
+                "apps/demo/pubspec.yaml", "apps/demo/lib/main.dart", "apps/other/lib/main.dart",
+                "node_modules/demo/pubspec.yaml", "node_modules/demo/lib/main.dart",
+            ):
+                write_file(root, path)
+
+            inventory = repo_inventory.build_inventory(root)
+            evidence = "conventional Dart/Flutter lib/main.dart alongside pubspec.yaml"
+            expected = [
+                {"path": "apps/demo/lib/main.dart", "evidence": evidence},
+                {"path": "lib/main.dart", "evidence": evidence},
+            ]
+            report = repo_inventory.render_json(inventory)
+            self.assertEqual(json.loads(report)["entry_candidates"], expected)
+            markdown = repo_inventory.render_markdown(inventory)
+            for item in expected:
+                self.assertIn(f"| {item['path']} | {evidence} |", markdown)
+            repeated = repo_inventory.build_inventory(root)
+            self.assertEqual(report, repo_inventory.render_json(repeated))
+            self.assertEqual(markdown, repo_inventory.render_markdown(repeated))
+
     def test_entry_scan_without_package_manifest_avoids_file_index(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
