@@ -2603,6 +2603,42 @@ class RepositoryInventoryTests(unittest.TestCase):
         self.assertIn("api/wrangler.jsonc", evidence_paths(data, "deployment_and_ci"))
         self.assertIn("| JSONC | 4 | 32 | 66.7% |", markdown)
 
+    def test_language_distribution_counts_hcl_excluding_terraform_lockfile(self):
+        files = [
+            ("packer.pkr.hcl", 10),
+            ("deploy/service.HCL", 20),
+            ("infra/main.tf", 15),
+            (".terraform.lock.hcl", 40),
+            ("packer.pkr.hcl.bak", 50),
+            ("configs/notes.hcl.example", 60),
+            ("node_modules/vendor/mod.hcl", 70),
+        ]
+        outputs = []
+        for order in (files, reversed(files)):
+            with tempfile.TemporaryDirectory() as directory:
+                root = Path(directory)
+                for path, size in order:
+                    write_file(root, path, "x" * size)
+
+                inventory = repo_inventory.build_inventory(root)
+                inventory["root"] = "."
+                outputs.append(
+                    (repo_inventory.render_json(inventory), repo_inventory.render_markdown(inventory))
+                )
+
+        self.assertEqual(outputs[0], outputs[1])
+        rendered_json, markdown = outputs[0]
+        data = json.loads(rendered_json)
+        self.assertEqual(
+            data["language_distribution"],
+            [
+                {"language": "HCL", "files": 2, "bytes": 30, "share_percent": 66.7},
+                {"language": "Terraform", "files": 1, "bytes": 15, "share_percent": 33.3},
+            ],
+        )
+        self.assertIn(".terraform.lock.hcl", evidence_paths(data, "lockfiles"))
+        self.assertIn("| HCL | 2 | 30 | 66.7% |", markdown)
+
     def test_language_distribution_counts_cuda_files(self):
         with tempfile.TemporaryDirectory() as temporary_directory:
             root = Path(temporary_directory)
