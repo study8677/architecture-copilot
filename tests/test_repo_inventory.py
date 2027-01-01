@@ -2682,6 +2682,35 @@ class RepositoryInventoryTests(unittest.TestCase):
             "| Python | 1 | 13 | 33.3% |",
         ])
 
+    def test_language_distribution_counts_named_racket_files(self):
+        files = [
+            ("main.rkt", 4),
+            ("lib/parser.RKT", 8),
+            ("analysis.R", 6),
+            ("app.rb", 10),
+            (".rkt", 3),
+            ("app.rkt.bak", 5),
+            ("vendor/generated.rkt", 29),
+            ("node_modules/pkg/demo.RKT", 31),
+        ]
+        rendered_json, markdown = assert_inventory_order_independent(self, files)
+        data = json.loads(rendered_json)
+        self.assertEqual(data["summary"]["files_scanned"], 6)
+        self.assertEqual(data["ignored_directories"], ["node_modules", "vendor"])
+        self.assertEqual(data["language_distribution"], [
+            {"language": "Racket", "files": 2, "bytes": 12, "share_percent": 50.0},
+            {"language": "Ruby", "files": 1, "bytes": 10, "share_percent": 25.0},
+            {"language": "R", "files": 1, "bytes": 6, "share_percent": 25.0},
+        ])
+        section = markdown.split("## Language distribution\n", 1)[1].split("\n## ", 1)[0]
+        self.assertEqual([line for line in section.splitlines() if line.startswith("|")], [
+            "| Language | Files | Bytes | Share of recognized files |",
+            "| --- | --- | --- | --- |",
+            "| Racket | 2 | 12 | 50.0% |",
+            "| Ruby | 1 | 10 | 25.0% |",
+            "| R | 1 | 6 | 25.0% |",
+        ])
+
     def test_language_distribution_counts_justfile_recipes(self):
         files = [
             ("Justfile", 2),
