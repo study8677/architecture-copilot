@@ -4554,6 +4554,28 @@ print(json.dumps({
         self.assertIn("| Gleam | 2 | 30 | 66.7% |", markdown)
         self.assertIn("| Erlang | 1 | 90 | 33.3% |", markdown)
 
+    def test_recognizes_astro_homepage_entry_candidate(self):
+        files = [
+            ("src/pages/index.astro", 20),
+            ("web/src/pages/INDEX.ASTRO", 24),
+            ("src/pages/about.astro", 15),
+            ("src/components/index.astro", 15),
+            ("src/pages/index.astro.bak", 10),
+            ("node_modules/src/pages/index.astro", 10),
+            (".git/src/pages/index.astro", 10),
+        ]
+        rendered_json, markdown = assert_inventory_order_independent(self, files)
+        inventory = json.loads(rendered_json)
+        self.assertEqual(
+            [(item["path"], item["evidence"]) for item in inventory["entry_candidates"]],
+            [
+                ("src/pages/index.astro", "framework web route entry"),
+                ("web/src/pages/INDEX.ASTRO", "framework web route entry"),
+            ],
+        )
+        self.assertIn("| src/pages/index.astro | framework web route entry |", markdown)
+        self.assertIn("| web/src/pages/INDEX.ASTRO | framework web route entry |", markdown)
+
     def test_recognizes_named_luarocks_rockspec_manifest_evidence(self):
         files = [
             ("app-1.0-1.rockspec", 16),
