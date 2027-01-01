@@ -4554,6 +4554,38 @@ print(json.dumps({
         self.assertIn("| Gleam | 2 | 30 | 66.7% |", markdown)
         self.assertIn("| Erlang | 1 | 90 | 33.3% |", markdown)
 
+    def test_recognizes_avro_avsc_schema_files(self):
+        files = [
+            ("events/Order.avsc", 40),
+            ("contracts/V2.AVSC", 50),
+            ("schema.prisma", 60),
+            ("models/user.dbml", 30),
+            (".avsc", 10),
+            ("events/Order.avsc.bak", 10),
+            ("events/Order.avscx", 10),
+            ("node_modules/Order.avsc", 10),
+            (".git/Order.avsc", 10),
+        ]
+        rendered_json, markdown = assert_inventory_order_independent(self, files)
+        inventory = json.loads(rendered_json)
+        self.assertEqual(
+            [(item["path"], item["evidence"]) for item in inventory["data_and_migrations"]],
+            [
+                ("contracts/V2.AVSC", "database, schema, or migration file extension"),
+                ("events/Order.avsc", "database, schema, or migration file extension"),
+                ("models/user.dbml", "database, schema, or migration file extension"),
+                ("schema.prisma", "Prisma data schema"),
+            ],
+        )
+        self.assertIn(
+            "| events/Order.avsc | file | database, schema, or migration file extension |",
+            markdown,
+        )
+        self.assertIn(
+            "| contracts/V2.AVSC | file | database, schema, or migration file extension |",
+            markdown,
+        )
+
     def test_recognizes_named_luarocks_rockspec_manifest_evidence(self):
         files = [
             ("app-1.0-1.rockspec", 16),
