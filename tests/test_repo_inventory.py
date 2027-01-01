@@ -4998,6 +4998,25 @@ print(json.dumps({
         self.assertEqual(data["lockfiles"], [{"path": "nimble.lock", "ecosystem": "Nimble"}, {"path": "packages/library/nimble.lock", "ecosystem": "Nimble"}])
         section = markdown.split("## Manifests and lockfiles", 1)[1].split("## Entry candidates", 1)[0]
         self.assertEqual([line for line in section.splitlines() if line.startswith("|")], ["| Path | Kind | Ecosystem |", "| --- | --- | --- |", "| demo.nimble | manifest | Nimble |", "| packages/library/library.NIMBLE | manifest | Nimble |", "| pyproject.toml | manifest | Python |", "| nimble.lock | lockfile | Nimble |", "| packages/library/nimble.lock | lockfile | Nimble |"])
+    def test_dub_recipes_and_selections_lockfile(self):
+        files = [
+            ("dub.json", 10),
+            ("dub.sdl", 10),
+            ("dub.selections.json", 10),
+            ("dub.json.bak", 10),
+            ("my-dub.json", 10),
+            ("dub.selections.json.example", 10),
+            ("vendor/dub.json", 10),
+            ("vendor/dub.selections.json", 10),
+            ("node_modules/dub.sdl", 10),
+            ("node_modules/dub.selections.json", 10),
+        ]
+        rendered_json, markdown = assert_inventory_order_independent(self, files)
+        data = json.loads(rendered_json)
+        self.assertEqual(data["manifests"], [{"path": "dub.json", "ecosystem": "DUB"}, {"path": "dub.sdl", "ecosystem": "DUB"}])
+        self.assertEqual(data["lockfiles"], [{"path": "dub.selections.json", "ecosystem": "DUB"}])
+        section = markdown.split("## Manifests and lockfiles", 1)[1].split("## Entry candidates", 1)[0]
+        self.assertEqual([line for line in section.splitlines() if line.startswith("|")], ["| Path | Kind | Ecosystem |", "| --- | --- | --- |", "| dub.json | manifest | DUB |", "| dub.sdl | manifest | DUB |", "| dub.selections.json | lockfile | DUB |"])
     def test_elm_json_manifests_are_dependency_evidence(self):
         with tempfile.TemporaryDirectory() as temporary_directory:
             root = Path(temporary_directory)
