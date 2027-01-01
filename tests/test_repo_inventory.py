@@ -1023,6 +1023,44 @@ class RepositoryInventoryTests(unittest.TestCase):
                 self.assertNotIn(f"| {path} | manifest |", markdown)
                 self.assertNotIn(f"| {path} | lockfile |", markdown)
 
+    def test_named_cabal_manifests_in_json_and_markdown(self):
+        paths = [
+            "demo.cabal", "lib/Utils.CABAL", "stack.yaml.lock", "src/Main.hs",
+            ".cabal", "lib/demo.cabal.bak", "cabal.project", "notcabal",
+            "node_modules/vendor/ignored.cabal",
+        ]
+        outputs = []
+        for order in (paths, reversed(paths)):
+            with tempfile.TemporaryDirectory() as directory:
+                root = Path(directory)
+                for path in order:
+                    write_file(root, path, "data")
+                inventory = repo_inventory.build_inventory(root)
+                inventory["root"] = "."
+                outputs.append(
+                    (repo_inventory.render_json(inventory), repo_inventory.render_markdown(inventory))
+                )
+
+        self.assertEqual(outputs[0], outputs[1])
+        rendered_json, markdown = outputs[0]
+        data = json.loads(rendered_json)
+        self.assertEqual(data["manifests"], [
+            {"path": "demo.cabal", "ecosystem": "Haskell Cabal"},
+            {"path": "lib/Utils.CABAL", "ecosystem": "Haskell Cabal"},
+        ])
+        self.assertEqual(data["lockfiles"], [{"path": "stack.yaml.lock", "ecosystem": "Haskell Stack"}])
+        self.assertEqual(data["language_distribution"], [
+            {"language": "Haskell", "files": 1, "bytes": 4, "share_percent": 100.0},
+        ])
+        self.assertEqual(
+            [line for line in markdown.splitlines() if "| manifest |" in line or "| lockfile |" in line],
+            [
+                "| demo.cabal | manifest | Haskell Cabal |",
+                "| lib/Utils.CABAL | manifest | Haskell Cabal |",
+                "| stack.yaml.lock | lockfile | Haskell Stack |",
+            ],
+        )
+
     def test_go_workspace_manifests_in_json_and_markdown(self):
         manifests = {"go.work", "nested/go.work", "app/go.mod", "lib/go.mod"}
         lockfiles = {
