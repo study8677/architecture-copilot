@@ -5378,5 +5378,43 @@ class InventoryBoundaryTests(unittest.TestCase):
         self.assertEqual(by_language["PHP"]["files"], len(counted_php))
         self.assertEqual(by_language["PHP"]["bytes"], 16 * len(counted_php))
 
+    def test_rspec_configuration_filenames_are_test_evidence(self):
+        configs = {".rspec", "apps/api/.rspec", "legacy/.RSPEC", "spec/.rspec"}
+        ordinary = {
+            ".rspec.bak", ".rspec.example", ".rspec~", "rspec.json", "my.rspec",
+            "node_modules/pkg/.rspec", ".git/.rspec",
+        }
+        ruby_specs = {"lib/user_spec.rb", "spec/models/user_spec.rb"}
+        expected = {
+            **{path: "test framework configuration" for path in configs},
+            "lib/user_spec.rb": "test filename pattern",
+            "spec/models/user_spec.rb": "file under test directory",
+            "spec": "test directory name",
+        }
+        for order in (sorted(configs | ordinary | ruby_specs), sorted(configs | ordinary | ruby_specs, reverse=True)):
+            with self.subTest(reversed=order[0] > order[-1]), tempfile.TemporaryDirectory() as directory:
+                root = Path(directory)
+                for path in order:
+                    write_file(root, path)
+
+                inventory = repo_inventory.build_inventory(root)
+                self.assertEqual(
+                    {
+                        item["path"]: item["evidence"]
+                        for item in inventory["tests"]
+                        if item["path"] in expected
+                    },
+                    expected,
+                )
+                for path in ordinary:
+                    self.assertNotIn(path, {item["path"] for item in inventory["tests"]})
+
+                data = json.loads(repo_inventory.render_json(inventory))
+                markdown = repo_inventory.render_markdown(inventory)
+                for path in configs:
+                    self.assertIn(f"| {path} | file | test framework configuration |", markdown)
+                self.assertEqual(data["tests"], inventory["tests"])
+                self.assertEqual(markdown, repo_inventory.render_markdown(repo_inventory.build_inventory(root)))
+
 if __name__ == "__main__":
     unittest.main()
