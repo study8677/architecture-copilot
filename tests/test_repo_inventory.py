@@ -5441,5 +5441,51 @@ class InventoryBoundaryTests(unittest.TestCase):
         self.assertEqual(by_language["PHP"]["files"], len(counted_php))
         self.assertEqual(by_language["PHP"]["bytes"], 16 * len(counted_php))
 
+    def test_gherkin_feature_files_are_test_filename_evidence(self):
+        pattern = "test filename pattern"
+        under_tests = "file under test directory"
+        positives = {
+            "features/Login.feature": pattern,
+            "src/nested/CART.FEATURE": pattern,
+            "Login.feature": pattern,
+            "tests/Login.feature": under_tests,
+            "specs/Login.feature": under_tests,
+            "features/test_checkout.py": pattern,
+        }
+        directories = {
+            "tests": ("directory", "test directory name"),
+            "specs": ("directory", "test directory name"),
+        }
+        excluded = {
+            ".feature", "features/.feature", "features/Login.feature.bak",
+            "features/Login.feature.orig", "features/Login.feature.example",
+            "features/Login.feature.md", "features/myfeature.txt", "feature",
+            "node_modules/pkg/features/Login.feature", ".git/features/Login.feature",
+        }
+        files = [(path, 16) for path in sorted(set(positives) | excluded)]
+        rendered_json, markdown = assert_inventory_order_independent(self, files)
+        data = json.loads(rendered_json)
+        evidence = {
+            item["path"]: (item["type"], item["evidence"])
+            for item in data["tests"]
+        }
+        expected = {
+            **directories,
+            **{path: ("file", reason) for path, reason in positives.items()},
+        }
+        self.assertEqual(expected, {path: evidence[path] for path in expected})
+        self.assertEqual(set(evidence), set(expected))
+        for path, (kind, reason) in expected.items():
+            self.assertIn(f"| {path} | {kind} | {reason} |", markdown)
+        for path in excluded:
+            self.assertNotIn(path, evidence)
+        self.assertEqual(
+            {row["language"] for row in data["language_distribution"]},
+            {"Python", "Markdown"},
+        )
+        by_language = {row["language"]: row for row in data["language_distribution"]}
+        self.assertEqual(by_language["Python"]["files"], 1)
+        self.assertEqual(by_language["Python"]["bytes"], 16)
+
 if __name__ == "__main__":
     unittest.main()
