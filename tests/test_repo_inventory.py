@@ -2638,6 +2638,7 @@ class RepositoryInventoryTests(unittest.TestCase):
         )
         self.assertIn(".terraform.lock.hcl", evidence_paths(data, "lockfiles"))
         self.assertIn("| HCL | 2 | 30 | 66.7% |", markdown)
+        self.assertIn("| Terraform | 1 | 15 | 33.3% |", markdown)
 
     def test_language_distribution_counts_cuda_files(self):
         with tempfile.TemporaryDirectory() as temporary_directory:
