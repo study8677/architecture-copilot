@@ -4570,6 +4570,34 @@ class InventoryBoundaryTests(unittest.TestCase):
         self.assertIn("Stylus", md_out)
         self.assertEqual(md_out, repo_inventory.render_markdown(repo_inventory.build_inventory(self.root)))
 
+    def test_named_rmd_project_documents_are_documentation_evidence(self):
+        named = {
+            "README.Rmd", "Readme.en.RMD", "guide/Design.Rmd",
+            "pkg/CHANGELOG.rmd", "src/SECURITY.RMD",
+        }
+        ordinary = {
+            "analysis.Rmd", "notebook/plot.Rmd", "README.Rmd.bak",
+            "README.rmd.orig", "README.Rmd.example", "myREADME.Rmd",
+            "README.Rmdx", "node_modules/pkg/README.Rmd", ".git/README.Rmd",
+        }
+        reason = "well-known project documentation filename"
+        expected = {path: reason for path in named}
+        for order in (sorted(named | ordinary), sorted(named | ordinary, reverse=True)):
+            with self.subTest(reversed=order[0] > order[-1]), tempfile.TemporaryDirectory() as directory:
+                root = Path(directory)
+                for path in order:
+                    write_file(root, path)
+
+                inventory = repo_inventory.build_inventory(root)
+                evidence = {item["path"]: item["evidence"] for item in inventory["documentation"]}
+                self.assertEqual(evidence, expected)
+
+                data = json.loads(repo_inventory.render_json(inventory))
+                markdown = repo_inventory.render_markdown(inventory)
+                self.assertEqual(data["documentation"], inventory["documentation"])
+                for path in named:
+                    self.assertIn(f"| {path} | file | {reason} |", markdown)
+                self.assertEqual(markdown, repo_inventory.render_markdown(repo_inventory.build_inventory(root)))
 
 if __name__ == "__main__":
     unittest.main()
