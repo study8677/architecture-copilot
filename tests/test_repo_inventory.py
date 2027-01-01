@@ -4315,6 +4315,60 @@ print(json.dumps({
             self.assertEqual(markdown, repo_inventory.render_markdown(repeated))
 
 
+    def test_elm_json_manifests_are_dependency_evidence(self):
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            root = Path(temporary_directory)
+            # Two valid Elm project manifests (root and a nested case variant)
+            # plus a Node.js control manifest.
+            write_file(root, "elm.json", json.dumps({"type": "application", "dependencies": {"direct": {}}}))
+            write_file(root, "frontend/Elm.JSON", json.dumps({"type": "package", "name": "fixture/ui"}))
+            write_file(root, "package.json", json.dumps({"name": "fixture"}))
+            # Backups, near-matches, and ignored directories are not Elm manifest evidence.
+            write_file(root, "elm.json.bak", "{}")
+            write_file(root, "frontend/elm.json.example", "{}")
+            write_file(root, "myelm.json", "{}")
+            write_file(root, "elm.json5", "{}")
+            write_file(root, "elm.json.orig", "{}")
+            write_file(root, "docs/elm.json.md", "# Elm project\n")
+            write_file(root, ".git/elm.json", "{}")
+            write_file(root, "node_modules/elm.json", "{}")
+
+            inventory = repo_inventory.build_inventory(root)
+            manifests = [(item["path"], item["ecosystem"]) for item in inventory["manifests"]]
+            self.assertEqual(
+                manifests,
+                [
+                    ("elm.json", "Elm"),
+                    ("frontend/Elm.JSON", "Elm"),
+                    ("package.json", "Node.js"),
+                ],
+            )
+            self.assertEqual(evidence_paths(inventory, "lockfiles"), set())
+
+            # The Elm manifests keep counting toward the JSON language statistics.
+            languages = {item["language"]: item for item in inventory["language_distribution"]}
+            self.assertEqual(languages["JSON"]["files"], 4)
+            self.assertEqual(inventory, json.loads(repo_inventory.render_json(inventory)))
+
+            markdown = repo_inventory.render_markdown(inventory)
+            rows = [line for line in markdown.splitlines() if " | manifest | " in line]
+            self.assertEqual(
+                rows,
+                [
+                    "| elm.json | manifest | Elm |",
+                    "| frontend/Elm.JSON | manifest | Elm |",
+                    "| package.json | manifest | Node.js |",
+                ],
+            )
+
+            repeated = repo_inventory.build_inventory(root)
+            self.assertEqual(
+                repo_inventory.render_json(inventory),
+                repo_inventory.render_json(repeated),
+            )
+            self.assertEqual(markdown, repo_inventory.render_markdown(repeated))
+
+
 class InventoryBoundaryTests(unittest.TestCase):
     def setUp(self):
         temp = tempfile.TemporaryDirectory()

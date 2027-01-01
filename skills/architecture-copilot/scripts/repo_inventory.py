@@ -170,6 +170,7 @@ MANIFEST_FILES: Mapping[str, str] = {
     "deps.edn": "Clojure",
     "directory.packages.props": ".NET",
     "dotnet-tools.json": ".NET",
+    "elm.json": "Elm",
     "environment.yml": "Python",
     "environment.yaml": "Python",
     "flake.nix": "Nix",
