@@ -173,6 +173,8 @@ MANIFEST_FILES: Mapping[str, str] = {
     "build.gradle": "Gradle",
     "build.gradle.kts": "Gradle",
     "build.sbt": "sbt",
+    "dub.json": "DUB",
+    "dub.sdl": "DUB",
     "build.zig.zon": "Zig",
     "cargo.toml": "Rust",
     "cmakelists.txt": "C/C++",
@@ -216,6 +218,7 @@ MANIFEST_FILES: Mapping[str, str] = {
 }
 
 LOCK_FILES: Mapping[str, str] = {
+    "dub.selections.json": "DUB",
     ".terraform.lock.hcl": "Terraform",
     "bun.lock": "Bun",
     "bun.lockb": "Bun",
