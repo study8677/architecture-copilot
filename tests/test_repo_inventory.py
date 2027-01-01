@@ -4633,6 +4633,56 @@ class InventoryBoundaryTests(unittest.TestCase):
                 for path in named:
                     self.assertIn(f"| {path} | file | {reason} |", markdown)
                 self.assertEqual(markdown, repo_inventory.render_markdown(repo_inventory.build_inventory(root)))
+    def test_cloudbuild_json_is_deployment_platform_configuration(self):
+        configs = {
+            "cloudbuild.json", "apps/api/cloudbuild.json", "legacy/CLOUDBUILD.JSON",
+            "cloudbuild.yaml", "ci/cloudbuild.yml",
+        }
+        ordinary = {
+            "cloudbuild.json.bak", "cloudbuild.json.orig", "cloudbuild.example.json",
+            "my-cloudbuild.json", "infra/cloudbuild.jsonc", "node_modules/pkg/cloudbuild.json",
+            ".git/cloudbuild.json",
+        }
+        unrelated_infra_json = {"infra/policy.json", "infra/settings.json"}
+        reason = "deployment platform configuration"
+        expected = {
+            **{path: reason for path in configs},
+            **{path: "configuration under infrastructure directory" for path in unrelated_infra_json},
+        }
+        for order in (sorted(configs | ordinary | unrelated_infra_json), sorted(configs | ordinary | unrelated_infra_json, reverse=True)):
+            with self.subTest(reversed=order[0] > order[-1]), tempfile.TemporaryDirectory() as directory:
+                root = Path(directory)
+                for path in order:
+                    write_file(root, path, "{}")
+
+                inventory = repo_inventory.build_inventory(root)
+                evidence = {
+                    item["path"]: (item["category"], item["evidence"])
+                    for item in inventory["deployment_and_ci"]
+                }
+                self.assertEqual({path: ("deployment", reason) for path in configs}, {path: evidence[path] for path in configs})
+                self.assertEqual(
+                    {path: ("deployment", "configuration under infrastructure directory") for path in unrelated_infra_json},
+                    {path: evidence[path] for path in unrelated_infra_json},
+                )
+                for path in ordinary:
+                    self.assertNotIn(path, evidence)
+
+                data = json.loads(repo_inventory.render_json(inventory))
+                markdown = repo_inventory.render_markdown(inventory)
+                self.assertEqual(data["deployment_and_ci"], inventory["deployment_and_ci"])
+                for path, item_reason in expected.items():
+                    self.assertIn(f"| {path} | deployment | {item_reason} |", markdown)
+                json_files = [
+                    path for path in order
+                    if path.endswith((".json", ".JSON"))
+                    and not any(part in repo_inventory.IGNORED_DIRECTORY_NAMES for part in Path(path).parts[:-1])
+                ]
+                self.assertEqual(
+                    {row["language"]: row["files"] for row in data["language_distribution"]}["JSON"],
+                    len(json_files),
+                )
+                self.assertEqual(markdown, repo_inventory.render_markdown(repo_inventory.build_inventory(root)))
 
 if __name__ == "__main__":
     unittest.main()
