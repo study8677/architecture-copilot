@@ -331,6 +331,8 @@ TEST_CONFIG_NAMES: set[str] = {
     ".mocharc.yml",
     ".pytest.ini",
     ".pytest.toml",
+    "codeception.dist.yml",
+    "codeception.yml",
     "conftest.py",
     "cypress.config.cjs",
     "cypress.config.cts",
