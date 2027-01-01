@@ -4554,6 +4554,28 @@ print(json.dumps({
         self.assertIn("| Gleam | 2 | 30 | 66.7% |", markdown)
         self.assertIn("| Erlang | 1 | 90 | 33.3% |", markdown)
 
+    def test_counts_named_luau_files_separately_from_lua(self):
+        files = [
+            ("src/game.luau", 10),
+            ("scripts/UTIL.LUAU", 20),
+            ("src/core.lua", 90),
+            (".luau", 5),
+            ("src/game.luau.bak", 5),
+            ("node_modules/dep.luau", 5),
+            (".git/cache.luau", 5),
+        ]
+        rendered_json, markdown = assert_inventory_order_independent(self, files)
+        inventory = json.loads(rendered_json)
+        self.assertEqual(
+            inventory["language_distribution"],
+            [
+                {"language": "Luau", "files": 2, "bytes": 30, "share_percent": 66.7},
+                {"language": "Lua", "files": 1, "bytes": 90, "share_percent": 33.3},
+            ],
+        )
+        self.assertIn("| Luau | 2 | 30 | 66.7% |", markdown)
+        self.assertIn("| Lua | 1 | 90 | 33.3% |", markdown)
+
     def test_recognizes_named_luarocks_rockspec_manifest_evidence(self):
         files = [
             ("app-1.0-1.rockspec", 16),
