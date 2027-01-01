@@ -438,6 +438,39 @@ class RepositoryInventoryTests(unittest.TestCase):
             [f"| {path} | {reason} |" for path, reason in expected],
         )
 
+    def test_javascript_and_typescript_index_module_candidates(self):
+        js = "common JavaScript entry filename"
+        ts = "common TypeScript entry filename"
+        expected = [
+            ("index.cjs", js),
+            ("index.cts", ts),
+            ("index.html", "web application document entry"),
+            ("index.js", js),
+            ("index.mjs", js),
+            ("index.mts", ts),
+            ("index.ts", ts),
+            ("src/Index.MJS", js),
+            ("web/index.cts", ts),
+        ]
+        ignored = (
+            "index.mjs.bak",
+            "lib/index.mjs",
+            "node_modules/index.cts",
+            "src/notindex.mts",
+        )
+        rendered_json, markdown = assert_inventory_order_independent(
+            self, [(path, 1) for path in [path for path, _ in expected] + list(ignored)]
+        )
+        self.assertEqual(
+            [(item["path"], item["evidence"]) for item in json.loads(rendered_json)["entry_candidates"]],
+            expected,
+        )
+        section = markdown.split("## Entry candidates\n", 1)[1].split("\n## ", 1)[0]
+        self.assertEqual(
+            section.strip().splitlines()[2:],
+            [f"| {path} | {evidence} |" for path, evidence in expected],
+        )
+
     def test_cargo_bin_layout_requires_a_root_manifest(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
