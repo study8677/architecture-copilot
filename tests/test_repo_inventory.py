@@ -5026,5 +5026,37 @@ class InventoryBoundaryTests(unittest.TestCase):
         self.assertEqual(by_language["HTML"]["files"], len(html_files))
         self.assertEqual(by_language["HTML"]["bytes"], 16 * len(html_files))
 
+    def test_backup_and_orig_suffixes_are_not_test_filename_evidence(self):
+        pattern = "test filename pattern"
+        under_tests = "file under test directory"
+        config = "test framework configuration"
+        positives = {
+            "src/test_auth.py": pattern,
+            "lib/cart.test.ts": pattern,
+            "api/user.spec.js": pattern,
+            "tests/CartTest.php": under_tests,
+            "pytest.ini": config,
+            "tests/conftest.py": config,
+            "tests/test_sample.py": under_tests,
+            # Test-directory evidence takes precedence, so a backup there stays classified by directory.
+            "tests/test_sample.py.orig": under_tests,
+        }
+        backups = {
+            "src/test_auth.py.bak", "lib/cart.test.ts.orig", "api/user.spec.js.BAK",
+            "src/test_auth.py.ORIG", "pytest.ini.bak",
+        }
+        files = [(path, 16) for path in sorted(set(positives) | backups)]
+        rendered_json, markdown = assert_inventory_order_independent(self, files)
+        data = json.loads(rendered_json)
+        evidence = {item["path"]: item["evidence"] for item in data["tests"]}
+        self.assertEqual(positives, {path: evidence[path] for path in positives})
+        for path in backups:
+            self.assertNotIn(path, evidence)
+        for path, reason in positives.items():
+            self.assertIn(f"| {path} | file | {reason} |", markdown)
+        tests_section = markdown.split("## Tests\n", 1)[1].split("\n## Documentation", 1)[0]
+        for path in backups:
+            self.assertNotIn(f"| {path} | file |", tests_section)
+
 if __name__ == "__main__":
     unittest.main()
