@@ -1786,6 +1786,7 @@ class RepositoryInventoryTests(unittest.TestCase):
             ("cpanfile.snapshot", 30),
             ("app/CPANFILE.SNAPSHOT", 40),
             ("src/module.pl", 50),
+            ("services/CPANFILE", 120),
             ("lib/Module.pm", 60),
             ("cpanfile.bak", 70),
             ("mycpanfile", 80),
@@ -1804,6 +1805,7 @@ class RepositoryInventoryTests(unittest.TestCase):
             [
                 {"path": "cpanfile", "ecosystem": "Perl"},
                 {"path": "lib/cpanfile", "ecosystem": "Perl"},
+                {"path": "services/CPANFILE", "ecosystem": "Perl"},
             ],
         )
 
@@ -1838,6 +1840,7 @@ class RepositoryInventoryTests(unittest.TestCase):
                 "| --- | --- | --- |",
                 "| cpanfile | manifest | Perl |",
                 "| lib/cpanfile | manifest | Perl |",
+                "| services/CPANFILE | manifest | Perl |",
                 "| app/CPANFILE.SNAPSHOT | lockfile | Perl |",
                 "| cpanfile.snapshot | lockfile | Perl |",
             ],
@@ -1850,8 +1853,7 @@ class RepositoryInventoryTests(unittest.TestCase):
             "node_modules/cpanfile",
             "build/cpanfile.snapshot",
         ):
-            self.assertNotIn(f"| {path} | manifest |", markdown)
-            self.assertNotIn(f"| {path} | lockfile |", markdown)
+            self.assertNotIn(f"| {path} |", section)
     def test_exact_containerfile_names_are_container_build_evidence(self):
         with tempfile.TemporaryDirectory() as temporary_directory:
             root = Path(temporary_directory)
