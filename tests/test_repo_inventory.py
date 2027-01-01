@@ -39,6 +39,31 @@ def evidence_paths(inventory, key):
     return {item["path"] for item in inventory[key]}
 
 
+def normalized_inventory_outputs(root):
+    """Build an inventory for ``root`` and render it with the root normalized."""
+    inventory = repo_inventory.build_inventory(root)
+    inventory["root"] = "."
+    return repo_inventory.render_json(inventory), repo_inventory.render_markdown(inventory)
+
+
+def assert_inventory_order_independent(test_case, files):
+    """Build fresh fixtures forward and reversed and compare their full outputs.
+
+    ``files`` is a sequence of (relative path, size) pairs. Returns the shared
+    normalized (rendered_json, markdown) pair for feature-specific assertions.
+    """
+    outputs = []
+    for order in (list(files), list(reversed(list(files)))):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            for relative_path, size in order:
+                write_file(root, relative_path, "x" * size)
+            outputs.append(normalized_inventory_outputs(root))
+
+    test_case.assertEqual(outputs[0], outputs[1])
+    return outputs[0]
+
+
 class RepositoryInventoryTests(unittest.TestCase):
     def test_detects_repository_architecture_evidence(self):
         with tempfile.TemporaryDirectory() as temporary_directory:
@@ -2621,21 +2646,7 @@ class RepositoryInventoryTests(unittest.TestCase):
             ("settings.jsonc.bak", 100),
             ("node_modules/vendor/config.jsonc", 200),
         ]
-        outputs = []
-        for order in (files, reversed(files)):
-            with tempfile.TemporaryDirectory() as directory:
-                root = Path(directory)
-                for path, size in order:
-                    write_file(root, path, "x" * size)
-
-                inventory = repo_inventory.build_inventory(root)
-                inventory["root"] = "."
-                outputs.append(
-                    (repo_inventory.render_json(inventory), repo_inventory.render_markdown(inventory))
-                )
-
-        self.assertEqual(outputs[0], outputs[1])
-        rendered_json, markdown = outputs[0]
+        rendered_json, markdown = assert_inventory_order_independent(self, files)
         data = json.loads(rendered_json)
         self.assertEqual(
             data["language_distribution"],
@@ -2660,21 +2671,7 @@ class RepositoryInventoryTests(unittest.TestCase):
             ("configs/notes.hcl.example", 60),
             ("node_modules/vendor/mod.hcl", 70),
         ]
-        outputs = []
-        for order in (files, reversed(files)):
-            with tempfile.TemporaryDirectory() as directory:
-                root = Path(directory)
-                for path, size in order:
-                    write_file(root, path, "x" * size)
-
-                inventory = repo_inventory.build_inventory(root)
-                inventory["root"] = "."
-                outputs.append(
-                    (repo_inventory.render_json(inventory), repo_inventory.render_markdown(inventory))
-                )
-
-        self.assertEqual(outputs[0], outputs[1])
-        rendered_json, markdown = outputs[0]
+        rendered_json, markdown = assert_inventory_order_independent(self, files)
         data = json.loads(rendered_json)
         self.assertEqual(
             data["language_distribution"],
@@ -2686,6 +2683,42 @@ class RepositoryInventoryTests(unittest.TestCase):
         self.assertIn(".terraform.lock.hcl", evidence_paths(data, "lockfiles"))
         self.assertIn("| HCL | 2 | 30 | 66.7% |", markdown)
         self.assertIn("| Terraform | 1 | 15 | 33.3% |", markdown)
+
+    def test_inventory_order_comparison_helper_detects_differing_outputs(self):
+        files = [("src/main.py", 10), ("data.json", 20)]
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            for path, size in files:
+                write_file(root, path, "x" * size)
+
+            first = normalized_inventory_outputs(root)
+            # Repeated scans of the same fixture agree.
+            self.assertEqual(first, normalized_inventory_outputs(root))
+
+            # The helper renders with the root normalized, so the forward and
+            # reverse creation orders compare equal on any platform.
+            rendered_json, markdown = assert_inventory_order_independent(self, files)
+            self.assertEqual(json.loads(rendered_json)["root"], ".")
+            self.assertEqual((rendered_json, markdown), first)
+
+            # A changed fixture output is detected by the full comparison.
+            write_file(root, "data.json", "x" * 21)
+            changed = normalized_inventory_outputs(root)
+            self.assertNotEqual(first, changed)
+
+        # The comparison covers both complete outputs: a difference in either
+        # JSON or Markdown fails even though repeated scans of one fixture agree.
+        for label, differing in (
+            ("json-only", (changed[0], first[1])),
+            ("markdown-only", (first[0], changed[1])),
+            ("both", changed),
+        ):
+            with self.subTest(differing=label):
+                with mock.patch(
+                    __name__ + ".normalized_inventory_outputs", side_effect=[first, differing]
+                ):
+                    with self.assertRaises(AssertionError):
+                        assert_inventory_order_independent(self, files)
 
     def test_language_distribution_counts_cuda_files(self):
         with tempfile.TemporaryDirectory() as temporary_directory:
