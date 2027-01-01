@@ -64,6 +64,39 @@ def assert_inventory_order_independent(test_case, files):
     return outputs[0]
 
 
+def assert_language_distribution(test_case, rendered_json, markdown, expected_rows):
+    """Assert exact ordered language-distribution rows in JSON and Markdown."""
+    expected = list(expected_rows)
+    data = json.loads(rendered_json)
+    test_case.assertEqual(data["language_distribution"], expected)
+
+    lines = markdown.splitlines()
+    headings = [i for i, line in enumerate(lines) if line == "## Language distribution"]
+    test_case.assertEqual(len(headings), 1, "expected one '## Language distribution' section")
+    section = []
+    for line in lines[headings[0] + 1 :]:
+        if line.startswith("## "):
+            break
+        section.append(line)
+    table_lines = [line for line in section if line.lstrip().startswith("|")]
+    expected_table = (
+        [
+            "| Language | Files | Bytes | Share of recognized files |",
+            "| --- | --- | --- | --- |",
+            *(
+                f"| {repo_inventory._markdown_escape(row['language'])} | {row['files']} | {row['bytes']} | {row['share_percent']:.1f}% |"
+                for row in expected
+            ),
+        ]
+        if expected
+        else []
+    )
+    test_case.assertEqual(table_lines, expected_table)
+    if not expected:
+        test_case.assertIn("_None detected._", section)
+    return data
+
+
 class RepositoryInventoryTests(unittest.TestCase):
     def test_detects_repository_architecture_evidence(self):
         with tempfile.TemporaryDirectory() as temporary_directory:
@@ -2504,21 +2537,12 @@ class RepositoryInventoryTests(unittest.TestCase):
             ("vendor/pkg/demo.handlebars", 60),
         ]
         rendered_json, markdown = assert_inventory_order_independent(self, files)
-        data = json.loads(rendered_json)
-        self.assertEqual(data["summary"]["files_scanned"], 8)
-        self.assertEqual(data["language_distribution"], [
+        data = assert_language_distribution(self, rendered_json, markdown, [
             {"language": "Handlebars", "files": 2, "bytes": 30, "share_percent": 50.0},
             {"language": "JavaScript", "files": 1, "bytes": 50, "share_percent": 25.0},
             {"language": "HTML", "files": 1, "bytes": 20, "share_percent": 25.0},
         ])
-        section = markdown.split("## Language distribution\n", 1)[1].split("\n## ", 1)[0]
-        self.assertEqual([line for line in section.splitlines() if line.startswith("|")], [
-            "| Language | Files | Bytes | Share of recognized files |",
-            "| --- | --- | --- | --- |",
-            "| Handlebars | 2 | 30 | 50.0% |",
-            "| JavaScript | 1 | 50 | 25.0% |",
-            "| HTML | 1 | 20 | 25.0% |",
-        ])
+        self.assertEqual(data["summary"]["files_scanned"], 8)
 
     def test_language_distribution_counts_pug_templates(self):
         files = [
@@ -2534,21 +2558,12 @@ class RepositoryInventoryTests(unittest.TestCase):
             ("vendor/pkg/demo.PUG", 60),
         ]
         rendered_json, markdown = assert_inventory_order_independent(self, files)
-        data = json.loads(rendered_json)
-        self.assertEqual(data["summary"]["files_scanned"], 8)
-        self.assertEqual(data["language_distribution"], [
+        data = assert_language_distribution(self, rendered_json, markdown, [
             {"language": "Pug", "files": 3, "bytes": 15, "share_percent": 60.0},
             {"language": "JavaScript", "files": 1, "bytes": 50, "share_percent": 20.0},
             {"language": "HTML", "files": 1, "bytes": 20, "share_percent": 20.0},
         ])
-        section = markdown.split("## Language distribution\n", 1)[1].split("\n## ", 1)[0]
-        self.assertEqual([line for line in section.splitlines() if line.startswith("|")], [
-            "| Language | Files | Bytes | Share of recognized files |",
-            "| --- | --- | --- | --- |",
-            "| Pug | 3 | 15 | 60.0% |",
-            "| JavaScript | 1 | 50 | 20.0% |",
-            "| HTML | 1 | 20 | 20.0% |",
-        ])
+        self.assertEqual(data["summary"]["files_scanned"], 8)
 
     def test_language_distribution_counts_ejs_templates(self):
         files = [
@@ -2558,21 +2573,12 @@ class RepositoryInventoryTests(unittest.TestCase):
             ("node_modules/generated.ejs", 30), ("vendor/generated.EJS", 60),
         ]
         rendered_json, markdown = assert_inventory_order_independent(self, files)
-        data = json.loads(rendered_json)
-        self.assertEqual(data["summary"]["files_scanned"], 7)
-        self.assertEqual(data["language_distribution"], [
+        data = assert_language_distribution(self, rendered_json, markdown, [
             {"language": "EJS", "files": 2, "bytes": 30, "share_percent": 50.0},
             {"language": "JavaScript", "files": 1, "bytes": 90, "share_percent": 25.0},
             {"language": "HTML", "files": 1, "bytes": 40, "share_percent": 25.0},
         ])
-        section = markdown.split("## Language distribution\n", 1)[1].split("\n## ", 1)[0]
-        self.assertEqual([line for line in section.splitlines() if line.startswith("|")], [
-            "| Language | Files | Bytes | Share of recognized files |",
-            "| --- | --- | --- | --- |",
-            "| EJS | 2 | 30 | 50.0% |",
-            "| JavaScript | 1 | 90 | 25.0% |",
-            "| HTML | 1 | 40 | 25.0% |",
-        ])
+        self.assertEqual(data["summary"]["files_scanned"], 7)
 
     def test_language_distribution_counts_erb_templates(self):
         with tempfile.TemporaryDirectory() as temporary_directory:
@@ -2840,6 +2846,44 @@ class RepositoryInventoryTests(unittest.TestCase):
                 ):
                     with self.assertRaises(AssertionError):
                         assert_inventory_order_independent(self, files)
+
+    def test_language_distribution_helper_detects_mismatches(self):
+        expected = [
+            {"language": "Python", "files": 2, "bytes": 30, "share_percent": 66.7},
+            {"language": "JSON", "files": 1, "bytes": 20, "share_percent": 33.3},
+        ]
+
+        def render_fixture(rows):
+            md_rows = "\n".join(
+                f"| {row['language']} | {row['files']} | {row['bytes']} | {row['share_percent']:.1f}% |"
+                for row in rows
+            )
+            markdown = (
+                "# Repository inventory\n\n## Language distribution\n\n"
+                "| Language | Files | Bytes | Share of recognized files |\n"
+                "| --- | --- | --- | --- |\n"
+                f"{md_rows}\n\n## Manifests and lockfiles\n\n_None detected._\n"
+            )
+            return json.dumps({"language_distribution": rows}), markdown
+
+        valid_json, valid_markdown = render_fixture(expected)
+        assert_language_distribution(self, valid_json, valid_markdown, expected)
+
+        mismatches = {
+            "missing": expected[:1],
+            "duplicate": [*expected, expected[0]],
+            "extra": [*expected, {"language": "HTML", "files": 1, "bytes": 10, "share_percent": 0.0}],
+            "out_of_order": [expected[1], expected[0]],
+            "incorrect_bytes": [{**expected[0], "bytes": 31}, expected[1]],
+            "incorrect_share": [{**expected[0], "share_percent": 66.6}, expected[1]],
+        }
+        for label, bad_rows in mismatches.items():
+            bad_json, bad_markdown = render_fixture(bad_rows)
+            for target, pair in (("json", (bad_json, valid_markdown)), ("markdown", (valid_json, bad_markdown))):
+                with self.subTest(case=label, target=target), self.assertRaises(AssertionError):
+                    assert_language_distribution(self, *pair, expected)
+        with self.subTest(case="missing_section"), self.assertRaises(AssertionError):
+            assert_language_distribution(self, valid_json, "# Repository inventory\n", expected)
 
     def test_language_distribution_counts_cuda_files(self):
         with tempfile.TemporaryDirectory() as temporary_directory:
