@@ -2850,6 +2850,47 @@ class RepositoryInventoryTests(unittest.TestCase):
                 shutil.rmtree(root)
         self.assertEqual(reports[0], reports[1])
 
+    def test_language_distribution_counts_nix_files(self):
+        files = [
+            ("flake.nix", 10),
+            ("default.nix", 20),
+            ("nixos/shell.NIX", 30),
+            ("flake.lock", 40),
+            ("main.py", 40),
+            (".nix", 5),
+            ("default.nix.bak", 5),
+            ("shell.nix.example", 5),
+            ("flake.nix~", 5),
+            ("mynix", 5),
+            ("tool.nixx", 5),
+            ("build/generated.nix", 5),
+            ("node_modules/pkg/default.nix", 5),
+        ]
+        rendered_json, markdown = assert_inventory_order_independent(self, files)
+        data = json.loads(rendered_json)
+        self.assertEqual(data["summary"]["files_scanned"], 11)
+        self.assertEqual(
+            data["language_distribution"],
+            [
+                {"language": "Nix", "files": 3, "bytes": 60, "share_percent": 75.0},
+                {"language": "Python", "files": 1, "bytes": 40, "share_percent": 25.0},
+            ],
+        )
+        self.assertEqual(data["manifests"], [{"path": "flake.nix", "ecosystem": "Nix"}])
+        self.assertEqual(data["lockfiles"], [{"path": "flake.lock", "ecosystem": "Nix"}])
+        language_section = markdown.split("## Language distribution\n", 1)[1].split("\n## ", 1)[0]
+        self.assertEqual(
+            [line for line in language_section.splitlines() if line.startswith("|")],
+            [
+                "| Language | Files | Bytes | Share of recognized files |",
+                "| --- | --- | --- | --- |",
+                "| Nix | 3 | 60 | 75.0% |",
+                "| Python | 1 | 40 | 25.0% |",
+            ],
+        )
+        self.assertIn("| flake.nix | manifest | Nix |", markdown)
+        self.assertIn("| flake.lock | lockfile | Nix |", markdown)
+
     def test_language_distribution_counts_fsharp_signature_files(self):
         with tempfile.TemporaryDirectory() as temporary_directory:
             root = Path(temporary_directory)
