@@ -150,6 +150,7 @@ LANGUAGE_EXTENSIONS: Mapping[str, str] = {
     ".svelte": "Svelte",
     ".swift": "Swift",
     ".tf": "Terraform",
+    ".thrift": "Thrift",
     ".toml": "TOML",
     ".ts": "TypeScript",
     ".tsx": "TypeScript",
