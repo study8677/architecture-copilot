@@ -638,6 +638,8 @@ def _manifest_kind(path: Path, relative_path: str) -> tuple[str, str] | None:
     suffix = path.suffix.casefold()
     if suffix == ".cabal":
         return "manifest", "Haskell Cabal"
+    if suffix == ".rockspec":
+        return "manifest", "LuaRocks"
     if suffix in {".csproj", ".fsproj", ".sln", ".slnx", ".vbproj"}:
         return "manifest", ".NET"
     return None
