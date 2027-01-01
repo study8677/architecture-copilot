@@ -4984,5 +4984,47 @@ class InventoryBoundaryTests(unittest.TestCase):
                     self.assertIn(f"| {path} | file | {reason} |", markdown)
                 self.assertEqual(markdown, repo_inventory.render_markdown(repo_inventory.build_inventory(root)))
 
+    def test_standalone_htm_documentation_filenames(self):
+        named = "well-known project documentation filename"
+        under_docs = "file under documentation or architecture directory"
+        named_files = {
+            "README.htm": named,
+            "CHANGELOG.htm": named,
+            "CONTRIBUTING.htm": named,
+            "guide/CHANGELOG.HTM": named,
+            "pkg/README.htm": named,
+            "docs/CHANGELOG.htm": under_docs,
+            "README": named,
+            "CHANGELOG.html": named,
+            "CONTRIBUTING.HTML": named,
+        }
+        ordinary = {
+            "index.htm", "src/page.htm", "README.htm.bak", "README.htm.orig",
+            "README.htm.example", "myREADME.htm", "README.htmz",
+            "node_modules/pkg/README.htm", ".git/README.htm",
+        }
+        files = [(path, 16) for path in sorted(set(named_files) | ordinary)]
+        rendered_json, markdown = assert_inventory_order_independent(self, files)
+        data = json.loads(rendered_json)
+        evidence = {item["path"]: (item["type"], item["evidence"]) for item in data["documentation"]}
+        expected = {
+            **{path: ("file", reason) for path, reason in named_files.items()},
+            "docs": ("directory", "documentation or architecture directory name"),
+        }
+        self.assertEqual(expected, {path: evidence[path] for path in expected})
+        for path in ordinary:
+            self.assertNotIn(path, evidence)
+        for path, reason in named_files.items():
+            self.assertIn(f"| {path} | file | {reason} |", markdown)
+
+        html_files = [
+            path for path, _ in files
+            if Path(path).suffix.casefold() in {".htm", ".html"}
+            and not any(part in repo_inventory.IGNORED_DIRECTORY_NAMES for part in Path(path).parts[:-1])
+        ]
+        by_language = {row["language"]: row for row in data["language_distribution"]}
+        self.assertEqual(by_language["HTML"]["files"], len(html_files))
+        self.assertEqual(by_language["HTML"]["bytes"], 16 * len(html_files))
+
 if __name__ == "__main__":
     unittest.main()
