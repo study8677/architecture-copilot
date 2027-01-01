@@ -3724,6 +3724,45 @@ class RepositoryInventoryTests(unittest.TestCase):
                     {path: "test framework configuration" for path in expected},
                 )
 
+    def test_codeception_global_configs_in_json_and_markdown(self):
+        files = [
+            ("codeception.yml", 1),
+            ("codeception.dist.yml", 2),
+            ("app/Codeception.DIST.YML", 3),
+            ("tests/codeception.yml", 4),
+            ("codeception.local.yml", 5),
+            ("mycodeception.yml", 6),
+            ("codeception.yml.bak", 7),
+            ("tests/codeception.dist.yml.orig", 8),
+            ("vendor/pkg/codeception.yml", 9),
+            ("phpunit.xml", 10),
+            ("tests/Login.php", 11),
+        ]
+        rendered_json, markdown = assert_inventory_order_independent(self, files)
+        data = json.loads(rendered_json)
+        config = "test framework configuration"
+        expected = [
+            ("app/Codeception.DIST.YML", "file", config),
+            ("codeception.dist.yml", "file", config),
+            ("codeception.yml", "file", config),
+            ("phpunit.xml", "file", config),
+            ("tests", "directory", "test directory name"),
+            ("tests/codeception.dist.yml.orig", "file", "file under test directory"),
+            ("tests/codeception.yml", "file", config),
+            ("tests/Login.php", "file", "file under test directory"),
+        ]
+        self.assertEqual(data["tests"], [
+            {"path": path, "type": kind, "evidence": reason}
+            for path, kind, reason in expected
+        ])
+        section = markdown.split("## Tests\n", 1)[1].split("\n## ", 1)[0]
+        self.assertEqual(section.strip().splitlines()[2:], [
+            f"| {path} | {kind} | {reason} |" for path, kind, reason in expected
+        ])
+        yaml = next(row for row in data["language_distribution"] if row["language"] == "YAML")
+        self.assertEqual(yaml, {"language": "YAML", "files": 6, "bytes": 21, "share_percent": 75.0})
+        self.assertIn("| YAML | 6 | 21 | 75.0% |", markdown.splitlines())
+
     def test_phpunit_configs_in_json_and_markdown(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
