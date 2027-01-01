@@ -2656,6 +2656,36 @@ class RepositoryInventoryTests(unittest.TestCase):
             "| HTML | 1 | 11 | 20.0% |",
         ])
 
+    def test_language_distribution_counts_named_mako_templates(self):
+        files = [
+            ("index.mako", 2),
+            ("views/Card.MAKO", 5),
+            ("layout.html.mako", 11),
+            ("page.html", 13),
+            ("app.py", 7),
+            (".mako", 17),
+            ("index.mako.bak", 19),
+            ("index.mako.example", 23),
+            ("vendor/index.mako", 60),
+            ("node_modules/index.mako", 30),
+        ]
+        rendered_json, markdown = assert_inventory_order_independent(self, files)
+        data = json.loads(rendered_json)
+        self.assertEqual(data["summary"]["files_scanned"], 8)
+        self.assertEqual(data["language_distribution"], [
+            {"language": "Mako", "files": 3, "bytes": 18, "share_percent": 60.0},
+            {"language": "HTML", "files": 1, "bytes": 13, "share_percent": 20.0},
+            {"language": "Python", "files": 1, "bytes": 7, "share_percent": 20.0},
+        ])
+        section = markdown.split("## Language distribution\n", 1)[1].split("\n## ", 1)[0]
+        self.assertEqual([line for line in section.splitlines() if line.startswith("|")], [
+            "| Language | Files | Bytes | Share of recognized files |",
+            "| --- | --- | --- | --- |",
+            "| Mako | 3 | 18 | 60.0% |",
+            "| HTML | 1 | 13 | 20.0% |",
+            "| Python | 1 | 7 | 20.0% |",
+        ])
+
     def test_language_distribution_counts_erlang_modules_and_headers(self):
         with tempfile.TemporaryDirectory() as temporary_directory:
             root = Path(temporary_directory)
