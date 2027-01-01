@@ -2678,6 +2678,41 @@ class RepositoryInventoryTests(unittest.TestCase):
             self.assertIn("| Makefile | 4 | 50 | 80.0% |", markdown)
             self.assertIn("| Python | 1 | 20 | 20.0% |", markdown)
 
+    def test_makefile_markup_keeps_its_document_language(self):
+        files = {
+            "Makefile.md": "# Build help",
+            "docs/MAKEFILE.RST": "Build help for Windows",
+            "docs/Makefile.release.adoc": "= Release build",
+            "Makefile": "all:",
+            "GNUmakefile": "build:",
+            "src/Makefile.debug": "debug:",
+            "node_modules/pkg/Makefile.md": "# Ignored build notes",
+        }
+        expected = [
+            {"language": "Makefile", "files": 3, "bytes": 16, "share_percent": 50.0},
+            {"language": "reStructuredText", "files": 1, "bytes": 22, "share_percent": 16.7},
+            {"language": "AsciiDoc", "files": 1, "bytes": 15, "share_percent": 16.7},
+            {"language": "Markdown", "files": 1, "bytes": 12, "share_percent": 16.7},
+        ]
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            for path, content in files.items():
+                write_file(root, path, content)
+
+            inventory = repo_inventory.build_inventory(root)
+            report = repo_inventory.render_json(inventory)
+            self.assertEqual(json.loads(report)["language_distribution"], expected)
+            markdown = repo_inventory.render_markdown(inventory)
+            for row in expected:
+                self.assertIn(
+                    f"| {row['language']} | {row['files']} | {row['bytes']} | {row['share_percent']:.1f}% |",
+                    markdown,
+                )
+
+            repeated = repo_inventory.build_inventory(root)
+            self.assertEqual(repo_inventory.render_json(repeated), report)
+            self.assertEqual(repo_inventory.render_markdown(repeated), markdown)
+
     def test_language_distribution_share_is_over_recognized_files_only(self):
         with tempfile.TemporaryDirectory() as temporary_directory:
             root = Path(temporary_directory)
