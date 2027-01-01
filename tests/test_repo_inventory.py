@@ -4450,6 +4450,47 @@ print(json.dumps({
         self.assertIn("| Ruby | 5 | 75 | 83.3% |", markdown)
         self.assertIn("| Python | 1 | 25 | 16.7% |", markdown)
 
+    def test_recognizes_named_duckdb_database_files(self):
+        files = [
+            ("warehouse.duckdb", 120),
+            ("analytics/SALES.DUCKDB", 140),
+            ("app.sqlite", 60),
+            ("schema.sql", 30),
+            (".duckdb", 10),
+            ("warehouse.duckdb.bak", 10),
+            ("warehouse.duckdb.wal", 10),
+            ("myduckdb", 10),
+            ("node_modules/warehouse.duckdb", 10),
+            (".git/sales.duckdb", 10),
+        ]
+        rendered_json, markdown = assert_inventory_order_independent(self, files)
+        inventory = json.loads(rendered_json)
+        self.assertEqual(
+            [(item["path"], item["evidence"]) for item in inventory["data_and_migrations"]],
+            [
+                ("analytics/SALES.DUCKDB", "database, schema, or migration file extension"),
+                ("app.sqlite", "database, schema, or migration file extension"),
+                ("schema.sql", "SQL data schema"),
+                ("warehouse.duckdb", "database, schema, or migration file extension"),
+            ],
+        )
+        self.assertIn(
+            "| warehouse.duckdb | file | database, schema, or migration file extension |",
+            markdown,
+        )
+        self.assertIn(
+            "| analytics/SALES.DUCKDB | file | database, schema, or migration file extension |",
+            markdown,
+        )
+        self.assertNotIn(
+            "| warehouse.duckdb.wal | file | database, schema, or migration file extension |",
+            markdown,
+        )
+        self.assertNotIn(
+            "| warehouse.duckdb.bak | file | database, schema, or migration file extension |",
+            markdown,
+        )
+
     def test_recognizes_named_luarocks_rockspec_manifest_evidence(self):
         files = [
             ("app-1.0-1.rockspec", 16),
