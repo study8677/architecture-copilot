@@ -232,6 +232,7 @@ LOCK_FILES: Mapping[str, str] = {
     "gradle.lockfile": "Gradle",
     "mix.lock": "Elixir",
     "module.bazel.lock": "Bazel",
+    "nimble.lock": "Nimble",
     "npm-shrinkwrap.json": "npm",
     "package-lock.json": "npm",
     "package.resolved": "Swift",
@@ -659,6 +660,8 @@ def _manifest_kind(path: Path, relative_path: str) -> tuple[str, str] | None:
     if _is_gradle_version_catalog(relative_path):
         return "manifest", "Gradle"
     suffix = path.suffix.casefold()
+    if suffix == ".nimble" and name != ".nimble":
+        return "manifest", "Nimble"
     if suffix == ".cabal":
         return "manifest", "Haskell Cabal"
     if suffix == ".rockspec":
