@@ -5281,5 +5281,21 @@ class InventoryBoundaryTests(unittest.TestCase):
             self.assertEqual(by_language[language]["files"], len(counted))
             self.assertEqual(by_language[language]["bytes"], 16 * len(counted))
 
+class LuauTests(unittest.TestCase):
+    def test_language_distribution_counts_luau_files(self):
+            with tempfile.TemporaryDirectory() as temporary_directory:
+                root = Path(temporary_directory)
+                write_file(root, "main.lua", "x" * 20)
+                write_file(root, "game.LUAU", "x" * 30)
+                write_file(root, "src/module.luau", "x" * 30)
+                write_file(root, "src/module.luau.bak", "x" * 10)
+
+                inventory = repo_inventory.build_inventory(root)
+                self.assertEqual(inventory["language_distribution"], [
+                    {"language": "Luau", "files": 2, "bytes": 60, "share_percent": 66.7},
+                    {"language": "Lua", "files": 1, "bytes": 20, "share_percent": 33.3},
+                ])
+
+
 if __name__ == "__main__":
     unittest.main()
