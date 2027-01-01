@@ -486,6 +486,45 @@ class RepositoryInventoryTests(unittest.TestCase):
             expected["infra"] = ("deployment", "infrastructure or deployment directory name")
             self.assertEqual(evidence, expected)
 
+    def test_opentofu_files_are_deployment_evidence(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            expected = {
+                "main.tofu": "OpenTofu configuration",
+                "stack.TOFU": "OpenTofu configuration",
+                "ops/network.tofu.json": "OpenTofu configuration",
+                "ops/modules/EXTRA.TOFU.JSON": "OpenTofu configuration",
+                "main.tf": "Terraform configuration",
+                "ops/stack.tf.json": "Terraform configuration",
+            }
+            ordinary = {
+                "main.tofu.bak",
+                "ops/network.tofu.json.bak",
+                "notes.tofu.md",
+                "vars.tofu.txt",
+            }
+            ignored = {".git/ignored.tofu", "node_modules/pkg/ignored.tofu.json"}
+            for path in sorted(set(expected) | ordinary | ignored):
+                write_file(root, path)
+
+            inventory = repo_inventory.build_inventory(root)
+            json_text = repo_inventory.render_json(inventory)
+            data = json.loads(json_text)
+            items = data["deployment_and_ci"]
+            self.assertEqual(data["summary"]["files_scanned"], len(expected) + len(ordinary))
+            self.assertEqual(len(items), len(expected))
+            self.assertEqual(len({item["path"] for item in items}), len(expected))
+            self.assertEqual(
+                {item["path"]: (item["category"], item["evidence"]) for item in items},
+                {path: ("deployment", reason) for path, reason in expected.items()},
+            )
+            self.assertEqual(repo_inventory.render_json(inventory), json_text)
+            markdown = repo_inventory.render_markdown(inventory)
+            for path, reason in expected.items():
+                self.assertIn(f"| {path} | deployment | {reason} |", markdown)
+            for path in ordinary | ignored:
+                self.assertNotIn(f"| {path} | deployment |", markdown)
+
     def test_azure_bicep_files_are_deployment_evidence(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
@@ -2806,7 +2845,7 @@ class RepositoryInventoryTests(unittest.TestCase):
             self.assertIn(f"| {generic} | file | file under test directory |", markdown)
             for path in excluded:
                 self.assertNotIn(path, evidence)
-                self.assertNotIn(path, markdown)
+                self.assertNotIn(f"| {path} | deployment |", markdown)
             self.assertEqual(inventory["tests"], repo_inventory.build_inventory(root)["tests"])
 
     def test_top_level_bin_index_files_keep_bin_evidence(self):
