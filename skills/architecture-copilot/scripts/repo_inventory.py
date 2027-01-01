@@ -1051,7 +1051,7 @@ def _documentation_evidence(scan: RepositoryScan) -> list[JSONDict]:
         if any(part in DOCUMENTATION_DIRECTORY_NAMES for part in parent_parts):
             reason = "file under documentation or architecture directory"
         elif (
-            suffix in {"", ".html"} and path.stem.casefold() in STANDALONE_DOCUMENT_NAMES
+            suffix in {"", ".htm", ".html"} and path.stem.casefold() in STANDALONE_DOCUMENT_NAMES
         ) or (
             suffix in NAMED_DOCUMENT_SUFFIXES and lower_name.startswith(DOCUMENTATION_FILE_PREFIXES)
         ):
