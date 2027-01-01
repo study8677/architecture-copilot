@@ -154,6 +154,7 @@ LANGUAGE_EXTENSIONS: Mapping[str, str] = {
     ".ts": "TypeScript",
     ".tsx": "TypeScript",
     ".vb": "Visual Basic",
+    ".vhdl": "VHDL",
     ".vue": "Vue",
     ".xml": "XML",
     ".yaml": "YAML",

@@ -5281,5 +5281,18 @@ class InventoryBoundaryTests(unittest.TestCase):
             self.assertEqual(by_language[language]["files"], len(counted))
             self.assertEqual(by_language[language]["bytes"], 16 * len(counted))
 
+class VhdlTests(unittest.TestCase):
+    def test_language_distribution_counts_vhdl_files(self):
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            root = Path(temporary_directory)
+            write_file(root, "rtl/top.vhdl", "x" * 10)
+            write_file(root, "sim/TB.VHDL", "x" * 20)
+            write_file(root, "main.py", "x" * 90)
+            write_file(root, "bad.vhdl.bak", "x" * 5)
+            write_file(root, "disk.vhd", "x" * 5)
+            data = repo_inventory.build_inventory(root)["language_distribution"]
+            self.assertIn({"language": "VHDL", "files": 2, "bytes": 30, "share_percent": 66.7}, data)
+            self.assertIn({"language": "Python", "files": 1, "bytes": 90, "share_percent": 33.3}, data)
+
 if __name__ == "__main__":
     unittest.main()
