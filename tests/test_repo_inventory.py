@@ -2519,6 +2519,44 @@ class RepositoryInventoryTests(unittest.TestCase):
         self.assertIn("api/wrangler.jsonc", evidence_paths(data, "deployment_and_ci"))
         self.assertIn("| JSONC | 4 | 32 | 66.7% |", markdown)
 
+    def test_language_distribution_counts_cuda_files(self):
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            root = Path(temporary_directory)
+            write_file(root, "src/kernel.cu", "x" * 10)
+            write_file(root, "include/Utils.CUH", "x" * 20)
+            write_file(root, "src/main.cpp", "x" * 30)
+            write_file(root, "include/shared.h", "x" * 40)
+            write_file(root, "src/kernel.cu.bak", "x" * 5)
+            write_file(root, "include/Utils.cuh.example", "x" * 5)
+            write_file(root, "node_modules/pkg/kernel.cu", "x" * 5)
+
+            inventory = repo_inventory.build_inventory(root)
+            report = repo_inventory.render_json(inventory)
+            distribution = [
+                {"language": "CUDA", "files": 2, "bytes": 30, "share_percent": 50.0},
+                {"language": "C/C++ Header", "files": 1, "bytes": 40, "share_percent": 25.0},
+                {"language": "C++", "files": 1, "bytes": 30, "share_percent": 25.0},
+            ]
+            self.assertEqual(inventory["summary"]["files_scanned"], 6)
+            self.assertEqual(json.loads(report)["language_distribution"], distribution)
+            markdown = repo_inventory.render_markdown(inventory)
+            language_section = markdown.split("## Language distribution\n", 1)[1].split("\n## ", 1)[0]
+            self.assertEqual(
+                [line for line in language_section.splitlines() if line.startswith("|")],
+                [
+                    "| Language | Files | Bytes | Share of recognized files |",
+                    "| --- | --- | --- | --- |",
+                    "| CUDA | 2 | 30 | 50.0% |",
+                    "| C/C++ Header | 1 | 40 | 25.0% |",
+                    "| C++ | 1 | 30 | 25.0% |",
+                ],
+            )
+            self.assertNotIn("kernel.cu.bak", language_section)
+            self.assertNotIn("Utils.cuh.example", language_section)
+            repeated = repo_inventory.build_inventory(root)
+            self.assertEqual(report, repo_inventory.render_json(repeated))
+            self.assertEqual(markdown, repo_inventory.render_markdown(repeated))
+
     def test_language_distribution_counts_fsharp_signature_files(self):
         with tempfile.TemporaryDirectory() as temporary_directory:
             root = Path(temporary_directory)

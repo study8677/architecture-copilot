@@ -72,6 +72,8 @@ LANGUAGE_EXTENSIONS: Mapping[str, str] = {
     ".cshtml": "Razor",
     ".css": "CSS",
     ".cts": "TypeScript",
+    ".cu": "CUDA",
+    ".cuh": "CUDA",
     ".cxx": "C++",
     ".dart": "Dart",
     ".eex": "Elixir",
