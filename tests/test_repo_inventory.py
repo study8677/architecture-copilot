@@ -5441,5 +5441,41 @@ class InventoryBoundaryTests(unittest.TestCase):
         self.assertEqual(by_language["PHP"]["files"], len(counted_php))
         self.assertEqual(by_language["PHP"]["bytes"], 16 * len(counted_php))
 
+    def test_phpt_files_are_test_filename_evidence(self):
+        pattern = "test filename pattern"
+        under_tests = "file under test directory"
+        positives = {
+            "basic.phpt": ("file", pattern),
+            "ext/ADD.PHPT": ("file", pattern),
+            "tests/parser.phpt": ("file", under_tests),
+            "tests/phpunit.xml": ("file", "test framework configuration"),
+        }
+        directories = {
+            "tests": ("directory", "test directory name"),
+        }
+        excluded = {
+            ".phpt", "ext/.phpt", "basic.phpt.bak", "basic.phpt.orig",
+            "basic.phpt.example", "basic.phpt.txt", "basic.phptx", "phpt",
+            "node_modules/pkg/basic.phpt", ".git/basic.phpt",
+        }
+        files = [(path, 16) for path in sorted(set(positives) | excluded)]
+        rendered_json, markdown = assert_inventory_order_independent(self, files)
+        data = json.loads(rendered_json)
+        expected = {**directories, **positives}
+        evidence = {
+            item["path"]: (item["type"], item["evidence"])
+            for item in data["tests"]
+        }
+        self.assertEqual(expected, {path: evidence[path] for path in expected})
+        self.assertEqual(set(evidence), set(expected))
+        for path, (kind, reason) in expected.items():
+            self.assertIn(f"| {path} | {kind} | {reason} |", markdown)
+        for path in excluded:
+            self.assertNotIn(path, evidence)
+        by_language = {row["language"]: row for row in data["language_distribution"]}
+        self.assertNotIn("PHP", by_language)
+        self.assertEqual(by_language["XML"]["files"], 1)
+        self.assertEqual(by_language["XML"]["bytes"], 16)
+
 if __name__ == "__main__":
     unittest.main()
