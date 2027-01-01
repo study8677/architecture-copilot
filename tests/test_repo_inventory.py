@@ -4532,6 +4532,28 @@ print(json.dumps({
             markdown,
         )
 
+    def test_counts_named_gleam_source_files(self):
+        files = [
+            ("src/app.gleam", 10),
+            ("lib/ROUTER.GLEAM", 20),
+            ("src/server.erl", 90),
+            (".gleam", 5),
+            ("src/app.gleam.bak", 5),
+            ("node_modules/dep.gleam", 5),
+            (".git/cache.gleam", 5),
+        ]
+        rendered_json, markdown = assert_inventory_order_independent(self, files)
+        inventory = json.loads(rendered_json)
+        self.assertEqual(
+            inventory["language_distribution"],
+            [
+                {"language": "Gleam", "files": 2, "bytes": 30, "share_percent": 66.7},
+                {"language": "Erlang", "files": 1, "bytes": 90, "share_percent": 33.3},
+            ],
+        )
+        self.assertIn("| Gleam | 2 | 30 | 66.7% |", markdown)
+        self.assertIn("| Erlang | 1 | 90 | 33.3% |", markdown)
+
     def test_recognizes_named_luarocks_rockspec_manifest_evidence(self):
         files = [
             ("app-1.0-1.rockspec", 16),
