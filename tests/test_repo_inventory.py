@@ -4,6 +4,7 @@ import io
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -2232,9 +2233,9 @@ class RepositoryInventoryTests(unittest.TestCase):
             ("build/out.htm", 5),
         ]
         reports = []
-        for ordered in (files, files[::-1]):
-            with tempfile.TemporaryDirectory() as directory:
-                root = Path(directory) / "project"
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory) / "project"
+            for ordered in (files, files[::-1]):
                 for name, size in ordered:
                     write_file(root, name, "x" * size)
 
@@ -2261,7 +2262,8 @@ class RepositoryInventoryTests(unittest.TestCase):
                         "| TypeScript | 1 | 40 | 25.0% |",
                     ],
                 )
-                reports.append((report.replace(directory, ""), markdown.replace(directory, "")))
+                reports.append((report, markdown))
+                shutil.rmtree(root)
         self.assertEqual(reports[0], reports[1])
 
     def test_language_distribution_counts_fortran_files(self):
