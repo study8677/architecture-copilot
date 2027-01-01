@@ -5205,5 +5205,59 @@ class InventoryBoundaryTests(unittest.TestCase):
         for path in backups:
             self.assertNotIn(f"| {path} | file |", tests_section)
 
+    def test_karma_config_files_are_explicit_test_framework_configuration(self):
+        config = "test framework configuration"
+        under_tests = "file under test directory"
+        positives = {
+            "karma.conf.js": config,
+            "karma.conf.coffee": config,
+            "karma.conf.ts": config,
+            "packages/web/karma.conf.js": config,
+            "services/api/karma.conf.coffee": config,
+            ".config/karma.conf.ts": config,
+            ".config/KARMA.CONF.JS": config,
+            "tests/karma.conf.js": config,
+            "tests/.config/karma.conf.ts": config,
+        }
+        near_matches = {
+            "karma.conf.js.bak",
+            "karma.conf.ts.orig",
+            "karma.conf.coffee.example",
+            "karma.conf.json",
+            "karma.conf.mjs",
+            "karma.conf.cts",
+            "mykarma.conf.js",
+            "karma.config.js",
+            "node_modules/pkg/karma.conf.js",
+            ".git/karma.conf.js",
+            ".config/karma.conf.json",
+        }
+        files = [(path, 16) for path in sorted(set(positives) | near_matches)]
+        rendered_json, markdown = assert_inventory_order_independent(self, files)
+        data = json.loads(rendered_json)
+        evidence = {item["path"]: item["evidence"] for item in data["tests"]}
+        self.assertEqual(positives, {path: evidence[path] for path in positives})
+        for path in near_matches:
+            self.assertNotIn(path, evidence)
+        for path, reason in positives.items():
+            self.assertIn(f"| {path} | file | {reason} |", markdown)
+        tests_section = markdown.split("## Tests\n", 1)[1].split("\n## Documentation", 1)[0]
+        for path in near_matches:
+            self.assertNotIn(f"| {path} | file |", tests_section)
+
+        counted_by_language = {
+            "JavaScript": {".js", ".mjs"},
+            "TypeScript": {".ts", ".cts"},
+        }
+        by_language = {row["language"]: row for row in data["language_distribution"]}
+        for language, suffixes in counted_by_language.items():
+            counted = [
+                path for path, _ in files
+                if Path(path).suffix.casefold() in suffixes
+                and not any(part in repo_inventory.IGNORED_DIRECTORY_NAMES for part in Path(path).parts[:-1])
+            ]
+            self.assertEqual(by_language[language]["files"], len(counted))
+            self.assertEqual(by_language[language]["bytes"], 16 * len(counted))
+
 if __name__ == "__main__":
     unittest.main()
