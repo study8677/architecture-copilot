@@ -5417,5 +5417,32 @@ class InventoryBoundaryTests(unittest.TestCase):
         self.assertEqual(by_language["PHP"]["files"], len(counted_php))
         self.assertEqual(by_language["PHP"]["bytes"], 16 * len(counted_php))
 
+    def test_windows_batch_extensions_count_as_batch_in_language_distribution(self):
+        files = [
+            ("build.bat", 8),
+            ("tools/SETUP.CMD", 12),
+            ("run.sh", 30),
+            ("check.ps1", 40),
+            ("build", 8),
+            ("build.bat.bak", 8),
+            ("build.cmd.orig", 8),
+            ("run.bats", 8),
+            ("node_modules/pkg/build.bat", 8),
+            (".git/hooks/setup.cmd", 8),
+        ]
+        rendered_json, markdown = assert_inventory_order_independent(self, files)
+        data = json.loads(rendered_json)
+        self.assertEqual(
+            data["language_distribution"],
+            [
+                {"language": "Batch", "files": 2, "bytes": 20, "share_percent": 50.0},
+                {"language": "PowerShell", "files": 1, "bytes": 40, "share_percent": 25.0},
+                {"language": "Shell", "files": 1, "bytes": 30, "share_percent": 25.0},
+            ],
+        )
+        self.assertIn("| Batch | 2 | 20 | 50.0% |", markdown)
+        self.assertIn("| PowerShell | 1 | 40 | 25.0% |", markdown)
+        self.assertIn("| Shell | 1 | 30 | 25.0% |", markdown)
+
 if __name__ == "__main__":
     unittest.main()
