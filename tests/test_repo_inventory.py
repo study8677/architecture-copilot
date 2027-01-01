@@ -2490,6 +2490,30 @@ class RepositoryInventoryTests(unittest.TestCase):
             self.assertEqual(report, repo_inventory.render_json(repeated))
             self.assertEqual(markdown, repo_inventory.render_markdown(repeated))
 
+    def test_language_distribution_counts_ejs_templates(self):
+        files = [
+            ("home.ejs", 10), ("views/Card.EJS", 20),
+            ("main.js", 90), ("index.html", 40),
+            (".ejs", 5), ("home.ejs.bak", 7), ("views/Card.EJS.example", 9),
+            ("node_modules/generated.ejs", 30), ("vendor/generated.EJS", 60),
+        ]
+        rendered_json, markdown = assert_inventory_order_independent(self, files)
+        data = json.loads(rendered_json)
+        self.assertEqual(data["summary"]["files_scanned"], 7)
+        self.assertEqual(data["language_distribution"], [
+            {"language": "EJS", "files": 2, "bytes": 30, "share_percent": 50.0},
+            {"language": "JavaScript", "files": 1, "bytes": 90, "share_percent": 25.0},
+            {"language": "HTML", "files": 1, "bytes": 40, "share_percent": 25.0},
+        ])
+        section = markdown.split("## Language distribution\n", 1)[1].split("\n## ", 1)[0]
+        self.assertEqual([line for line in section.splitlines() if line.startswith("|")], [
+            "| Language | Files | Bytes | Share of recognized files |",
+            "| --- | --- | --- | --- |",
+            "| EJS | 2 | 30 | 50.0% |",
+            "| JavaScript | 1 | 90 | 25.0% |",
+            "| HTML | 1 | 40 | 25.0% |",
+        ])
+
     def test_language_distribution_counts_erb_templates(self):
         with tempfile.TemporaryDirectory() as temporary_directory:
             root = Path(temporary_directory)
