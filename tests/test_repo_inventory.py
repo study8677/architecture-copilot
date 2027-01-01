@@ -2850,6 +2850,31 @@ class RepositoryInventoryTests(unittest.TestCase):
                 shutil.rmtree(root)
         self.assertEqual(reports[0], reports[1])
 
+    def test_language_distribution_counts_luau_separately_from_lua(self):
+        files = [
+            ("main.luau", 11),
+            ("src/lib/module.LUAU", 19),
+            ("legacy.lua", 42),
+            (".luau", 5),
+            ("main.luau.bak", 6),
+            ("main.luau~", 7),
+            ("module.luaux", 8),
+            ("build/generated.luau", 9),
+            ("node_modules/pkg/vendor.LUAU", 10),
+        ]
+        rendered_json, markdown = assert_inventory_order_independent(self, files)
+        data = json.loads(rendered_json)
+        self.assertEqual(data["summary"]["files_scanned"], 7)
+        self.assertEqual(
+            data["language_distribution"],
+            [
+                {"language": "Luau", "files": 2, "bytes": 30, "share_percent": 66.7},
+                {"language": "Lua", "files": 1, "bytes": 42, "share_percent": 33.3},
+            ],
+        )
+        self.assertIn("| Luau | 2 | 30 | 66.7% |", markdown)
+        self.assertIn("| Lua | 1 | 42 | 33.3% |", markdown)
+
     def test_language_distribution_counts_nix_files(self):
         files = [
             ("flake.nix", 10),
