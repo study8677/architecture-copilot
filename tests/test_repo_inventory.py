@@ -4979,6 +4979,25 @@ print(json.dumps({
         self.assertEqual(data['language_distribution'], [{'language': 'TOML', 'files': 1, 'bytes': 10, 'share_percent': 100.0}])
         section = markdown.split('## Manifests and lockfiles', 1)[1].split('## Entry candidates', 1)[0]
         self.assertEqual([line for line in section.splitlines() if line.startswith('|')], ['| Path | Kind | Ecosystem |', '| --- | --- | --- |'] + [f"| {item['path']} | manifest | {item['ecosystem']} |" for item in expected])
+    def test_nimble_manifests_and_lockfiles(self):
+        files = [
+            ("demo.nimble", 10),
+            ("packages/library/library.NIMBLE", 10),
+            ("nimble.lock", 10),
+            ("packages/library/nimble.lock", 10),
+            ("pyproject.toml", 10),
+            (".nimble", 10),
+            ("demo.nimble.bak", 10),
+            ("nimble.lock.bak", 10),
+            ("vendor/x.nimble", 10),
+            ("node_modules/nimble.lock", 10),
+        ]
+        rendered_json, markdown = assert_inventory_order_independent(self, files)
+        data = json.loads(rendered_json)
+        self.assertEqual(data["manifests"], [{"path": "demo.nimble", "ecosystem": "Nimble"}, {"path": "packages/library/library.NIMBLE", "ecosystem": "Nimble"}, {"path": "pyproject.toml", "ecosystem": "Python"}])
+        self.assertEqual(data["lockfiles"], [{"path": "nimble.lock", "ecosystem": "Nimble"}, {"path": "packages/library/nimble.lock", "ecosystem": "Nimble"}])
+        section = markdown.split("## Manifests and lockfiles", 1)[1].split("## Entry candidates", 1)[0]
+        self.assertEqual([line for line in section.splitlines() if line.startswith("|")], ["| Path | Kind | Ecosystem |", "| --- | --- | --- |", "| demo.nimble | manifest | Nimble |", "| packages/library/library.NIMBLE | manifest | Nimble |", "| pyproject.toml | manifest | Python |", "| nimble.lock | lockfile | Nimble |", "| packages/library/nimble.lock | lockfile | Nimble |"])
     def test_elm_json_manifests_are_dependency_evidence(self):
         with tempfile.TemporaryDirectory() as temporary_directory:
             root = Path(temporary_directory)
