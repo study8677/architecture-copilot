@@ -150,7 +150,6 @@ LANGUAGE_EXTENSIONS: Mapping[str, str] = {
     ".svelte": "Svelte",
     ".swift": "Swift",
     ".tf": "Terraform",
-    ".thrift": "Thrift",
     ".toml": "TOML",
     ".ts": "TypeScript",
     ".tsx": "TypeScript",
@@ -192,7 +191,6 @@ MANIFEST_FILES: Mapping[str, str] = {
     "module.bazel": "Bazel",
     "package.json": "Node.js",
     "package.swift": "Swift",
-    "xmake.lua": "Xmake",
     "packages.config": ".NET",
     "pipfile": "Python",
     "pnpm-workspace.yaml": "pnpm",
@@ -882,7 +880,7 @@ def _data_and_migrations(scan: RepositoryScan) -> list[JSONDict]:
         relative = _relative(path, scan.root)
         name = path.name.casefold()
         reason = DATA_FILE_NAMES.get(name)
-        if reason is None and path.suffix.casefold() in {".db", ".dbml", ".duckdb", ".prisma", ".sql", ".sqlite", ".sqlite3"}:
+        if reason is None and path.suffix.casefold() in {".avsc", ".db", ".dbml", ".duckdb", ".prisma", ".sql", ".sqlite", ".sqlite3"}:
             reason = "database, schema, or migration file extension"
         if reason is not None:
             evidence[relative] = {"path": relative, "type": "file", "evidence": reason}
