@@ -2688,61 +2688,6 @@ class RepositoryInventoryTests(unittest.TestCase):
             self.assertEqual(report, repo_inventory.render_json(repeated))
             self.assertEqual(markdown, repo_inventory.render_markdown(repeated))
 
-    def test_language_distribution_counts_kornshell_files(self):
-        files = {
-            "cronexe.ksh": 10,
-            "scripts/Backup.KSH": 20,
-            "scripts/run.sh": 30,
-            "scripts/env.bash": 40,
-            "tools/login.zsh": 50,
-            "tools/activate.fish": 60,
-            "src/app.py": 40,
-            ".ksh": 5,
-            "scripts/cronexe.ksh.bak": 5,
-            "scripts/cronexe.ksh.example": 5,
-            "scripts/cronexe.ksh~": 5,
-            "scripts/myksh": 5,
-            "scripts/tool.kshx": 5,
-            "build/out.ksh": 5,
-            "node_modules/pkg/cronexe.ksh": 5,
-        }
-        expected_distribution = [
-            {"language": "Shell", "files": 6, "bytes": 210, "share_percent": 85.7},
-            {"language": "Python", "files": 1, "bytes": 40, "share_percent": 14.3},
-        ]
-        expected_rows = [
-            "| Language | Files | Bytes | Share of recognized files |",
-            "| --- | --- | --- | --- |",
-            "| Shell | 6 | 210 | 85.7% |",
-            "| Python | 1 | 40 | 14.3% |",
-        ]
-        reports = []
-        with tempfile.TemporaryDirectory() as directory:
-            root = Path(directory) / "project"
-            for ordered in (list(files.items()), list(reversed(list(files.items())))):
-                for name, size in ordered:
-                    write_file(root, name, "x" * size)
-
-                inventory = repo_inventory.build_inventory(root)
-                inventory["root"] = "."
-                report = repo_inventory.render_json(inventory)
-                markdown = repo_inventory.render_markdown(inventory)
-                data = json.loads(report)
-                self.assertEqual(data["summary"]["files_scanned"], 13)
-                self.assertEqual(data["language_distribution"], expected_distribution)
-                language_section = markdown.split("## Language distribution\n", 1)[1].split(
-                    "\n## ", 1
-                )[0]
-                self.assertEqual(
-                    [line for line in language_section.splitlines() if line.startswith("|")],
-                    expected_rows,
-                )
-                self.assertNotIn("cronexe.ksh.bak", language_section)
-                self.assertNotIn("tool.kshx", language_section)
-                reports.append((report, markdown))
-                shutil.rmtree(root)
-        self.assertEqual(reports[0], reports[1])
-
     def test_language_distribution_counts_fsharp_signature_files(self):
         with tempfile.TemporaryDirectory() as temporary_directory:
             root = Path(temporary_directory)
@@ -2811,6 +2756,53 @@ class RepositoryInventoryTests(unittest.TestCase):
                 self.assertIn(python_row, markdown)
                 self.assertLess(markdown.index(powershell_row), markdown.index(shell_row))
                 self.assertLess(markdown.index(shell_row), markdown.index(python_row))
+
+    def test_language_distribution_counts_kornshell_scripts_as_shell(self):
+        # .ksh belongs to Shell alongside .sh/.bash/.fish/.zsh; backups,
+        # lookalikes, a bare .ksh filename and ignored directories stay out.
+        files = [
+            ("deploy.ksh", 10),
+            ("scripts/Setup.KSH", 20),
+            ("scripts/check.sh", 30),
+            ("scripts/run.bash", 40),
+            ("scripts/tool.fish", 50),
+            ("scripts/init.zsh", 60),
+            ("src/main.py", 20),
+            ("deploy.ksh.bak", 100),
+            ("scripts/deploy.ksh.example", 100),
+            ("scripts/deploy.ksh~", 100),
+            ("scripts/deploy.kshx", 100),
+            (".ksh", 100),
+            ("node_modules/vendor.ksh", 200),
+            ("build/build.ksh", 200),
+        ]
+        outputs = []
+        for order in (files, reversed(files)):
+            with tempfile.TemporaryDirectory() as temporary_directory:
+                root = Path(temporary_directory)
+                for relative_path, size in order:
+                    write_file(root, relative_path, "x" * size)
+
+                inventory = repo_inventory.build_inventory(root)
+                inventory["root"] = "."
+                outputs.append(
+                    (repo_inventory.render_json(inventory), repo_inventory.render_markdown(inventory))
+                )
+
+        self.assertEqual(outputs[0], outputs[1])
+        rendered_json, markdown = outputs[0]
+        data = json.loads(rendered_json)
+        self.assertEqual(data["summary"]["files_scanned"], 12)
+        self.assertEqual(
+            data["language_distribution"],
+            [
+                {"language": "Shell", "files": 6, "bytes": 210, "share_percent": 85.7},
+                {"language": "Python", "files": 1, "bytes": 20, "share_percent": 14.3},
+            ],
+        )
+        self.assertIn("| Shell | 6 | 210 | 85.7% |", markdown)
+        self.assertIn("| Python | 1 | 20 | 14.3% |", markdown)
+        self.assertLess(markdown.index("| Shell |"), markdown.index("| Python |"))
 
     def test_visual_basic_sources_and_dotnet_manifest_in_mixed_project(self):
         with tempfile.TemporaryDirectory() as directory:
