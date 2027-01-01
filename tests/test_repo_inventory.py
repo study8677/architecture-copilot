@@ -2518,6 +2518,29 @@ class RepositoryInventoryTests(unittest.TestCase):
             "| HTML | 1 | 7 | 20.0% |",
         ])
 
+    def test_language_distribution_counts_mustache_templates(self):
+        files = [
+            ("invoice.mustache", 3),
+            ("views/Card.MUSTACHE", 5),
+            ("mail.html.mustache", 7),
+            ("page.hbs", 10),
+            ("index.html", 20),
+            (".mustache", 4),
+            ("invoice.mustache.bak", 8),
+            ("views/Card.mustache.example", 6),
+            ("node_modules/generated.mustache", 30),
+            ("vendor/pkg/demo.mustache", 60),
+        ]
+        rendered_json, markdown = assert_inventory_order_independent(self, files)
+        data = json.loads(rendered_json)
+        self.assertEqual(data["summary"]["files_scanned"], 8)
+        self.assertEqual(data["language_distribution"], [
+            {"language": "Mustache", "files": 3, "bytes": 15, "share_percent": 60.0},
+            {"language": "HTML", "files": 1, "bytes": 20, "share_percent": 20.0},
+            {"language": "Handlebars", "files": 1, "bytes": 10, "share_percent": 20.0},
+        ])
+        self.assertIn("| Mustache | 3 | 15 | 60.0% |", markdown)
+
     def test_language_distribution_counts_handlebars_templates(self):
         files = [
             ("page.hbs", 12),
