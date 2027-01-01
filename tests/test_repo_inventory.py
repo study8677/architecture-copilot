@@ -5281,5 +5281,18 @@ class InventoryBoundaryTests(unittest.TestCase):
             self.assertEqual(by_language[language]["files"], len(counted))
             self.assertEqual(by_language[language]["bytes"], 16 * len(counted))
 
+class Json5Tests(unittest.TestCase):
+    def test_language_distribution_counts_json5_files(self):
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            root = Path(temporary_directory)
+            write_file(root, "config.json5", "x" * 10)
+            write_file(root, "nested/SETTINGS.JSON5", "x" * 15)
+            write_file(root, "elm.json5", "x" * 20)
+            write_file(root, "data.json", "x" * 30)
+            write_file(root, "settings.jsonc", "x" * 40)
+            inventory = repo_inventory.build_inventory(root)
+            rows = {row["language"]: row for row in inventory["language_distribution"]}
+            self.assertEqual(rows["JSON5"], {"language": "JSON5", "files": 3, "bytes": 45, "share_percent": 60.0})
+
 if __name__ == "__main__":
     unittest.main()
