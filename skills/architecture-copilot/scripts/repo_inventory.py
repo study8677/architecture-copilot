@@ -336,6 +336,7 @@ TEST_CONFIG_NAMES: set[str] = {
     "jest.config.mjs",
     "jest.config.mts",
     "jest.config.ts",
+    "noxfile.py",
     "phpunit.xml",
     "phpunit.xml.dist",
     "playwright.config.cjs",

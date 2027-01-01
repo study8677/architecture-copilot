@@ -4818,6 +4818,42 @@ class InventoryBoundaryTests(unittest.TestCase):
                 for path in named:
                     self.assertIn(f"| {path} | file | {reason} |", markdown)
                 self.assertEqual(markdown, repo_inventory.render_markdown(repo_inventory.build_inventory(root)))
+    def test_noxfile_py_is_test_framework_configuration(self):
+        configs = {"noxfile.py", "apps/api/noxfile.py", "legacy/NOXFILE.PY", "tests/noxfile.py"}
+        ordinary = {
+            "noxfile.py.bak", "noxfile.py.orig", "noxfile.example.py", "my_noxfile.py",
+            "noxfile.json", "node_modules/pkg/noxfile.py", ".git/noxfile.py",
+        }
+        other = {"tox.ini", "tests/test_sample.py", "tests/conftest.py"}
+        reason = "test framework configuration"
+        for order in (sorted(configs | ordinary | other), sorted(configs | ordinary | other, reverse=True)):
+            with self.subTest(reversed=order[0] > order[-1]), tempfile.TemporaryDirectory() as directory:
+                root = Path(directory)
+                for path in order:
+                    write_file(root, path)
+
+                inventory = repo_inventory.build_inventory(root)
+                evidence = {item["path"]: item["evidence"] for item in inventory["tests"]}
+                self.assertEqual({path: evidence[path] for path in configs}, {path: reason for path in configs})
+                self.assertEqual(evidence["tox.ini"], reason)
+                self.assertEqual(evidence["tests/conftest.py"], reason)
+                self.assertEqual(evidence["tests/test_sample.py"], "test filename pattern")
+                for path in ordinary:
+                    self.assertNotIn(path, evidence)
+
+                data = json.loads(repo_inventory.render_json(inventory))
+                markdown = repo_inventory.render_markdown(inventory)
+                for path in configs:
+                    self.assertIn(f"| {path} | file | {reason} |", markdown)
+                by_language = {row["language"]: row for row in data["language_distribution"]}
+                python_files = [
+                    path for path in order
+                    if path.endswith((".py", ".PY"))
+                    and not any(part in repo_inventory.IGNORED_DIRECTORY_NAMES for part in Path(path).parts[:-1])
+                ]
+                self.assertEqual(by_language["Python"]["files"], len(python_files))
+                self.assertEqual(data["tests"], inventory["tests"])
+                self.assertEqual(markdown, repo_inventory.render_markdown(repo_inventory.build_inventory(root)))
 
 if __name__ == "__main__":
     unittest.main()
