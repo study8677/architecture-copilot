@@ -120,6 +120,7 @@ LANGUAGE_EXTENSIONS: Mapping[str, str] = {
     ".kts": "Kotlin",
     ".less": "Less",
     ".lhs": "Haskell",
+    ".liquid": "Liquid",
     ".lua": "Lua",
     ".markdown": "Markdown",
     ".md": "Markdown",
