@@ -956,6 +956,9 @@ def _deployment_and_ci(scan: RepositoryScan) -> list[JSONDict]:
             item = {"path": relative, "category": "deployment", "evidence": "Pulumi project configuration"}
         elif parts == (".railway", "railway.ts") or name in {
             "app.yaml",
+            "samconfig.toml",
+            "samconfig.yaml",
+            "samconfig.yml",
             "cloudbuild.yaml",
             "cloudbuild.yml",
             "fly.toml",

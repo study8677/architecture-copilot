@@ -5328,5 +5328,16 @@ class InventoryBoundaryTests(unittest.TestCase):
             self.assertEqual(by_language[language]["files"], len(counted))
             self.assertEqual(by_language[language]["bytes"], 16 * len(counted))
 
+class AwsSamTests(unittest.TestCase):
+    def test_sam_config_files_are_deployment_evidence(self):
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            root = Path(temporary_directory)
+            write_file(root, "samconfig.toml", "version = 0.1")
+            write_file(root, "infra/SAMCONFIG.YAML", "version: 0.1")
+            write_file(root, "samconfig.yml.bak", "version: 0.1")
+            inventory = repo_inventory.build_inventory(root)
+            paths = [item["path"] for item in inventory["deployment_and_ci"]]
+            self.assertEqual(paths, ["infra", "infra/SAMCONFIG.YAML", "samconfig.toml"])
+
 if __name__ == "__main__":
     unittest.main()
