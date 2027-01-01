@@ -2656,6 +2656,35 @@ class RepositoryInventoryTests(unittest.TestCase):
             "| HTML | 1 | 11 | 20.0% |",
         ])
 
+    def test_language_distribution_counts_named_odin_files(self):
+        files = [
+            ("app.odin", 3),
+            ("src/lib.ODIN", 7),
+            ("app.py", 5),
+            ("run.sh", 4),
+            (".odin", 3),
+            ("app.odin.bak", 5),
+            ("vendor/generated.odin", 29),
+            ("node_modules/pkg/demo.ODIN", 31),
+        ]
+        rendered_json, markdown = assert_inventory_order_independent(self, files)
+        data = json.loads(rendered_json)
+        self.assertEqual(data["summary"]["files_scanned"], 6)
+        self.assertEqual(data["ignored_directories"], ["node_modules", "vendor"])
+        self.assertEqual(data["language_distribution"], [
+            {"language": "Odin", "files": 2, "bytes": 10, "share_percent": 50.0},
+            {"language": "Python", "files": 1, "bytes": 5, "share_percent": 25.0},
+            {"language": "Shell", "files": 1, "bytes": 4, "share_percent": 25.0},
+        ])
+        section = markdown.split("## Language distribution\n", 1)[1].split("\n## ", 1)[0]
+        self.assertEqual([line for line in section.splitlines() if line.startswith("|")], [
+            "| Language | Files | Bytes | Share of recognized files |",
+            "| --- | --- | --- | --- |",
+            "| Odin | 2 | 10 | 50.0% |",
+            "| Python | 1 | 5 | 25.0% |",
+            "| Shell | 1 | 4 | 25.0% |",
+        ])
+
     def test_language_distribution_counts_named_typst_files(self):
         files = [
             ("paper.typ", 11),

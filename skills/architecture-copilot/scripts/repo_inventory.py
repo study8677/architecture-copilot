@@ -131,6 +131,7 @@ LANGUAGE_EXTENSIONS: Mapping[str, str] = {
     ".m": "Objective-C",
     ".mts": "TypeScript",
     ".nix": "Nix",
+    ".odin": "Odin",
     ".php": "PHP",
     ".pl": "Perl",
     ".pm": "Perl",
