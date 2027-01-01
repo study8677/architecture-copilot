@@ -817,7 +817,10 @@ def _entry_candidates(scan: RepositoryScan) -> list[JSONDict]:
         name = path.name.casefold()
         reason = ENTRY_FILE_REASONS.get(name)
         relative_parts = tuple(part.casefold() for part in path.relative_to(scan.root).parts)
-        if relative_parts[-3:] == ("src", "routes", "+page.svelte") or relative_parts[-2:] in {
+        if relative_parts[-3:] in {
+            ("src", "routes", "+page.svelte"),
+            ("src", "pages", "index.astro"),
+        } or relative_parts[-2:] in {
             ("app", "page.js"),
             ("app", "page.jsx"),
             ("app", "page.tsx"),
