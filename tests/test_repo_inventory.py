@@ -2520,6 +2520,36 @@ class RepositoryInventoryTests(unittest.TestCase):
             "| HTML | 1 | 20 | 25.0% |",
         ])
 
+    def test_language_distribution_counts_pug_templates(self):
+        files = [
+            ("index.pug", 4),
+            ("views/Card.PUG", 8),
+            ("layout.html.pug", 3),
+            ("app.js", 50),
+            ("views/x.html", 20),
+            (".pug", 6),
+            ("index.pug.bak", 10),
+            ("views/Card.PUG.example", 12),
+            ("node_modules/generated.pug", 30),
+            ("vendor/pkg/demo.PUG", 60),
+        ]
+        rendered_json, markdown = assert_inventory_order_independent(self, files)
+        data = json.loads(rendered_json)
+        self.assertEqual(data["summary"]["files_scanned"], 8)
+        self.assertEqual(data["language_distribution"], [
+            {"language": "Pug", "files": 3, "bytes": 15, "share_percent": 60.0},
+            {"language": "JavaScript", "files": 1, "bytes": 50, "share_percent": 20.0},
+            {"language": "HTML", "files": 1, "bytes": 20, "share_percent": 20.0},
+        ])
+        section = markdown.split("## Language distribution\n", 1)[1].split("\n## ", 1)[0]
+        self.assertEqual([line for line in section.splitlines() if line.startswith("|")], [
+            "| Language | Files | Bytes | Share of recognized files |",
+            "| --- | --- | --- | --- |",
+            "| Pug | 3 | 15 | 60.0% |",
+            "| JavaScript | 1 | 50 | 20.0% |",
+            "| HTML | 1 | 20 | 20.0% |",
+        ])
+
     def test_language_distribution_counts_ejs_templates(self):
         files = [
             ("home.ejs", 10), ("views/Card.EJS", 20),
