@@ -438,6 +438,49 @@ class RepositoryInventoryTests(unittest.TestCase):
             reason = "conventional Cargo binary layout under src/bin"
             assert_candidates([("src/bin/check.rs", reason), ("src/bin/render/main.rs", reason), main])
 
+    def test_cargo_binaries_are_relative_to_each_manifest(self):
+        files = [
+            ("crates/cli/Cargo.toml", 1),
+            ("crates/cli/src/bin/check.rs", 2),
+            ("crates/cli/src/bin/render/main.rs", 3),
+            ("crates/cli/src/bin/render/helper.rs", 4),
+            ("crates/cli/src/bin/check.rs.bak", 5),
+            ("crates/cli/examples/src/bin/stray.rs", 6),
+            ("crates/other/src/bin/check.rs", 7),
+            ("packages/tools/Cargo.toml", 8),
+            ("packages/tools/src/bin/export.rs", 9),
+            ("target/Cargo.toml", 10),
+            ("target/src/bin/ignored.rs", 11),
+            ("src/bin/root.rs", 12),
+            ("src/bin/run/main.rs", 13),
+        ]
+        reason = "conventional Cargo binary layout under src/bin"
+        nested = [
+            ("crates/cli/src/bin/check.rs", reason),
+            ("crates/cli/src/bin/render/main.rs", reason),
+            ("packages/tools/src/bin/export.rs", reason),
+        ]
+        for has_root in (False, True):
+            with self.subTest(has_root=has_root):
+                fixture = files + ([("Cargo.toml", 14)] if has_root else [])
+                rendered_json, markdown = assert_inventory_order_independent(self, fixture)
+                expected = list(nested)
+                if has_root:
+                    expected.append(("src/bin/root.rs", reason))
+                    expected.append(("src/bin/run/main.rs", reason))
+                else:
+                    expected.append(("src/bin/run/main.rs", "Rust executable entry filename"))
+                entries = json.loads(rendered_json)["entry_candidates"]
+                self.assertEqual(
+                    [(item["path"], item["evidence"]) for item in entries],
+                    expected,
+                )
+                section = markdown.split("## Entry candidates\n", 1)[1].split("\n## ", 1)[0]
+                self.assertEqual(
+                    section.strip().splitlines()[2:],
+                    [f"| {path} | {evidence} |" for path, evidence in expected],
+                )
+
     def test_documentation_filename_prefix_alone_is_not_evidence(self):
         source = {
             "src/designTokens.ts", "src/security.py", "src/agents.js",

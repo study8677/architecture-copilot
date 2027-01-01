@@ -824,9 +824,7 @@ def _entry_candidates(scan: RepositoryScan) -> list[JSONDict]:
     candidates: dict[str, tuple[int, str]] = {}
     existing: set[str] | None = None
     dart_roots = {path.parent for path in scan.files if path.name.casefold() == "pubspec.yaml"}
-    has_root_cargo = any(
-        path.name.casefold() == "cargo.toml" and path.parent == scan.root for path in scan.files
-    )
+    cargo_roots = {path.parent for path in scan.files if path.name.casefold() == "cargo.toml"}
 
     def add(path: str, score: int, reason: str) -> None:
         current = candidates.get(path)
@@ -861,9 +859,14 @@ def _entry_candidates(scan: RepositoryScan) -> list[JSONDict]:
             add(relative, 85, "conventional Dart/Flutter lib/main.dart alongside pubspec.yaml")
         if relative_parts == ("src", "main.rs"):
             add(relative, 85, "Rust binary entry at src/main.rs")
-        if has_root_cargo and relative_parts[:2] == ("src", "bin") and (
-            (len(relative_parts) == 3 and path.suffix.casefold() == ".rs")
-            or (len(relative_parts) == 4 and name == "main.rs")
+        if (
+            relative_parts[-3:-1] == ("src", "bin")
+            and path.suffix.casefold() == ".rs"
+            and path.parents[2] in cargo_roots
+        ) or (
+            relative_parts[-4:-2] == ("src", "bin")
+            and name == "main.rs"
+            and path.parents[3] in cargo_roots
         ):
             add(relative, 85, "conventional Cargo binary layout under src/bin")
 
