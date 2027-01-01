@@ -629,7 +629,10 @@ def _manifest_kind(path: Path, relative_path: str) -> tuple[str, str] | None:
         return "manifest", "Python"
     if _is_gradle_version_catalog(relative_path):
         return "manifest", "Gradle"
-    if path.suffix.casefold() in {".csproj", ".fsproj", ".sln", ".slnx", ".vbproj"}:
+    suffix = path.suffix.casefold()
+    if suffix == ".cabal":
+        return "manifest", "Haskell Cabal"
+    if suffix in {".csproj", ".fsproj", ".sln", ".slnx", ".vbproj"}:
         return "manifest", ".NET"
     return None
 
