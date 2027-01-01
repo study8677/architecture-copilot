@@ -151,6 +151,8 @@ LANGUAGE_EXTENSIONS: Mapping[str, str] = {
     ".swift": "Swift",
     ".tf": "Terraform",
     ".toml": "TOML",
+    ".vhd": "VHDL",
+    ".vhdl": "VHDL",
     ".ts": "TypeScript",
     ".tsx": "TypeScript",
     ".vb": "Visual Basic",
