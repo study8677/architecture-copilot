@@ -4422,6 +4422,34 @@ print(json.dumps({
             self.assertNotIn("| vcpkg-configuration.json | manifest |", markdown)
             self.assertEqual(inventory, json.loads(repo_inventory.render_json(inventory)))
 
+    def test_counts_rakefile_and_rake_files_as_ruby(self):
+        files = [
+            ("Rakefile", 10),
+            ("tasks/RAKEFILE", 12),
+            ("lib/tasks/db.rake", 18),
+            ("lib/tasks/Deploy.RAKE", 20),
+            ("lib/app.rb", 15),
+            ("script.py", 25),
+            ("Rakefile.bak", 5),
+            ("db.rake.bak", 5),
+            ("MyRakefile", 5),
+            ("Rakefile.txt", 5),
+            (".rake", 5),
+            ("node_modules/Rakefile", 5),
+            (".git/deploy.rake", 5),
+        ]
+        rendered_json, markdown = assert_inventory_order_independent(self, files)
+        inventory = json.loads(rendered_json)
+        self.assertEqual(
+            inventory["language_distribution"],
+            [
+                {"language": "Ruby", "files": 5, "bytes": 75, "share_percent": 83.3},
+                {"language": "Python", "files": 1, "bytes": 25, "share_percent": 16.7},
+            ],
+        )
+        self.assertIn("| Ruby | 5 | 75 | 83.3% |", markdown)
+        self.assertIn("| Python | 1 | 25 | 16.7% |", markdown)
+
     def test_recognizes_named_luarocks_rockspec_manifest_evidence(self):
         files = [
             ("app-1.0-1.rockspec", 16),
