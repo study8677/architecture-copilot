@@ -2490,6 +2490,36 @@ class RepositoryInventoryTests(unittest.TestCase):
             self.assertEqual(report, repo_inventory.render_json(repeated))
             self.assertEqual(markdown, repo_inventory.render_markdown(repeated))
 
+    def test_language_distribution_counts_handlebars_templates(self):
+        files = [
+            ("page.hbs", 12),
+            ("views/Card.HANDLEBARS", 18),
+            ("app.js", 50),
+            ("views/x.html", 20),
+            (".hbs", 4),
+            (".handlebars", 6),
+            ("page.hbs.bak", 8),
+            ("views/Card.handlebars.example", 10),
+            ("node_modules/generated.hbs", 30),
+            ("vendor/pkg/demo.handlebars", 60),
+        ]
+        rendered_json, markdown = assert_inventory_order_independent(self, files)
+        data = json.loads(rendered_json)
+        self.assertEqual(data["summary"]["files_scanned"], 8)
+        self.assertEqual(data["language_distribution"], [
+            {"language": "Handlebars", "files": 2, "bytes": 30, "share_percent": 50.0},
+            {"language": "JavaScript", "files": 1, "bytes": 50, "share_percent": 25.0},
+            {"language": "HTML", "files": 1, "bytes": 20, "share_percent": 25.0},
+        ])
+        section = markdown.split("## Language distribution\n", 1)[1].split("\n## ", 1)[0]
+        self.assertEqual([line for line in section.splitlines() if line.startswith("|")], [
+            "| Language | Files | Bytes | Share of recognized files |",
+            "| --- | --- | --- | --- |",
+            "| Handlebars | 2 | 30 | 50.0% |",
+            "| JavaScript | 1 | 50 | 25.0% |",
+            "| HTML | 1 | 20 | 25.0% |",
+        ])
+
     def test_language_distribution_counts_ejs_templates(self):
         files = [
             ("home.ejs", 10), ("views/Card.EJS", 20),
