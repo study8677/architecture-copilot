@@ -4954,6 +4954,30 @@ print(json.dumps({
             self.assertEqual(markdown, repo_inventory.render_markdown(repeated))
 
 
+    def test_scons_build_scripts_count_as_python(self):
+        files = [
+            ("SConstruct", 2),
+            ("src/SConscript", 5),
+            ("app.py", 11),
+            ("Makefile", 13),
+            ("run.sh", 7),
+            ("SConstruct.bak", 100),
+            ("project.SConscript", 100),
+            ("SConstruct-example", 100),
+            ("vendor/SConstruct", 100),
+            ("node_modules/SConscript", 100),
+        ]
+        rendered_json, markdown = assert_inventory_order_independent(self, files)
+        data = json.loads(rendered_json)
+        self.assertEqual(data["summary"]["files_scanned"], 8)
+        expected = [
+            {"language": "Python", "files": 3, "bytes": 18, "share_percent": 60.0},
+            {"language": "Makefile", "files": 1, "bytes": 13, "share_percent": 20.0},
+            {"language": "Shell", "files": 1, "bytes": 7, "share_percent": 20.0},
+        ]
+        self.assertEqual(data["language_distribution"], expected)
+        section = markdown.split("## Language distribution", 1)[1].split("## Manifests", 1)[0]
+        self.assertEqual([line for line in section.splitlines() if line.startswith("|")], ["| Language | Files | Bytes | Share of recognized files |", "| --- | --- | --- | --- |", "| Python | 3 | 18 | 60.0% |", "| Makefile | 1 | 13 | 20.0% |", "| Shell | 1 | 7 | 20.0% |"])
     def test_elm_json_manifests_are_dependency_evidence(self):
         with tempfile.TemporaryDirectory() as temporary_directory:
             root = Path(temporary_directory)
