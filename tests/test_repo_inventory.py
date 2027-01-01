@@ -2626,6 +2626,36 @@ class RepositoryInventoryTests(unittest.TestCase):
             self.assertEqual(report, repo_inventory.render_json(repeated))
             self.assertEqual(markdown, repo_inventory.render_markdown(repeated))
 
+    def test_language_distribution_counts_haml_templates(self):
+        files = [
+            ("index.haml", 2),
+            ("views/Card.HAML", 4),
+            ("show.html.haml", 9),
+            ("page.html", 11),
+            ("index.erb", 13),
+            (".haml", 5),
+            ("index.haml.bak", 7),
+            ("views/Card.HAML.example", 3),
+            ("vendor/pkg/demo.haml", 60),
+            ("node_modules/pkg/demo.HAML", 30),
+        ]
+        rendered_json, markdown = assert_inventory_order_independent(self, files)
+        data = json.loads(rendered_json)
+        self.assertEqual(data["summary"]["files_scanned"], 8)
+        self.assertEqual(data["language_distribution"], [
+            {"language": "Haml", "files": 3, "bytes": 15, "share_percent": 60.0},
+            {"language": "ERB", "files": 1, "bytes": 13, "share_percent": 20.0},
+            {"language": "HTML", "files": 1, "bytes": 11, "share_percent": 20.0},
+        ])
+        section = markdown.split("## Language distribution\n", 1)[1].split("\n## ", 1)[0]
+        self.assertEqual([line for line in section.splitlines() if line.startswith("|")], [
+            "| Language | Files | Bytes | Share of recognized files |",
+            "| --- | --- | --- | --- |",
+            "| Haml | 3 | 15 | 60.0% |",
+            "| ERB | 1 | 13 | 20.0% |",
+            "| HTML | 1 | 11 | 20.0% |",
+        ])
+
     def test_language_distribution_counts_erlang_modules_and_headers(self):
         with tempfile.TemporaryDirectory() as temporary_directory:
             root = Path(temporary_directory)
