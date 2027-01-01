@@ -95,6 +95,7 @@ LANGUAGE_EXTENSIONS: Mapping[str, str] = {
     ".graphqls": "GraphQL",
     ".groovy": "Groovy",
     ".h": "C/C++ Header",
+    ".hcl": "HCL",
     ".heex": "Elixir",
     ".hh": "C/C++ Header",
     ".hpp": "C/C++ Header",
@@ -569,6 +570,8 @@ def _language_for_path(path: Path) -> str | None:
         return "Makefile"
     if _is_dockerfile_path(name, suffix):
         return "Dockerfile"
+    if name == ".terraform.lock.hcl":
+        return None
     return LANGUAGE_EXTENSIONS.get(suffix)
 
 
