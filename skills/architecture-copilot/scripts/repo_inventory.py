@@ -967,6 +967,7 @@ def _deployment_and_ci(scan: RepositoryScan) -> list[JSONDict]:
             "serverless.ts",
             "serverless.yaml",
             "serverless.yml",
+            "skaffold.yaml",
             "vercel.json",
             "wrangler.json",
             "wrangler.jsonc",
