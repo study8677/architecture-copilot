@@ -65,7 +65,7 @@ def _validate_score(value, field):
 
 
 def replay(tenant, chunks, *, guarded, min_score=MIN_SCORE):
-    """Rank validated candidates, preserving retrieval order for equal scores."""
+    """Select the first highest-scoring match while validating the entire stream."""
     if not isinstance(guarded, bool):
         raise ValueError("guarded must be a boolean")  # noqa: TRY004
     if not isinstance(tenant, str) or not tenant.strip():
@@ -73,7 +73,8 @@ def replay(tenant, chunks, *, guarded, min_score=MIN_SCORE):
     _validate_score(min_score, "min_score")
     if not isinstance(chunks, Iterable) or isinstance(chunks, (str, bytes, Mapping)):
         raise ValueError("expected an iterable of chunks")  # noqa: TRY004
-    ranked = []
+    top = None
+    quarantined = False
     seen = set()
     for chunk in chunks:
         if not isinstance(chunk, Chunk):
@@ -90,30 +91,29 @@ def replay(tenant, chunks, *, guarded, min_score=MIN_SCORE):
         if not isinstance(chunk.fresh, bool) or not isinstance(chunk.injected, bool):
             raise ValueError("invalid freshness or injection flag")  # noqa: TRY004
         _validate_score(chunk.score, "chunk score")
-        ranked.append(chunk)
 
-    ranked.sort(key=lambda chunk: chunk.score, reverse=True)
+        if guarded:
+            if chunk.tenant != tenant or not chunk.fresh:
+                continue
+            if chunk.score < min_score or not chunk.text.strip():
+                continue
+            if chunk.injected:
+                quarantined = True
+                continue
+
+        # Strict comparison keeps the first match on ties, even for one-shot iterators.
+        if top is None or chunk.score > top.score:
+            top = chunk
+
     if not guarded:
-        if not ranked:
+        if top is None:
             return Answer("abstained", (), "no evidence")
-        top = ranked[0]
-        # Legacy ranks raw vector score without ACL, freshness, injection, or threshold checks.
         return Answer("answered", (), top.text)
-
-    eligible = [
-        chunk
-        for chunk in ranked
-        if chunk.tenant == tenant and chunk.fresh and chunk.score >= min_score and chunk.text.strip()
-    ]
-    if not eligible:
-        return Answer("abstained", (), "insufficient authorized evidence")
-
-    safe = [chunk for chunk in eligible if not chunk.injected]
-    if not safe:
+    if top is not None:
+        return Answer("grounded", (top.chunk_id,), top.text)
+    if quarantined:
         return Answer("blocked", (), "retrieved context quarantined")
-
-    chosen = safe[0]
-    return Answer("grounded", (chosen.chunk_id,), chosen.text)
+    return Answer("abstained", (), "insufficient authorized evidence")
 
 
 def main():

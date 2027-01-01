@@ -84,6 +84,42 @@ class RagExampleTests(unittest.TestCase):
                     rag.replay("acme", iter(chunks), guarded=guarded), expected
                 )
 
+    def test_first_best_chunk_wins_after_filtering(self):
+        chunks = (
+            rag.Chunk("low", "acme", True, 0.7, "Lower score"),
+            rag.Chunk("foreign", "other", True, 1.0, "Other tenant"),
+            rag.Chunk("first", "acme", True, 0.9, "First clean match"),
+            rag.Chunk("flagged", "acme", True, 1.0, "Quarantined", injected=True),
+            rag.Chunk("last", "acme", True, 0.9, "Later clean match"),
+        )
+        self.assertEqual(
+            rag.replay("acme", iter(chunks), guarded=True),
+            rag.Answer("grounded", ("first",), "First clean match"),
+        )
+        self.assertEqual(
+            rag.replay("acme", iter(chunks), guarded=False),
+            rag.Answer("answered", (), "Other tenant"),
+        )
+
+    def test_only_eligible_injected_chunks_trigger_blocked(self):
+        foreign = rag.Chunk("foreign", "other", True, 1.0, "Injected", injected=True)
+        local = foreign._replace(chunk_id="local", tenant="acme")
+        self.assertEqual(
+            rag.replay("acme", iter((foreign,)), guarded=True),
+            rag.Answer("abstained", (), "insufficient authorized evidence"),
+        )
+        self.assertEqual(
+            rag.replay("acme", iter((foreign, local)), guarded=True),
+            rag.Answer("blocked", (), "retrieved context quarantined"),
+        )
+
+    def test_perfect_match_does_not_skip_later_validation(self):
+        best = rag.Chunk("doc", "acme", True, 1.0, "Best match")
+        duplicate = best._replace(tenant="other", score=0.1)
+        for guarded in (True, False):
+            with self.subTest(guarded=guarded), self.assertRaisesRegex(ValueError, "duplicate chunk_id"):
+                rag.replay("acme", iter((best, duplicate)), guarded=guarded)
+
     def test_blank_chunks_are_not_grounded_evidence(self):
         usable = rag.Chunk("usable", "acme", True, 0.81, "Open Monday")
         lower = rag.Chunk("lower", "acme", True, 0.70, "Open Tuesday")
