@@ -4554,6 +4554,30 @@ print(json.dumps({
         self.assertIn("| Gleam | 2 | 30 | 66.7% |", markdown)
         self.assertIn("| Erlang | 1 | 90 | 33.3% |", markdown)
 
+    def test_recognizes_xmake_lua_manifest_evidence(self):
+        files = [
+            ("xmake.lua", 20),
+            ("lib/XMAKE.LUA", 24),
+            ("CMakeLists.txt", 30),
+            ("xmake.lua.bak", 10),
+            ("myxmake.lua", 10),
+            ("node_modules/xmake.lua", 10),
+            (".git/xmake.lua", 10),
+        ]
+        rendered_json, markdown = assert_inventory_order_independent(self, files)
+        inventory = json.loads(rendered_json)
+        self.assertEqual(
+            [(item["path"], item["ecosystem"]) for item in inventory["manifests"]],
+            [
+                ("CMakeLists.txt", "C/C++"),
+                ("lib/XMAKE.LUA", "Xmake"),
+                ("xmake.lua", "Xmake"),
+            ],
+        )
+        self.assertIn("| xmake.lua | manifest | Xmake |", markdown)
+        self.assertIn("| lib/XMAKE.LUA | manifest | Xmake |", markdown)
+        self.assertNotIn("| xmake.lua.bak | manifest |", markdown)
+
     def test_recognizes_named_luarocks_rockspec_manifest_evidence(self):
         files = [
             ("app-1.0-1.rockspec", 16),

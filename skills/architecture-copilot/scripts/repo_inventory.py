@@ -191,6 +191,7 @@ MANIFEST_FILES: Mapping[str, str] = {
     "module.bazel": "Bazel",
     "package.json": "Node.js",
     "package.swift": "Swift",
+    "xmake.lua": "Xmake",
     "packages.config": ".NET",
     "pipfile": "Python",
     "pnpm-workspace.yaml": "pnpm",
