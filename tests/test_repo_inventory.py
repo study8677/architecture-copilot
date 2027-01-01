@@ -432,6 +432,57 @@ class RepositoryInventoryTests(unittest.TestCase):
 
             self.assertEqual(evidence_paths(inventory, "documentation"), document_files | {"docs"})
 
+    def test_named_quarto_documents_in_json_and_markdown(self):
+        named = "well-known project documentation filename"
+        under_docs = "file under documentation or architecture directory"
+        expected = [
+            ("CHANGELOG.qmd", "file", named),
+            ("docs", "directory", "documentation or architecture directory name"),
+            ("docs/analysis.qmd", "file", under_docs),
+            ("docs/README.qmd", "file", under_docs),
+            ("guide/Design.qmd", "file", named),
+            ("guide/README_zh.qmd", "file", named),
+            ("notes.md", "file", "documentation markup file"),
+            ("overview.rst", "file", "documentation markup file"),
+            ("pkg/Contributing.QmD", "file", named),
+            ("README.md", "file", named),
+            ("README.qmd", "file", named),
+        ]
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            for path, kind, _ in reversed(expected):
+                if kind == "file":
+                    write_file(root, path)
+            for path in (
+                "analysis.qmd", "src/charts.QMD", "reports/quarterly.qmd",
+                "README.qmd.bak", "CONTRIBUTING.qmd.orig",
+                "node_modules/pkg/README.qmd", "build/CONTRIBUTING.qmd",
+            ):
+                write_file(root, path)
+
+            inventory = repo_inventory.build_inventory(root)
+            rendered_json = repo_inventory.render_json(inventory)
+            data = json.loads(rendered_json)
+            self.assertEqual(data["ignored_directories"], ["build", "node_modules"])
+            self.assertEqual(
+                data["documentation"],
+                [
+                    {"path": path, "type": kind, "evidence": reason}
+                    for path, kind, reason in expected
+                ],
+            )
+
+            markdown = repo_inventory.render_markdown(inventory)
+            section = markdown.split("## Documentation\n", 1)[1].split("\n## ", 1)[0]
+            self.assertEqual(
+                section.strip().splitlines()[2:],
+                [f"| {path} | {kind} | {reason} |" for path, kind, reason in expected],
+            )
+
+            repeated = repo_inventory.build_inventory(root)
+            self.assertEqual(repo_inventory.render_json(repeated), rendered_json)
+            self.assertEqual(repo_inventory.render_markdown(repeated), markdown)
+
     def test_only_yaml_compose_files_are_deployment_evidence(self):
         with tempfile.TemporaryDirectory() as temporary_directory:
             root = Path(temporary_directory)
@@ -505,20 +556,41 @@ class RepositoryInventoryTests(unittest.TestCase):
                 "notes.bicep.md",
             }
             ignored = {".git/ignored.BICEPPARAM", "node_modules/pkg/ignored.bicep"}
+            sizes = {
+                "main.bicep": 10,
+                "ops/modules/network.BICEP": 20,
+                "main.tf": 40,
+                "ops/stack.tf.json": 11,
+                "ops/params.bicepparam.json": 5,
+                "notes.bicep.md": 4,
+            }
             for path in sorted(set(expected) | ordinary | ignored):
-                write_file(root, path)
+                write_file(root, path, "x" * sizes.get(path, 100))
+
+            languages = [
+                {"language": "Bicep", "files": 2, "bytes": 30, "share_percent": 33.3},
+                {"language": "JSON", "files": 2, "bytes": 16, "share_percent": 33.3},
+                {"language": "Terraform", "files": 1, "bytes": 40, "share_percent": 16.7},
+                {"language": "Markdown", "files": 1, "bytes": 4, "share_percent": 16.7},
+            ]
 
             inventory = repo_inventory.build_inventory(root)
             json_text = repo_inventory.render_json(inventory)
             data = json.loads(json_text)
             items = data["deployment_and_ci"]
             self.assertEqual(data["summary"]["files_scanned"], len(expected) + len(ordinary))
+            self.assertEqual(data["language_distribution"], languages)
             self.assertEqual(len(items), len(expected))
             self.assertEqual(
                 {item["path"]: (item["category"], item["evidence"]) for item in items},
                 {path: ("deployment", reason) for path, reason in expected.items()},
             )
             markdown = repo_inventory.render_markdown(inventory)
+            for row in languages:
+                self.assertIn(
+                    f"| {row['language']} | {row['files']} | {row['bytes']} | {row['share_percent']:.1f}% |",
+                    markdown,
+                )
             section = markdown.split("## Deployment and CI\n", 1)[1].split("\n## Tests", 1)[0]
             for path, reason in expected.items():
                 self.assertEqual(section.count(f"| {path} | deployment | {reason} |"), 1)
@@ -734,6 +806,32 @@ class RepositoryInventoryTests(unittest.TestCase):
                 {path: "Python" for path in manifests},
             )
 
+    def test_fsharp_program_entry_candidates_in_json_and_markdown(self):
+        entries = ["Program.fs", "src/app/PROGRAM.FS", "src/cli/Program.cs"]
+        excluded = ["Program.fs.bak", "OtherProgram.fs", "Program.fsi", "node_modules/Program.fs"]
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            for path in entries + excluded:
+                write_file(root, path)
+            write_file(root, "src/app/App.fsproj")
+
+            inventory = repo_inventory.build_inventory(root)
+            data = json.loads(repo_inventory.render_json(inventory))
+            reason = ".NET application entry filename"
+            self.assertEqual(
+                data["entry_candidates"],
+                [{"path": path, "evidence": reason} for path in entries],
+            )
+            self.assertEqual(data["manifests"], [{"path": "src/app/App.fsproj", "ecosystem": ".NET"}])
+            counts = {row["language"]: row["files"] for row in data["language_distribution"]}
+            self.assertEqual(counts["F#"], 4)
+
+            markdown = repo_inventory.render_markdown(inventory)
+            for path in entries:
+                self.assertIn(f"| {path} | {reason} |", markdown)
+            for path in excluded:
+                self.assertNotIn(f"| {path} | {reason} |", markdown)
+
     def test_dotnet_solution_manifests_include_slnx(self):
         manifests = {
             "src/app.csproj",
@@ -814,6 +912,52 @@ class RepositoryInventoryTests(unittest.TestCase):
             self.assertEqual(report, repo_inventory.render_json(repeated))
             self.assertEqual(markdown, repo_inventory.render_markdown(repeated))
 
+    def test_dotnet_tool_manifests_in_json_and_markdown(self):
+        manifests = {
+            ".config/dotnet-tools.json",
+            "dotnet-tools.json",
+            "src/api/.config/DotNet-Tools.JSON",
+            "src/api/app.csproj",
+        }
+        lockfile = "src/api/packages.lock.json"
+        similar = {
+            ".config/dotnet-tools.json.bak",
+            ".config/dotnet-tools.local.json",
+            "dotnet-tool.json",
+            "my-dotnet-tools.json",
+        }
+        ignored = {"node_modules/pkg/.config/dotnet-tools.json", "vendor/dotnet-tools.json"}
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            for path in manifests | similar | ignored | {lockfile}:
+                write_file(root, path, "{}\n")
+
+            inventory = repo_inventory.build_inventory(root)
+            report = repo_inventory.render_json(inventory)
+            data = json.loads(report)
+            self.assertEqual(
+                {item["path"]: item["ecosystem"] for item in data["manifests"]},
+                {path: ".NET" for path in manifests},
+            )
+            self.assertEqual(data["lockfiles"], [{"path": lockfile, "ecosystem": ".NET"}])
+
+            markdown = repo_inventory.render_markdown(inventory)
+            for path in manifests:
+                self.assertIn(f"| {path} | manifest | .NET |", markdown)
+            self.assertIn(f"| {lockfile} | lockfile | .NET |", markdown)
+            for path in similar | ignored:
+                self.assertNotIn(f"| {path} | manifest |", markdown)
+
+            # Manifest evidence must not change how JSON files are counted.
+            with mock.patch.dict(repo_inventory.MANIFEST_FILES):
+                repo_inventory.MANIFEST_FILES.pop("dotnet-tools.json", None)
+                unclassified = repo_inventory.build_inventory(root)
+            self.assertEqual(inventory["language_distribution"], unclassified["language_distribution"])
+
+            repeated = repo_inventory.build_inventory(root)
+            self.assertEqual(report, repo_inventory.render_json(repeated))
+            self.assertEqual(markdown, repo_inventory.render_markdown(repeated))
+
     def test_zig_manifests_in_json_and_markdown(self):
         manifests = [
             {"path": "build.zig.zon", "ecosystem": "Zig"},
@@ -878,6 +1022,44 @@ class RepositoryInventoryTests(unittest.TestCase):
             for path in excluded:
                 self.assertNotIn(f"| {path} | manifest |", markdown)
                 self.assertNotIn(f"| {path} | lockfile |", markdown)
+
+    def test_named_cabal_manifests_in_json_and_markdown(self):
+        paths = [
+            "demo.cabal", "lib/Utils.CABAL", "stack.yaml.lock", "src/Main.hs",
+            ".cabal", "lib/demo.cabal.bak", "cabal.project", "notcabal",
+            "node_modules/vendor/ignored.cabal",
+        ]
+        outputs = []
+        for order in (paths, reversed(paths)):
+            with tempfile.TemporaryDirectory() as directory:
+                root = Path(directory)
+                for path in order:
+                    write_file(root, path, "data")
+                inventory = repo_inventory.build_inventory(root)
+                inventory["root"] = "."
+                outputs.append(
+                    (repo_inventory.render_json(inventory), repo_inventory.render_markdown(inventory))
+                )
+
+        self.assertEqual(outputs[0], outputs[1])
+        rendered_json, markdown = outputs[0]
+        data = json.loads(rendered_json)
+        self.assertEqual(data["manifests"], [
+            {"path": "demo.cabal", "ecosystem": "Haskell Cabal"},
+            {"path": "lib/Utils.CABAL", "ecosystem": "Haskell Cabal"},
+        ])
+        self.assertEqual(data["lockfiles"], [{"path": "stack.yaml.lock", "ecosystem": "Haskell Stack"}])
+        self.assertEqual(data["language_distribution"], [
+            {"language": "Haskell", "files": 1, "bytes": 4, "share_percent": 100.0},
+        ])
+        self.assertEqual(
+            [line for line in markdown.splitlines() if "| manifest |" in line or "| lockfile |" in line],
+            [
+                "| demo.cabal | manifest | Haskell Cabal |",
+                "| lib/Utils.CABAL | manifest | Haskell Cabal |",
+                "| stack.yaml.lock | lockfile | Haskell Stack |",
+            ],
+        )
 
     def test_go_workspace_manifests_in_json_and_markdown(self):
         manifests = {"go.work", "nested/go.work", "app/go.mod", "lib/go.mod"}
@@ -952,6 +1134,97 @@ class RepositoryInventoryTests(unittest.TestCase):
                 + ["| gradle.lockfile | lockfile | Gradle |"],
             )
 
+    def test_gradle_version_catalog_is_manifest_evidence(self):
+        manifests = [
+            "gradle/libs.versions.toml",
+            "services/api/Gradle/Libs.Versions.TOML",
+            "tools/gradle/libs.versions.toml",
+        ]
+        excluded = (
+            "libs.versions.toml",
+            "mygradle/libs.versions.toml",
+            "gradle/custom-versions.toml",
+            "gradle/libs.versions.toml.bak",
+            "gradle/libs.versions.toml.example",
+            "node_modules/gradle/libs.versions.toml",
+        )
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            for path in manifests + list(excluded):
+                write_file(root, path)
+
+            inventory = repo_inventory.build_inventory(root)
+            report = repo_inventory.render_json(inventory)
+            self.assertEqual(
+                json.loads(report)["manifests"],
+                [{"path": path, "ecosystem": "Gradle"} for path in manifests],
+            )
+            self.assertEqual(json.loads(report)["lockfiles"], [])
+            markdown = repo_inventory.render_markdown(inventory)
+            section = markdown.split("## Manifests and lockfiles\n", 1)[1].split("\n## ", 1)[0]
+            self.assertEqual(
+                [line for line in section.splitlines() if line.startswith("|")],
+                [
+                    "| Path | Kind | Ecosystem |",
+                    "| --- | --- | --- |",
+                    "| gradle/libs.versions.toml | manifest | Gradle |",
+                    "| services/api/Gradle/Libs.Versions.TOML | manifest | Gradle |",
+                    "| tools/gradle/libs.versions.toml | manifest | Gradle |",
+                ],
+            )
+            for path in excluded:
+                self.assertNotIn(f"| {path} |", section)
+            repeated = repo_inventory.build_inventory(root)
+            self.assertEqual(report, repo_inventory.render_json(repeated))
+            self.assertEqual(markdown, repo_inventory.render_markdown(repeated))
+
+    def test_gradle_version_catalog_is_classified_by_relative_path(self):
+        # A repository checked out into a directory named ``gradle`` must not
+        # treat its root-level libs.versions.toml as gradle/libs.versions.toml.
+        manifests = [
+            "gradle/libs.versions.toml",
+            "services/api/Gradle/Libs.Versions.TOML",
+            "tools/gradle/libs.versions.toml",
+        ]
+        excluded = (
+            "libs.versions.toml",
+            "services/api/libs.versions.toml",
+            "mygradle/libs.versions.toml",
+            "gradle/custom-versions.toml",
+            "gradle/libs.versions.toml.bak",
+            "gradle/libs.versions.toml.example",
+            "node_modules/gradle/libs.versions.toml",
+        )
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory) / "gradle"
+            for path in manifests + list(excluded):
+                write_file(root, path)
+
+            inventory = repo_inventory.build_inventory(root)
+            report = repo_inventory.render_json(inventory)
+            self.assertEqual(
+                json.loads(report)["manifests"],
+                [{"path": path, "ecosystem": "Gradle"} for path in manifests],
+            )
+            self.assertEqual(json.loads(report)["lockfiles"], [])
+            markdown = repo_inventory.render_markdown(inventory)
+            section = markdown.split("## Manifests and lockfiles\n", 1)[1].split("\n## ", 1)[0]
+            self.assertEqual(
+                [line for line in section.splitlines() if line.startswith("|")],
+                [
+                    "| Path | Kind | Ecosystem |",
+                    "| --- | --- | --- |",
+                    "| gradle/libs.versions.toml | manifest | Gradle |",
+                    "| services/api/Gradle/Libs.Versions.TOML | manifest | Gradle |",
+                    "| tools/gradle/libs.versions.toml | manifest | Gradle |",
+                ],
+            )
+            for path in excluded:
+                self.assertNotIn(f"| {path} |", section)
+            repeated = repo_inventory.build_inventory(root)
+            self.assertEqual(report, repo_inventory.render_json(repeated))
+            self.assertEqual(markdown, repo_inventory.render_markdown(repeated))
+
     def test_gradle_settings_exclude_lookalikes_and_ignored_directories(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
@@ -994,6 +1267,48 @@ class RepositoryInventoryTests(unittest.TestCase):
                 {"path": "go.sum", "ecosystem": "Go"},
                 {"path": "shard.lock", "ecosystem": "Crystal Shards"},
             ])
+            markdown = repo_inventory.render_markdown(inventory)
+            rows = [
+                line for line in markdown.splitlines()
+                if " | manifest | " in line or " | lockfile | " in line
+            ]
+            self.assertEqual(rows, [
+                f"| {item['path']} | {kind} | {item['ecosystem']} |"
+                for kind in ("manifest", "lockfile")
+                for item in data[kind + "s"]
+            ])
+            repeated = repo_inventory.build_inventory(root)
+            self.assertEqual(report, repo_inventory.render_json(repeated))
+            self.assertEqual(markdown, repo_inventory.render_markdown(repeated))
+
+    def test_bundler_gems_rb_files_in_json_and_markdown(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            for path in (
+                "gems.rb", "gems.locked", "app/Gems.RB", "app/GEMS.Locked",
+                "Gemfile", "Gemfile.lock", "lib/app.rb",
+                "gems.rb.bak", "app/gems.locked.bak", "gem.rb", "gems.lock",
+                "my-gems.rb", "vendor/gems.rb", "app/build/gems.locked",
+            ):
+                write_file(root, path)
+
+            inventory = repo_inventory.build_inventory(root)
+            report = repo_inventory.render_json(inventory)
+            data = json.loads(report)
+            self.assertEqual(data["manifests"], [
+                {"path": "app/Gems.RB", "ecosystem": "Ruby"},
+                {"path": "Gemfile", "ecosystem": "Ruby"},
+                {"path": "gems.rb", "ecosystem": "Ruby"},
+            ])
+            self.assertEqual(data["lockfiles"], [
+                {"path": "app/GEMS.Locked", "ecosystem": "Ruby"},
+                {"path": "Gemfile.lock", "ecosystem": "Ruby"},
+                {"path": "gems.locked", "ecosystem": "Ruby"},
+            ])
+            self.assertEqual(
+                [(item["language"], item["files"]) for item in data["language_distribution"]],
+                [("Ruby", 5)],
+            )
             markdown = repo_inventory.render_markdown(inventory)
             rows = [
                 line for line in markdown.splitlines()
@@ -1878,20 +2193,28 @@ class RepositoryInventoryTests(unittest.TestCase):
             write_file(root, "schema.graphql", "x" * 10)
             write_file(root, "src/api/queries.GQL", "x" * 20)
             write_file(root, "services/ops/schema.GraphQL", "x" * 30)
+            write_file(root, "src/main/resources/graphql/schema.graphqls", "x" * 40)
+            write_file(root, "src/main/resources/graphql/types/user.gqls", "x" * 50)
+            write_file(root, "services/ops/admin.GraphQLs", "x" * 60)
+            write_file(root, "src/api/types.GQLS", "x" * 70)
             write_file(root, "src/client.ts", "x" * 100)
             write_file(root, "schema.graphql.bak", "x" * 5)
+            write_file(root, "schema.graphqls.bak", "x" * 5)
+            write_file(root, "src/api/types.gqls.bak", "x" * 5)
             write_file(root, "node_modules/generated.graphql", "x" * 5)
+            write_file(root, "target/classes/graphql/schema.graphqls", "x" * 5)
+            write_file(root, "build/generated/types.gqls", "x" * 5)
 
             inventory = repo_inventory.build_inventory(root)
             report = repo_inventory.render_json(inventory)
             distribution = [
-                {"language": "GraphQL", "files": 3, "bytes": 60, "share_percent": 75.0},
-                {"language": "TypeScript", "files": 1, "bytes": 100, "share_percent": 25.0},
+                {"language": "GraphQL", "files": 7, "bytes": 280, "share_percent": 87.5},
+                {"language": "TypeScript", "files": 1, "bytes": 100, "share_percent": 12.5},
             ]
             self.assertEqual(json.loads(report)["language_distribution"], distribution)
             markdown = repo_inventory.render_markdown(inventory)
-            self.assertIn("| GraphQL | 3 | 60 | 75.0% |", markdown)
-            self.assertIn("| TypeScript | 1 | 100 | 25.0% |", markdown)
+            self.assertIn("| GraphQL | 7 | 280 | 87.5% |", markdown)
+            self.assertIn("| TypeScript | 1 | 100 | 12.5% |", markdown)
             repeated = repo_inventory.build_inventory(root)
             self.assertEqual(report, repo_inventory.render_json(repeated))
             self.assertEqual(markdown, repo_inventory.render_markdown(repeated))
@@ -2105,6 +2428,84 @@ class RepositoryInventoryTests(unittest.TestCase):
             self.assertIn("| Erlang | 3 | 60 | 75.0% |", markdown)
             self.assertIn("| Python | 1 | 50 | 25.0% |", markdown)
 
+    def test_language_distribution_counts_crystal_source_files(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            write_file(root, "main.cr", "x" * 10)
+            write_file(root, "src/lib.CR", "x" * 20)
+            write_file(root, "shard.yml", "x" * 40)
+            write_file(root, "shard.lock")
+            write_file(root, "other.py", "x" * 50)
+            for path in ("main.cr.bak", "src/lib.crx", "vendor/ignored.cr"):
+                write_file(root, path)
+
+            inventory = repo_inventory.build_inventory(root)
+            report = repo_inventory.render_json(inventory)
+            data = json.loads(report)
+            self.assertEqual(data["language_distribution"], [
+                {"language": "Crystal", "files": 2, "bytes": 30, "share_percent": 50.0},
+                {"language": "Python", "files": 1, "bytes": 50, "share_percent": 25.0},
+                {"language": "YAML", "files": 1, "bytes": 40, "share_percent": 25.0},
+            ])
+            self.assertEqual(data["manifests"], [{"path": "shard.yml", "ecosystem": "Crystal Shards"}])
+            self.assertEqual(data["lockfiles"], [{"path": "shard.lock", "ecosystem": "Crystal Shards"}])
+            markdown = repo_inventory.render_markdown(inventory)
+            self.assertIn("| Crystal | 2 | 30 | 50.0% |", markdown)
+            self.assertIn("| YAML | 1 | 40 | 25.0% |", markdown)
+            repeated = repo_inventory.build_inventory(root)
+            self.assertEqual(report, repo_inventory.render_json(repeated))
+            self.assertEqual(markdown, repo_inventory.render_markdown(repeated))
+
+    def test_language_distribution_counts_elm_source_files(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            write_file(root, "src/Main.elm", "x" * 10)
+            write_file(root, "src/Pages/Home.ELM", "x" * 20)
+            write_file(root, "package.json", "x" * 40)
+            write_file(root, "app.py", "x" * 50)
+            for path in (
+                "src/Main.elm.bak",
+                "src/Main.elm~",
+                "src/Main.elmi",
+                "build/ignored.elm",
+                "node_modules/ignored.elm",
+            ):
+                write_file(root, path, "x" * 5)
+
+            inventory = repo_inventory.build_inventory(root)
+            report = repo_inventory.render_json(inventory)
+            data = json.loads(report)
+            self.assertEqual(data["summary"]["files_scanned"], 7)
+            self.assertEqual(
+                data["language_distribution"],
+                [
+                    {"language": "Elm", "files": 2, "bytes": 30, "share_percent": 50.0},
+                    {"language": "Python", "files": 1, "bytes": 50, "share_percent": 25.0},
+                    {"language": "JSON", "files": 1, "bytes": 40, "share_percent": 25.0},
+                ],
+            )
+            self.assertEqual(
+                data["manifests"],
+                [{"path": "package.json", "ecosystem": "Node.js"}],
+            )
+            markdown = repo_inventory.render_markdown(inventory)
+            language_section = markdown.split("## Language distribution\n", 1)[1].split(
+                "\n## ", 1
+            )[0]
+            self.assertEqual(
+                [line for line in language_section.splitlines() if line.startswith("|")],
+                [
+                    "| Language | Files | Bytes | Share of recognized files |",
+                    "| --- | --- | --- | --- |",
+                    "| Elm | 2 | 30 | 50.0% |",
+                    "| Python | 1 | 50 | 25.0% |",
+                    "| JSON | 1 | 40 | 25.0% |",
+                ],
+            )
+            repeated = repo_inventory.build_inventory(root)
+            self.assertEqual(report, repo_inventory.render_json(repeated))
+            self.assertEqual(markdown, repo_inventory.render_markdown(repeated))
+
     def test_language_distribution_counts_zig_source_files(self):
         with tempfile.TemporaryDirectory() as temporary_directory:
             root = Path(temporary_directory)
@@ -2161,6 +2562,84 @@ class RepositoryInventoryTests(unittest.TestCase):
                     f"| {row['language']} | {row['files']} | {row['bytes']} | {row['share_percent']}% |",
                     markdown,
                 )
+
+    def test_language_distribution_counts_jsonc_separately_from_json(self):
+        files = [
+            ("deno.jsonc", 5),
+            ("web/.mocharc.jsonc", 7),
+            ("api/wrangler.jsonc", 9),
+            ("src/settings.JSONC", 11),
+            ("data.json", 16),
+            ("main.py", 12),
+            ("settings.jsonc.bak", 100),
+            ("node_modules/vendor/config.jsonc", 200),
+        ]
+        outputs = []
+        for order in (files, reversed(files)):
+            with tempfile.TemporaryDirectory() as directory:
+                root = Path(directory)
+                for path, size in order:
+                    write_file(root, path, "x" * size)
+
+                inventory = repo_inventory.build_inventory(root)
+                inventory["root"] = "."
+                outputs.append(
+                    (repo_inventory.render_json(inventory), repo_inventory.render_markdown(inventory))
+                )
+
+        self.assertEqual(outputs[0], outputs[1])
+        rendered_json, markdown = outputs[0]
+        data = json.loads(rendered_json)
+        self.assertEqual(
+            data["language_distribution"],
+            [
+                {"language": "JSONC", "files": 4, "bytes": 32, "share_percent": 66.7},
+                {"language": "JSON", "files": 1, "bytes": 16, "share_percent": 16.7},
+                {"language": "Python", "files": 1, "bytes": 12, "share_percent": 16.7},
+            ],
+        )
+        self.assertIn("deno.jsonc", evidence_paths(data, "manifests"))
+        self.assertIn("web/.mocharc.jsonc", evidence_paths(data, "tests"))
+        self.assertIn("api/wrangler.jsonc", evidence_paths(data, "deployment_and_ci"))
+        self.assertIn("| JSONC | 4 | 32 | 66.7% |", markdown)
+
+    def test_language_distribution_counts_cuda_files(self):
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            root = Path(temporary_directory)
+            write_file(root, "src/kernel.cu", "x" * 10)
+            write_file(root, "include/Utils.CUH", "x" * 20)
+            write_file(root, "src/main.cpp", "x" * 30)
+            write_file(root, "include/shared.h", "x" * 40)
+            write_file(root, "src/kernel.cu.bak", "x" * 5)
+            write_file(root, "include/Utils.cuh.example", "x" * 5)
+            write_file(root, "node_modules/pkg/kernel.cu", "x" * 5)
+
+            inventory = repo_inventory.build_inventory(root)
+            report = repo_inventory.render_json(inventory)
+            distribution = [
+                {"language": "CUDA", "files": 2, "bytes": 30, "share_percent": 50.0},
+                {"language": "C/C++ Header", "files": 1, "bytes": 40, "share_percent": 25.0},
+                {"language": "C++", "files": 1, "bytes": 30, "share_percent": 25.0},
+            ]
+            self.assertEqual(inventory["summary"]["files_scanned"], 6)
+            self.assertEqual(json.loads(report)["language_distribution"], distribution)
+            markdown = repo_inventory.render_markdown(inventory)
+            language_section = markdown.split("## Language distribution\n", 1)[1].split("\n## ", 1)[0]
+            self.assertEqual(
+                [line for line in language_section.splitlines() if line.startswith("|")],
+                [
+                    "| Language | Files | Bytes | Share of recognized files |",
+                    "| --- | --- | --- | --- |",
+                    "| CUDA | 2 | 30 | 50.0% |",
+                    "| C/C++ Header | 1 | 40 | 25.0% |",
+                    "| C++ | 1 | 30 | 25.0% |",
+                ],
+            )
+            self.assertNotIn("kernel.cu.bak", language_section)
+            self.assertNotIn("Utils.cuh.example", language_section)
+            repeated = repo_inventory.build_inventory(root)
+            self.assertEqual(report, repo_inventory.render_json(repeated))
+            self.assertEqual(markdown, repo_inventory.render_markdown(repeated))
 
     def test_language_distribution_counts_fsharp_signature_files(self):
         with tempfile.TemporaryDirectory() as temporary_directory:
@@ -2282,6 +2761,41 @@ class RepositoryInventoryTests(unittest.TestCase):
             markdown = repo_inventory.render_markdown(inventory)
             self.assertIn("| Makefile | 4 | 50 | 80.0% |", markdown)
             self.assertIn("| Python | 1 | 20 | 20.0% |", markdown)
+
+    def test_makefile_markup_keeps_its_document_language(self):
+        files = {
+            "Makefile.md": "# Build help",
+            "docs/MAKEFILE.RST": "Build help for Windows",
+            "docs/Makefile.release.adoc": "= Release build",
+            "Makefile": "all:",
+            "GNUmakefile": "build:",
+            "src/Makefile.debug": "debug:",
+            "node_modules/pkg/Makefile.md": "# Ignored build notes",
+        }
+        expected = [
+            {"language": "Makefile", "files": 3, "bytes": 16, "share_percent": 50.0},
+            {"language": "reStructuredText", "files": 1, "bytes": 22, "share_percent": 16.7},
+            {"language": "AsciiDoc", "files": 1, "bytes": 15, "share_percent": 16.7},
+            {"language": "Markdown", "files": 1, "bytes": 12, "share_percent": 16.7},
+        ]
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            for path, content in files.items():
+                write_file(root, path, content)
+
+            inventory = repo_inventory.build_inventory(root)
+            report = repo_inventory.render_json(inventory)
+            self.assertEqual(json.loads(report)["language_distribution"], expected)
+            markdown = repo_inventory.render_markdown(inventory)
+            for row in expected:
+                self.assertIn(
+                    f"| {row['language']} | {row['files']} | {row['bytes']} | {row['share_percent']:.1f}% |",
+                    markdown,
+                )
+
+            repeated = repo_inventory.build_inventory(root)
+            self.assertEqual(repo_inventory.render_json(repeated), report)
+            self.assertEqual(repo_inventory.render_markdown(repeated), markdown)
 
     def test_language_distribution_share_is_over_recognized_files_only(self):
         with tempfile.TemporaryDirectory() as temporary_directory:
@@ -2900,6 +3414,47 @@ class RepositoryInventoryTests(unittest.TestCase):
                     "src/CartTestCase.java",
                 },
             )
+
+    def test_bats_filenames_are_test_evidence(self):
+        filename = "test filename pattern"
+        expected = [
+            ("checks/Smoke.BATS", "file", filename),
+            ("install.bats", "file", filename),
+            ("scripts/check.bats", "file", filename),
+            ("scripts/check_test.sh", "file", filename),
+            ("tests", "directory", "test directory name"),
+            ("tests/setup.bats", "file", "file under test directory"),
+        ]
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            for path, kind, _ in reversed(expected):
+                if kind == "file":
+                    write_file(root, path)
+            for path in (
+                "scripts/check.sh",
+                "scripts/check.bats.bak",
+                "scripts/check.bats.sh",
+                "scripts/mycheckbats",
+                "vendor/check.bats",
+                "node_modules/pkg/check.bats",
+            ):
+                write_file(root, path)
+
+            inventory = repo_inventory.build_inventory(root)
+            report = repo_inventory.render_json(inventory)
+            entries = json.loads(report)["tests"]
+            markdown = repo_inventory.render_markdown(inventory)
+            repeated = repo_inventory.build_inventory(root)
+            self.assertEqual(repo_inventory.render_json(repeated), report)
+            self.assertEqual(repo_inventory.render_markdown(repeated), markdown)
+
+        self.assertEqual(
+            [(item["path"], item["type"], item["evidence"]) for item in entries],
+            expected,
+        )
+        section = markdown.split("## Tests\n", 1)[1].split("\n## ", 1)[0]
+        rows = [line for line in section.splitlines() if line.startswith("| ")][2:]
+        self.assertEqual(rows, [f"| {path} | {kind} | {reason} |" for path, kind, reason in expected])
 
     def test_pytest_config_filenames_are_test_framework_evidence(self):
         config_names = ("pytest.ini", ".pytest.ini", "pytest.toml", ".pytest.toml", "tox.ini")
@@ -4156,6 +4711,66 @@ class InventoryBoundaryTests(unittest.TestCase):
                 self.assertEqual(repo_inventory.main([str(self.root), "--format", fmt]), 0)
             self.assertIn("main.py", output.getvalue())
 
+    def test_stylus_source_files_in_language_distribution(self):
+        main_styl = write_file(self.root, "styles/main.styl", "body\n  color #111\n")
+        nested_styl = write_file(self.root, "themes/NESTED/ACCENT.STYL", "a\n  color #222\n")
+        base_css = write_file(self.root, "styles/base.css", "body { margin: 0; }\n")
+        components_scss = write_file(self.root, "styles/components.scss", "$fg: #333;\n")
+        # Excluded backups, lookalikes, and ignored directories
+        write_file(self.root, "styles/main.styl.bak", "ignored\n")
+        write_file(self.root, "styles/main.stylus", "ignored\n")
+        write_file(self.root, "node_modules/pkg/theme.styl", "ignored\n")
+        write_file(self.root, ".git/hooks/theme.styl", "ignored\n")
+
+        inventory = repo_inventory.build_inventory(self.root)
+        by_lang = {item["language"]: item for item in inventory["language_distribution"]}
+
+        self.assertEqual(set(by_lang), {"Stylus", "CSS", "SCSS"})
+        self.assertEqual(by_lang["Stylus"]["files"], 2)
+        self.assertEqual(by_lang["Stylus"]["share_percent"], 50.0)
+        self.assertEqual(
+            by_lang["Stylus"]["bytes"],
+            main_styl.stat().st_size + nested_styl.stat().st_size,
+        )
+        self.assertEqual(by_lang["CSS"]["files"], 1)
+        self.assertEqual(by_lang["CSS"]["bytes"], base_css.stat().st_size)
+        self.assertEqual(by_lang["SCSS"]["files"], 1)
+        self.assertEqual(by_lang["SCSS"]["bytes"], components_scss.stat().st_size)
+
+        json_out = repo_inventory.render_json(inventory)
+        self.assertEqual(json.loads(json_out)["language_distribution"], inventory["language_distribution"])
+        md_out = repo_inventory.render_markdown(inventory)
+        self.assertIn("Stylus", md_out)
+        self.assertEqual(md_out, repo_inventory.render_markdown(repo_inventory.build_inventory(self.root)))
+
+    def test_named_rmd_project_documents_are_documentation_evidence(self):
+        named = {
+            "README.Rmd", "Readme.en.RMD", "guide/Design.Rmd",
+            "pkg/CHANGELOG.rmd", "src/SECURITY.RMD",
+        }
+        ordinary = {
+            "analysis.Rmd", "notebook/plot.Rmd", "README.Rmd.bak",
+            "README.rmd.orig", "README.Rmd.example", "myREADME.Rmd",
+            "README.Rmdx", "node_modules/pkg/README.Rmd", ".git/README.Rmd",
+        }
+        reason = "well-known project documentation filename"
+        expected = {path: reason for path in named}
+        for order in (sorted(named | ordinary), sorted(named | ordinary, reverse=True)):
+            with self.subTest(reversed=order[0] > order[-1]), tempfile.TemporaryDirectory() as directory:
+                root = Path(directory)
+                for path in order:
+                    write_file(root, path)
+
+                inventory = repo_inventory.build_inventory(root)
+                evidence = {item["path"]: item["evidence"] for item in inventory["documentation"]}
+                self.assertEqual(evidence, expected)
+
+                data = json.loads(repo_inventory.render_json(inventory))
+                markdown = repo_inventory.render_markdown(inventory)
+                self.assertEqual(data["documentation"], inventory["documentation"])
+                for path in named:
+                    self.assertIn(f"| {path} | file | {reason} |", markdown)
+                self.assertEqual(markdown, repo_inventory.render_markdown(repo_inventory.build_inventory(root)))
 
 if __name__ == "__main__":
     unittest.main()

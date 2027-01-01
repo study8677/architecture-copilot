@@ -60,19 +60,24 @@ LANGUAGE_EXTENSIONS: Mapping[str, str] = {
     ".asciidoc": "AsciiDoc",
     ".astro": "Astro",
     ".bash": "Shell",
+    ".bicep": "Bicep",
     ".c": "C",
     ".cc": "C++",
     ".cjs": "JavaScript",
     ".clj": "Clojure",
     ".cljs": "Clojure",
     ".cpp": "C++",
+    ".cr": "Crystal",
     ".cs": "C#",
     ".cshtml": "Razor",
     ".css": "CSS",
     ".cts": "TypeScript",
+    ".cu": "CUDA",
+    ".cuh": "CUDA",
     ".cxx": "C++",
     ".dart": "Dart",
     ".eex": "Elixir",
+    ".elm": "Elm",
     ".erb": "ERB",
     ".erl": "Erlang",
     ".ex": "Elixir",
@@ -84,8 +89,10 @@ LANGUAGE_EXTENSIONS: Mapping[str, str] = {
     ".fsx": "F#",
     ".go": "Go",
     ".gql": "GraphQL",
+    ".gqls": "GraphQL",
     ".gradle": "Groovy",
     ".graphql": "GraphQL",
+    ".graphqls": "GraphQL",
     ".groovy": "Groovy",
     ".h": "C/C++ Header",
     ".heex": "Elixir",
@@ -99,6 +106,7 @@ LANGUAGE_EXTENSIONS: Mapping[str, str] = {
     ".jl": "Julia",
     ".js": "JavaScript",
     ".json": "JSON",
+    ".jsonc": "JSONC",
     ".jsx": "JavaScript",
     ".kt": "Kotlin",
     ".kts": "Kotlin",
@@ -130,6 +138,7 @@ LANGUAGE_EXTENSIONS: Mapping[str, str] = {
     ".sh": "Shell",
     ".sol": "Solidity",
     ".sql": "SQL",
+    ".styl": "Stylus",
     ".svelte": "Svelte",
     ".swift": "Swift",
     ".tf": "Terraform",
@@ -160,11 +169,13 @@ MANIFEST_FILES: Mapping[str, str] = {
     "deno.jsonc": "Deno",
     "deps.edn": "Clojure",
     "directory.packages.props": ".NET",
+    "dotnet-tools.json": ".NET",
     "elm.json": "Elm",
     "environment.yml": "Python",
     "environment.yaml": "Python",
     "flake.nix": "Nix",
     "gemfile": "Ruby",
+    "gems.rb": "Ruby",
     "go.mod": "Go",
     "go.work": "Go",
     "meson.build": "Meson",
@@ -198,6 +209,7 @@ LOCK_FILES: Mapping[str, str] = {
     "deno.lock": "Deno",
     "flake.lock": "Nix",
     "gemfile.lock": "Ruby",
+    "gems.locked": "Ruby",
     "go.sum": "Go",
     "go.work.sum": "Go",
     "gradle.lockfile": "Gradle",
@@ -244,6 +256,7 @@ ENTRY_FILE_REASONS: Mapping[str, str] = {
     "main.tsx": "common React entry filename",
     "manage.py": "framework management entry point",
     "program.cs": ".NET application entry filename",
+    "program.fs": ".NET application entry filename",
     "server.js": "common server entry filename",
     "server.py": "common server entry filename",
     "server.ts": "common server entry filename",
@@ -364,7 +377,7 @@ STANDALONE_DOCUMENT_NAMES: set[str] = {"changelog", "contributing", "readme"}
 DOCUMENTATION_MARKUP_SUFFIXES: set[str] = {".adoc", ".md", ".rst"}
 # These formats can also be documentation when the filename identifies its purpose.
 NAMED_DOCUMENT_SUFFIXES = DOCUMENTATION_MARKUP_SUFFIXES | {
-    ".asciidoc", ".markdown", ".mdc", ".mdx", ".org", ".pdf", ".rdoc", ".textile", ".txt",
+    ".asciidoc", ".markdown", ".mdc", ".mdx", ".org", ".pdf", ".qmd", ".rdoc", ".rmd", ".textile", ".txt",
 }
 
 
@@ -548,7 +561,9 @@ def _is_dockerfile_path(name: str, suffix: str) -> bool:
 def _language_for_path(path: Path) -> str | None:
     name = path.name.casefold()
     suffix = path.suffix.casefold()
-    if name in {"makefile", "gnumakefile"} or name.startswith("makefile."):
+    if name in {"makefile", "gnumakefile"} or (
+        name.startswith("makefile.") and suffix not in DOCUMENTATION_MARKUP_SUFFIXES
+    ):
         return "Makefile"
     if _is_dockerfile_path(name, suffix):
         return "Dockerfile"
@@ -589,7 +604,21 @@ _PYTHON_REQUIREMENTS_NAME = re.compile(r"^requirements\d*(?:[-_.].*)?\.(?:in|txt
 _PYTHON_PYLOCK_NAME = re.compile(r"^pylock\.[^.]+\.toml\Z")
 
 
-def _manifest_kind(path: Path) -> tuple[str, str] | None:
+def _is_gradle_version_catalog(relative_path: str) -> bool:
+    """The default Gradle version catalog: gradle/libs.versions.toml in a build.
+
+    The path is relative to the repository root, so the name of the directory
+    the repository is checked out into cannot supply the ``gradle`` part.
+    """
+    parts = relative_path.split("/")
+    return (
+        len(parts) >= 2
+        and parts[-1].casefold() == "libs.versions.toml"
+        and parts[-2].casefold() == "gradle"
+    )
+
+
+def _manifest_kind(path: Path, relative_path: str) -> tuple[str, str] | None:
     name = path.name.casefold()
     if name in MANIFEST_FILES:
         return "manifest", MANIFEST_FILES[name]
@@ -599,7 +628,12 @@ def _manifest_kind(path: Path) -> tuple[str, str] | None:
         return "lockfile", "Python"
     if _PYTHON_REQUIREMENTS_NAME.match(name):
         return "manifest", "Python"
-    if path.suffix.casefold() in {".csproj", ".fsproj", ".sln", ".slnx", ".vbproj"}:
+    if _is_gradle_version_catalog(relative_path):
+        return "manifest", "Gradle"
+    suffix = path.suffix.casefold()
+    if suffix == ".cabal":
+        return "manifest", "Haskell Cabal"
+    if suffix in {".csproj", ".fsproj", ".sln", ".slnx", ".vbproj"}:
         return "manifest", ".NET"
     return None
 
@@ -608,10 +642,11 @@ def _dependency_evidence(scan: RepositoryScan) -> tuple[list[JSONDict], list[JSO
     manifests: list[JSONDict] = []
     lockfiles: list[JSONDict] = []
     for path in scan.files:
-        kind = _manifest_kind(path)
+        relative_path = _relative(path, scan.root)
+        kind = _manifest_kind(path, relative_path)
         if kind is None:
             continue
-        item = {"path": _relative(path, scan.root), "ecosystem": kind[1]}
+        item = {"path": relative_path, "ecosystem": kind[1]}
         if kind[0] == "manifest":
             manifests.append(item)
         else:
@@ -949,7 +984,7 @@ def _is_test_filename(name: str) -> bool:
         or stem.endswith("_test")
         or ".test." in lower
         or ".spec." in lower
-        or lower.endswith((".cy.js", ".cy.jsx", ".cy.ts", ".cy.tsx", "_spec.rb"))
+        or lower.endswith((".bats", ".cy.js", ".cy.jsx", ".cy.ts", ".cy.tsx", "_spec.rb"))
         or (
             lower.endswith(".java")
             and (
