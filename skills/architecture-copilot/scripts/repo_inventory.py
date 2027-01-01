@@ -149,6 +149,7 @@ LANGUAGE_EXTENSIONS: Mapping[str, str] = {
     ".scala": "Scala",
     ".scss": "SCSS",
     ".sh": "Shell",
+    ".slim": "Slim",
     ".sol": "Solidity",
     ".sql": "SQL",
     ".styl": "Stylus",
