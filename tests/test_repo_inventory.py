@@ -2219,6 +2219,51 @@ class RepositoryInventoryTests(unittest.TestCase):
             self.assertEqual(report, repo_inventory.render_json(repeated))
             self.assertEqual(markdown, repo_inventory.render_markdown(repeated))
 
+    def test_language_distribution_counts_htm_files_as_html(self):
+        files = [
+            ("home.htm", 10),
+            ("pages/About.HTM", 20),
+            ("index.html", 30),
+            ("src/util.ts", 40),
+            ("home.htm.bak", 5),
+            ("notes.htmx", 5),
+            ("notes.ht", 5),
+            ("node_modules/pkg/index.htm", 5),
+            ("build/out.htm", 5),
+        ]
+        reports = []
+        for ordered in (files, files[::-1]):
+            with tempfile.TemporaryDirectory() as directory:
+                root = Path(directory) / "project"
+                for name, size in ordered:
+                    write_file(root, name, "x" * size)
+
+                inventory = repo_inventory.build_inventory(root)
+                self.assertEqual(inventory["summary"]["files_scanned"], 7)
+                self.assertEqual(evidence_paths(inventory, "entry_candidates"), {"index.html"})
+                self.assertEqual(evidence_paths(inventory, "documentation"), set())
+                report = repo_inventory.render_json(inventory)
+                self.assertEqual(
+                    json.loads(report)["language_distribution"],
+                    [
+                        {"language": "HTML", "files": 3, "bytes": 60, "share_percent": 75.0},
+                        {"language": "TypeScript", "files": 1, "bytes": 40, "share_percent": 25.0},
+                    ],
+                )
+                markdown = repo_inventory.render_markdown(inventory)
+                section = markdown.split("## Language distribution\n", 1)[1].split("\n## ", 1)[0]
+                self.assertEqual(
+                    [line for line in section.splitlines() if line.startswith("|")],
+                    [
+                        "| Language | Files | Bytes | Share of recognized files |",
+                        "| --- | --- | --- | --- |",
+                        "| HTML | 3 | 60 | 75.0% |",
+                        "| TypeScript | 1 | 40 | 25.0% |",
+                    ],
+                )
+                reports.append((report.replace(directory, ""), markdown.replace(directory, "")))
+        self.assertEqual(reports[0], reports[1])
+
     def test_language_distribution_counts_fortran_files(self):
         for python_bytes in (15, 40):
             with self.subTest(python_bytes=python_bytes), tempfile.TemporaryDirectory() as directory:
