@@ -1500,6 +1500,49 @@ class RepositoryInventoryTests(unittest.TestCase):
             for path, ecosystem in expected.items():
                 self.assertIn(f"| {path} | lockfile | {ecosystem} |", markdown)
 
+    def test_conda_default_lockfiles_are_exact_dependency_evidence(self):
+        files = [
+            ("conda-lock.yml", 5),
+            ("analysis/CONDA-LOCK.YML", 7),
+            ("environment.yml", 11),
+            ("analysis/environment.yaml", 13),
+            ("web/pnpm-lock.yaml", 17),
+            ("custom.conda-lock.yml", 19),
+            ("not-conda-lock.yml", 23),
+            ("conda-lock.yaml", 29),
+            ("conda-lock.yml.bak", 31),
+            ("node_modules/conda-lock.yml", 37),
+            ("main.py", 43),
+        ]
+        rendered_json, markdown = assert_inventory_order_independent(self, files)
+        data = json.loads(rendered_json)
+        manifests = {"environment.yml": "Python", "analysis/environment.yaml": "Python"}
+        lockfiles = {
+            "conda-lock.yml": "Conda",
+            "analysis/CONDA-LOCK.YML": "Conda",
+            "web/pnpm-lock.yaml": "pnpm",
+        }
+        self.assertEqual(
+            {item["path"]: item["ecosystem"] for item in data["manifests"]},
+            manifests,
+        )
+        self.assertEqual(
+            {item["path"]: item["ecosystem"] for item in data["lockfiles"]},
+            lockfiles,
+        )
+        section = markdown.split("## Manifests and lockfiles", 1)[1].split("## ", 1)[0]
+        for kind, expected in (("manifest", manifests), ("lockfile", lockfiles)):
+            rows = set(re.findall(r"^\| (.+?) \| " + kind + r" \| (.+?) \|$", section, re.M))
+            self.assertEqual(rows, set(expected.items()))
+        self.assertEqual(
+            data["language_distribution"],
+            [
+                {"language": "YAML", "files": 8, "bytes": 124, "share_percent": 88.9},
+                {"language": "Python", "files": 1, "bytes": 43, "share_percent": 11.1},
+            ],
+        )
+        self.assertIn("| YAML | 8 | 124 | 88.9% |", markdown)
+
     def test_pnpm_workspace_manifests_in_json_and_markdown(self):
         manifests = {
             "pnpm-workspace.yaml",

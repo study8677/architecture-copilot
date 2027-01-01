@@ -221,6 +221,7 @@ LOCK_FILES: Mapping[str, str] = {
     "bun.lockb": "Bun",
     "cargo.lock": "Rust",
     "composer.lock": "PHP",
+    "conda-lock.yml": "Conda",
     "buf.lock": "Buf",
     "conan.lock": "Conan",
     "deno.lock": "Deno",
