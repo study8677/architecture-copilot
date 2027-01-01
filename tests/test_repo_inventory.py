@@ -4578,6 +4578,29 @@ print(json.dumps({
         self.assertIn("| lib/XMAKE.LUA | manifest | Xmake |", markdown)
         self.assertNotIn("| xmake.lua.bak | manifest |", markdown)
 
+    def test_counts_named_thrift_files(self):
+        files = [
+            ("api/user.thrift", 10),
+            ("idl/Order.THRIFT", 20),
+            ("proto/service.proto", 90),
+            (".thrift", 5),
+            ("api/user.thrift.bak", 5),
+            ("api/user.thriftx", 5),
+            ("node_modules/dep.thrift", 5),
+            (".git/cache.thrift", 5),
+        ]
+        rendered_json, markdown = assert_inventory_order_independent(self, files)
+        inventory = json.loads(rendered_json)
+        self.assertEqual(
+            inventory["language_distribution"],
+            [
+                {"language": "Thrift", "files": 2, "bytes": 30, "share_percent": 66.7},
+                {"language": "Protocol Buffers", "files": 1, "bytes": 90, "share_percent": 33.3},
+            ],
+        )
+        self.assertIn("| Thrift | 2 | 30 | 66.7% |", markdown)
+        self.assertIn("| Protocol Buffers | 1 | 90 | 33.3% |", markdown)
+
     def test_recognizes_named_luarocks_rockspec_manifest_evidence(self):
         files = [
             ("app-1.0-1.rockspec", 16),
