@@ -4910,6 +4910,44 @@ class InventoryBoundaryTests(unittest.TestCase):
                 for path in named:
                     self.assertIn(f"| {path} | file | {reason} |", markdown)
                 self.assertEqual(markdown, repo_inventory.render_markdown(repo_inventory.build_inventory(root)))
+    def test_testng_xml_is_test_framework_configuration(self):
+        configs = {
+            "testng.xml", "apps/api/testng.xml", "legacy/TESTNG.XML", "tests/testng.xml",
+        }
+        ordinary = {
+            "testng.xml.bak", "testng.xml.orig", "testng.xml.example", "my.testng.xml",
+            "suite.testng.xml", "testng.json", "node_modules/pkg/testng.xml", ".git/testng.xml",
+        }
+        other = {"phpunit.xml", "tests/SampleTest.java", "tests/Helper.java"}
+        reason = "test framework configuration"
+        for order in (sorted(configs | ordinary | other), sorted(configs | ordinary | other, reverse=True)):
+            with self.subTest(reversed=order[0] > order[-1]), tempfile.TemporaryDirectory() as directory:
+                root = Path(directory)
+                for path in order:
+                    write_file(root, path)
+
+                inventory = repo_inventory.build_inventory(root)
+                evidence = {item["path"]: item["evidence"] for item in inventory["tests"]}
+                self.assertEqual({path: evidence[path] for path in configs}, {path: reason for path in configs})
+                self.assertEqual(evidence["phpunit.xml"], reason)
+                self.assertEqual(evidence["tests/Helper.java"], "file under test directory")
+                self.assertEqual(evidence["tests/SampleTest.java"], "file under test directory")
+                for path in ordinary:
+                    self.assertNotIn(path, evidence)
+
+                data = json.loads(repo_inventory.render_json(inventory))
+                markdown = repo_inventory.render_markdown(inventory)
+                for path in configs:
+                    self.assertIn(f"| {path} | file | {reason} |", markdown)
+                by_language = {row["language"]: row for row in data["language_distribution"]}
+                xml_files = [
+                    path for path in order
+                    if path.endswith((".xml", ".XML"))
+                    and not any(part in repo_inventory.IGNORED_DIRECTORY_NAMES for part in Path(path).parts[:-1])
+                ]
+                self.assertEqual(by_language["XML"]["files"], len(xml_files))
+                self.assertEqual(data["tests"], inventory["tests"])
+                self.assertEqual(markdown, repo_inventory.render_markdown(repo_inventory.build_inventory(root)))
 
 if __name__ == "__main__":
     unittest.main()

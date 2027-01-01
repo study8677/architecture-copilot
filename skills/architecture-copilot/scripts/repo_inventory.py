@@ -348,6 +348,7 @@ TEST_CONFIG_NAMES: set[str] = {
     "playwright.config.ts",
     "pytest.ini",
     "pytest.toml",
+    "testng.xml",
     "tox.ini",
     "vitest.config.cjs",
     "vitest.config.cts",
