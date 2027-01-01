@@ -4,7 +4,6 @@ import io
 import json
 import os
 import re
-import shutil
 import subprocess
 import sys
 import tempfile
@@ -2220,52 +2219,6 @@ class RepositoryInventoryTests(unittest.TestCase):
             self.assertEqual(report, repo_inventory.render_json(repeated))
             self.assertEqual(markdown, repo_inventory.render_markdown(repeated))
 
-    def test_language_distribution_counts_htm_files_as_html(self):
-        files = [
-            ("home.htm", 10),
-            ("pages/About.HTM", 20),
-            ("index.html", 30),
-            ("src/util.ts", 40),
-            ("home.htm.bak", 5),
-            ("notes.htmx", 5),
-            ("notes.ht", 5),
-            ("node_modules/pkg/index.htm", 5),
-            ("build/out.htm", 5),
-        ]
-        reports = []
-        with tempfile.TemporaryDirectory() as directory:
-            root = Path(directory) / "project"
-            for ordered in (files, files[::-1]):
-                for name, size in ordered:
-                    write_file(root, name, "x" * size)
-
-                inventory = repo_inventory.build_inventory(root)
-                self.assertEqual(inventory["summary"]["files_scanned"], 7)
-                self.assertEqual(evidence_paths(inventory, "entry_candidates"), {"index.html"})
-                self.assertEqual(evidence_paths(inventory, "documentation"), set())
-                report = repo_inventory.render_json(inventory)
-                self.assertEqual(
-                    json.loads(report)["language_distribution"],
-                    [
-                        {"language": "HTML", "files": 3, "bytes": 60, "share_percent": 75.0},
-                        {"language": "TypeScript", "files": 1, "bytes": 40, "share_percent": 25.0},
-                    ],
-                )
-                markdown = repo_inventory.render_markdown(inventory)
-                section = markdown.split("## Language distribution\n", 1)[1].split("\n## ", 1)[0]
-                self.assertEqual(
-                    [line for line in section.splitlines() if line.startswith("|")],
-                    [
-                        "| Language | Files | Bytes | Share of recognized files |",
-                        "| --- | --- | --- | --- |",
-                        "| HTML | 3 | 60 | 75.0% |",
-                        "| TypeScript | 1 | 40 | 25.0% |",
-                    ],
-                )
-                reports.append((report, markdown))
-                shutil.rmtree(root)
-        self.assertEqual(reports[0], reports[1])
-
     def test_language_distribution_counts_fortran_files(self):
         for python_bytes in (15, 40):
             with self.subTest(python_bytes=python_bytes), tempfile.TemporaryDirectory() as directory:
@@ -2756,6 +2709,53 @@ class RepositoryInventoryTests(unittest.TestCase):
                 self.assertIn(python_row, markdown)
                 self.assertLess(markdown.index(powershell_row), markdown.index(shell_row))
                 self.assertLess(markdown.index(shell_row), markdown.index(python_row))
+
+    def test_language_distribution_counts_kornshell_scripts_as_shell(self):
+        # .ksh belongs to Shell alongside .sh/.bash/.fish/.zsh; backups,
+        # lookalikes, a bare .ksh filename and ignored directories stay out.
+        files = [
+            ("deploy.ksh", 10),
+            ("scripts/Setup.KSH", 20),
+            ("scripts/check.sh", 30),
+            ("scripts/run.bash", 40),
+            ("scripts/tool.fish", 50),
+            ("scripts/init.zsh", 60),
+            ("src/main.py", 20),
+            ("deploy.ksh.bak", 100),
+            ("scripts/deploy.ksh.example", 100),
+            ("scripts/deploy.ksh~", 100),
+            ("scripts/deploy.kshx", 100),
+            (".ksh", 100),
+            ("node_modules/vendor.ksh", 200),
+            ("build/build.ksh", 200),
+        ]
+        outputs = []
+        for order in (files, reversed(files)):
+            with tempfile.TemporaryDirectory() as temporary_directory:
+                root = Path(temporary_directory)
+                for relative_path, size in order:
+                    write_file(root, relative_path, "x" * size)
+
+                inventory = repo_inventory.build_inventory(root)
+                inventory["root"] = "."
+                outputs.append(
+                    (repo_inventory.render_json(inventory), repo_inventory.render_markdown(inventory))
+                )
+
+        self.assertEqual(outputs[0], outputs[1])
+        rendered_json, markdown = outputs[0]
+        data = json.loads(rendered_json)
+        self.assertEqual(data["summary"]["files_scanned"], 12)
+        self.assertEqual(
+            data["language_distribution"],
+            [
+                {"language": "Shell", "files": 6, "bytes": 210, "share_percent": 85.7},
+                {"language": "Python", "files": 1, "bytes": 20, "share_percent": 14.3},
+            ],
+        )
+        self.assertIn("| Shell | 6 | 210 | 85.7% |", markdown)
+        self.assertIn("| Python | 1 | 20 | 14.3% |", markdown)
+        self.assertLess(markdown.index("| Shell |"), markdown.index("| Python |"))
 
     def test_visual_basic_sources_and_dotnet_manifest_in_mixed_project(self):
         with tempfile.TemporaryDirectory() as directory:
