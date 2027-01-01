@@ -104,6 +104,7 @@ LANGUAGE_EXTENSIONS: Mapping[str, str] = {
     ".jl": "Julia",
     ".js": "JavaScript",
     ".json": "JSON",
+    ".jsonc": "JSONC",
     ".jsx": "JavaScript",
     ".kt": "Kotlin",
     ".kts": "Kotlin",
