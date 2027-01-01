@@ -4385,6 +4385,46 @@ print(json.dumps({
             self.assertNotIn("| vcpkg-configuration.json | manifest |", markdown)
             self.assertEqual(inventory, json.loads(repo_inventory.render_json(inventory)))
 
+    def test_recognizes_named_luarocks_rockspec_manifest_evidence(self):
+        files = [
+            ("app-1.0-1.rockspec", 16),
+            ("deps/sub-2.0-1.ROCKSPEC", 16),
+            ("src/main.lua", 10),
+            ("package.json", 2),
+            (".rockspec", 20),
+            ("app.rockspec.bak", 10),
+            ("app.rockspec.example", 10),
+            ("docs/app.rockspec.md", 10),
+            ("node_modules/pkg/vendor.rockspec", 10),
+            (".git/hook.rockspec", 10),
+        ]
+        rendered_json, markdown = assert_inventory_order_independent(self, files)
+        inventory = json.loads(rendered_json)
+        self.assertEqual(
+            [(item["path"], item["ecosystem"]) for item in inventory["manifests"]],
+            [
+                ("app-1.0-1.rockspec", "LuaRocks"),
+                ("deps/sub-2.0-1.ROCKSPEC", "LuaRocks"),
+                ("package.json", "Node.js"),
+            ],
+        )
+        self.assertEqual(evidence_paths(inventory, "lockfiles"), set())
+        self.assertEqual(
+            inventory["language_distribution"],
+            [
+                {"language": "Lua", "files": 1, "bytes": 10, "share_percent": 33.3},
+                {"language": "Markdown", "files": 1, "bytes": 10, "share_percent": 33.3},
+                {"language": "JSON", "files": 1, "bytes": 2, "share_percent": 33.3},
+            ],
+        )
+        self.assertIn("| app-1.0-1.rockspec | manifest | LuaRocks |", markdown)
+        self.assertIn("| deps/sub-2.0-1.ROCKSPEC | manifest | LuaRocks |", markdown)
+        self.assertIn("| Lua | 1 | 10 | 33.3% |", markdown)
+        self.assertNotIn("| app.rockspec.bak | manifest |", markdown)
+        self.assertNotIn("| app.rockspec.example | manifest |", markdown)
+        self.assertNotIn("| docs/app.rockspec.md | manifest |", markdown)
+        self.assertNotIn("| .rockspec | manifest |", markdown)
+
     def test_buf_dependency_filenames_and_language_counts(self):
         with tempfile.TemporaryDirectory() as temporary_directory:
             root = Path(temporary_directory)
