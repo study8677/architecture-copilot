@@ -127,6 +127,7 @@ LANGUAGE_EXTENSIONS: Mapping[str, str] = {
     ".psm1": "PowerShell",
     ".py": "Python",
     ".pyi": "Python",
+    ".pyw": "Python",
     ".r": "R",
     ".razor": "Razor",
     ".rb": "Ruby",
