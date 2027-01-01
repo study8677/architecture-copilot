@@ -936,6 +936,7 @@ def _deployment_and_ci(scan: RepositoryScan) -> list[JSONDict]:
             "bitbucket-pipelines.yml",
             "buildkite.yml",
             "jenkinsfile",
+            "appveyor.yml",
         }:
             item = {"path": relative, "category": "ci", "evidence": "CI configuration filename"}
         elif _is_dockerfile_path(name, suffix):
