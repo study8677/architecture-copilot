@@ -985,6 +985,7 @@ def _is_test_filename(name: str) -> bool:
                 or raw_stem.endswith(("Test", "Tests", "TestCase"))
             )
         )
+        or (lower.endswith(".php") and raw_stem.endswith("Test"))
     )
 
 
