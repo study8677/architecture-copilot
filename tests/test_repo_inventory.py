@@ -2656,6 +2656,32 @@ class RepositoryInventoryTests(unittest.TestCase):
             "| HTML | 1 | 11 | 20.0% |",
         ])
 
+    def test_language_distribution_counts_named_typst_files(self):
+        files = [
+            ("paper.typ", 11),
+            ("chapters/Intro.TYP", 7),
+            ("app.py", 13),
+            (".typ", 3),
+            ("notes.typ.bak", 5),
+            ("vendor/generated.typ", 29),
+            ("node_modules/pkg/demo.TYP", 31),
+        ]
+        rendered_json, markdown = assert_inventory_order_independent(self, files)
+        data = json.loads(rendered_json)
+        self.assertEqual(data["summary"]["files_scanned"], 5)
+        self.assertEqual(data["ignored_directories"], ["node_modules", "vendor"])
+        self.assertEqual(data["language_distribution"], [
+            {"language": "Typst", "files": 2, "bytes": 18, "share_percent": 66.7},
+            {"language": "Python", "files": 1, "bytes": 13, "share_percent": 33.3},
+        ])
+        section = markdown.split("## Language distribution\n", 1)[1].split("\n## ", 1)[0]
+        self.assertEqual([line for line in section.splitlines() if line.startswith("|")], [
+            "| Language | Files | Bytes | Share of recognized files |",
+            "| --- | --- | --- | --- |",
+            "| Typst | 2 | 18 | 66.7% |",
+            "| Python | 1 | 13 | 33.3% |",
+        ])
+
     def test_language_distribution_counts_justfile_recipes(self):
         files = [
             ("Justfile", 2),
