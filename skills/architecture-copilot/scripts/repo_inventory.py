@@ -559,7 +559,9 @@ def _is_dockerfile_path(name: str, suffix: str) -> bool:
 def _language_for_path(path: Path) -> str | None:
     name = path.name.casefold()
     suffix = path.suffix.casefold()
-    if name in {"makefile", "gnumakefile"} or name.startswith("makefile."):
+    if name in {"makefile", "gnumakefile"} or (
+        name.startswith("makefile.") and suffix not in DOCUMENTATION_MARKUP_SUFFIXES
+    ):
         return "Makefile"
     if _is_dockerfile_path(name, suffix):
         return "Dockerfile"
