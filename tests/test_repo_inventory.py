@@ -2656,6 +2656,36 @@ class RepositoryInventoryTests(unittest.TestCase):
             "| HTML | 1 | 11 | 20.0% |",
         ])
 
+    def test_language_distribution_counts_named_slim_templates(self):
+        files = [
+            ("index.slim", 3),
+            ("views/Card.SLIM", 7),
+            ("layout.html.slim", 8),
+            ("page.html", 13),
+            ("show.html.erb", 5),
+            (".slim", 17),
+            ("index.slim.bak", 19),
+            ("index.slim.example", 23),
+            ("vendor/index.slim", 60),
+            ("node_modules/index.slim", 30),
+        ]
+        rendered_json, markdown = assert_inventory_order_independent(self, files)
+        data = json.loads(rendered_json)
+        self.assertEqual(data["summary"]["files_scanned"], 8)
+        self.assertEqual(data["language_distribution"], [
+            {"language": "Slim", "files": 3, "bytes": 18, "share_percent": 60.0},
+            {"language": "HTML", "files": 1, "bytes": 13, "share_percent": 20.0},
+            {"language": "ERB", "files": 1, "bytes": 5, "share_percent": 20.0},
+        ])
+        section = markdown.split("## Language distribution\n", 1)[1].split("\n## ", 1)[0]
+        self.assertEqual([line for line in section.splitlines() if line.startswith("|")], [
+            "| Language | Files | Bytes | Share of recognized files |",
+            "| --- | --- | --- | --- |",
+            "| Slim | 3 | 18 | 60.0% |",
+            "| HTML | 1 | 13 | 20.0% |",
+            "| ERB | 1 | 5 | 20.0% |",
+        ])
+
     def test_language_distribution_counts_erlang_modules_and_headers(self):
         with tempfile.TemporaryDirectory() as temporary_directory:
             root = Path(temporary_directory)
