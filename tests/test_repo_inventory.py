@@ -2155,20 +2155,28 @@ class RepositoryInventoryTests(unittest.TestCase):
             write_file(root, "schema.graphql", "x" * 10)
             write_file(root, "src/api/queries.GQL", "x" * 20)
             write_file(root, "services/ops/schema.GraphQL", "x" * 30)
+            write_file(root, "src/main/resources/graphql/schema.graphqls", "x" * 40)
+            write_file(root, "src/main/resources/graphql/types/user.gqls", "x" * 50)
+            write_file(root, "services/ops/admin.GraphQLs", "x" * 60)
+            write_file(root, "src/api/types.GQLS", "x" * 70)
             write_file(root, "src/client.ts", "x" * 100)
             write_file(root, "schema.graphql.bak", "x" * 5)
+            write_file(root, "schema.graphqls.bak", "x" * 5)
+            write_file(root, "src/api/types.gqls.bak", "x" * 5)
             write_file(root, "node_modules/generated.graphql", "x" * 5)
+            write_file(root, "target/classes/graphql/schema.graphqls", "x" * 5)
+            write_file(root, "build/generated/types.gqls", "x" * 5)
 
             inventory = repo_inventory.build_inventory(root)
             report = repo_inventory.render_json(inventory)
             distribution = [
-                {"language": "GraphQL", "files": 3, "bytes": 60, "share_percent": 75.0},
-                {"language": "TypeScript", "files": 1, "bytes": 100, "share_percent": 25.0},
+                {"language": "GraphQL", "files": 7, "bytes": 280, "share_percent": 87.5},
+                {"language": "TypeScript", "files": 1, "bytes": 100, "share_percent": 12.5},
             ]
             self.assertEqual(json.loads(report)["language_distribution"], distribution)
             markdown = repo_inventory.render_markdown(inventory)
-            self.assertIn("| GraphQL | 3 | 60 | 75.0% |", markdown)
-            self.assertIn("| TypeScript | 1 | 100 | 25.0% |", markdown)
+            self.assertIn("| GraphQL | 7 | 280 | 87.5% |", markdown)
+            self.assertIn("| TypeScript | 1 | 100 | 12.5% |", markdown)
             repeated = repo_inventory.build_inventory(root)
             self.assertEqual(report, repo_inventory.render_json(repeated))
             self.assertEqual(markdown, repo_inventory.render_markdown(repeated))
@@ -2517,6 +2525,84 @@ class RepositoryInventoryTests(unittest.TestCase):
                     markdown,
                 )
 
+    def test_language_distribution_counts_jsonc_separately_from_json(self):
+        files = [
+            ("deno.jsonc", 5),
+            ("web/.mocharc.jsonc", 7),
+            ("api/wrangler.jsonc", 9),
+            ("src/settings.JSONC", 11),
+            ("data.json", 16),
+            ("main.py", 12),
+            ("settings.jsonc.bak", 100),
+            ("node_modules/vendor/config.jsonc", 200),
+        ]
+        outputs = []
+        for order in (files, reversed(files)):
+            with tempfile.TemporaryDirectory() as directory:
+                root = Path(directory)
+                for path, size in order:
+                    write_file(root, path, "x" * size)
+
+                inventory = repo_inventory.build_inventory(root)
+                inventory["root"] = "."
+                outputs.append(
+                    (repo_inventory.render_json(inventory), repo_inventory.render_markdown(inventory))
+                )
+
+        self.assertEqual(outputs[0], outputs[1])
+        rendered_json, markdown = outputs[0]
+        data = json.loads(rendered_json)
+        self.assertEqual(
+            data["language_distribution"],
+            [
+                {"language": "JSONC", "files": 4, "bytes": 32, "share_percent": 66.7},
+                {"language": "JSON", "files": 1, "bytes": 16, "share_percent": 16.7},
+                {"language": "Python", "files": 1, "bytes": 12, "share_percent": 16.7},
+            ],
+        )
+        self.assertIn("deno.jsonc", evidence_paths(data, "manifests"))
+        self.assertIn("web/.mocharc.jsonc", evidence_paths(data, "tests"))
+        self.assertIn("api/wrangler.jsonc", evidence_paths(data, "deployment_and_ci"))
+        self.assertIn("| JSONC | 4 | 32 | 66.7% |", markdown)
+
+    def test_language_distribution_counts_cuda_files(self):
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            root = Path(temporary_directory)
+            write_file(root, "src/kernel.cu", "x" * 10)
+            write_file(root, "include/Utils.CUH", "x" * 20)
+            write_file(root, "src/main.cpp", "x" * 30)
+            write_file(root, "include/shared.h", "x" * 40)
+            write_file(root, "src/kernel.cu.bak", "x" * 5)
+            write_file(root, "include/Utils.cuh.example", "x" * 5)
+            write_file(root, "node_modules/pkg/kernel.cu", "x" * 5)
+
+            inventory = repo_inventory.build_inventory(root)
+            report = repo_inventory.render_json(inventory)
+            distribution = [
+                {"language": "CUDA", "files": 2, "bytes": 30, "share_percent": 50.0},
+                {"language": "C/C++ Header", "files": 1, "bytes": 40, "share_percent": 25.0},
+                {"language": "C++", "files": 1, "bytes": 30, "share_percent": 25.0},
+            ]
+            self.assertEqual(inventory["summary"]["files_scanned"], 6)
+            self.assertEqual(json.loads(report)["language_distribution"], distribution)
+            markdown = repo_inventory.render_markdown(inventory)
+            language_section = markdown.split("## Language distribution\n", 1)[1].split("\n## ", 1)[0]
+            self.assertEqual(
+                [line for line in language_section.splitlines() if line.startswith("|")],
+                [
+                    "| Language | Files | Bytes | Share of recognized files |",
+                    "| --- | --- | --- | --- |",
+                    "| CUDA | 2 | 30 | 50.0% |",
+                    "| C/C++ Header | 1 | 40 | 25.0% |",
+                    "| C++ | 1 | 30 | 25.0% |",
+                ],
+            )
+            self.assertNotIn("kernel.cu.bak", language_section)
+            self.assertNotIn("Utils.cuh.example", language_section)
+            repeated = repo_inventory.build_inventory(root)
+            self.assertEqual(report, repo_inventory.render_json(repeated))
+            self.assertEqual(markdown, repo_inventory.render_markdown(repeated))
+
     def test_language_distribution_counts_fsharp_signature_files(self):
         with tempfile.TemporaryDirectory() as temporary_directory:
             root = Path(temporary_directory)
@@ -2637,6 +2723,41 @@ class RepositoryInventoryTests(unittest.TestCase):
             markdown = repo_inventory.render_markdown(inventory)
             self.assertIn("| Makefile | 4 | 50 | 80.0% |", markdown)
             self.assertIn("| Python | 1 | 20 | 20.0% |", markdown)
+
+    def test_makefile_markup_keeps_its_document_language(self):
+        files = {
+            "Makefile.md": "# Build help",
+            "docs/MAKEFILE.RST": "Build help for Windows",
+            "docs/Makefile.release.adoc": "= Release build",
+            "Makefile": "all:",
+            "GNUmakefile": "build:",
+            "src/Makefile.debug": "debug:",
+            "node_modules/pkg/Makefile.md": "# Ignored build notes",
+        }
+        expected = [
+            {"language": "Makefile", "files": 3, "bytes": 16, "share_percent": 50.0},
+            {"language": "reStructuredText", "files": 1, "bytes": 22, "share_percent": 16.7},
+            {"language": "AsciiDoc", "files": 1, "bytes": 15, "share_percent": 16.7},
+            {"language": "Markdown", "files": 1, "bytes": 12, "share_percent": 16.7},
+        ]
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            for path, content in files.items():
+                write_file(root, path, content)
+
+            inventory = repo_inventory.build_inventory(root)
+            report = repo_inventory.render_json(inventory)
+            self.assertEqual(json.loads(report)["language_distribution"], expected)
+            markdown = repo_inventory.render_markdown(inventory)
+            for row in expected:
+                self.assertIn(
+                    f"| {row['language']} | {row['files']} | {row['bytes']} | {row['share_percent']:.1f}% |",
+                    markdown,
+                )
+
+            repeated = repo_inventory.build_inventory(root)
+            self.assertEqual(repo_inventory.render_json(repeated), report)
+            self.assertEqual(repo_inventory.render_markdown(repeated), markdown)
 
     def test_language_distribution_share_is_over_recognized_files_only(self):
         with tempfile.TemporaryDirectory() as temporary_directory:
@@ -4498,6 +4619,66 @@ class InventoryBoundaryTests(unittest.TestCase):
                 self.assertEqual(repo_inventory.main([str(self.root), "--format", fmt]), 0)
             self.assertIn("main.py", output.getvalue())
 
+    def test_stylus_source_files_in_language_distribution(self):
+        main_styl = write_file(self.root, "styles/main.styl", "body\n  color #111\n")
+        nested_styl = write_file(self.root, "themes/NESTED/ACCENT.STYL", "a\n  color #222\n")
+        base_css = write_file(self.root, "styles/base.css", "body { margin: 0; }\n")
+        components_scss = write_file(self.root, "styles/components.scss", "$fg: #333;\n")
+        # Excluded backups, lookalikes, and ignored directories
+        write_file(self.root, "styles/main.styl.bak", "ignored\n")
+        write_file(self.root, "styles/main.stylus", "ignored\n")
+        write_file(self.root, "node_modules/pkg/theme.styl", "ignored\n")
+        write_file(self.root, ".git/hooks/theme.styl", "ignored\n")
+
+        inventory = repo_inventory.build_inventory(self.root)
+        by_lang = {item["language"]: item for item in inventory["language_distribution"]}
+
+        self.assertEqual(set(by_lang), {"Stylus", "CSS", "SCSS"})
+        self.assertEqual(by_lang["Stylus"]["files"], 2)
+        self.assertEqual(by_lang["Stylus"]["share_percent"], 50.0)
+        self.assertEqual(
+            by_lang["Stylus"]["bytes"],
+            main_styl.stat().st_size + nested_styl.stat().st_size,
+        )
+        self.assertEqual(by_lang["CSS"]["files"], 1)
+        self.assertEqual(by_lang["CSS"]["bytes"], base_css.stat().st_size)
+        self.assertEqual(by_lang["SCSS"]["files"], 1)
+        self.assertEqual(by_lang["SCSS"]["bytes"], components_scss.stat().st_size)
+
+        json_out = repo_inventory.render_json(inventory)
+        self.assertEqual(json.loads(json_out)["language_distribution"], inventory["language_distribution"])
+        md_out = repo_inventory.render_markdown(inventory)
+        self.assertIn("Stylus", md_out)
+        self.assertEqual(md_out, repo_inventory.render_markdown(repo_inventory.build_inventory(self.root)))
+
+    def test_named_rmd_project_documents_are_documentation_evidence(self):
+        named = {
+            "README.Rmd", "Readme.en.RMD", "guide/Design.Rmd",
+            "pkg/CHANGELOG.rmd", "src/SECURITY.RMD",
+        }
+        ordinary = {
+            "analysis.Rmd", "notebook/plot.Rmd", "README.Rmd.bak",
+            "README.rmd.orig", "README.Rmd.example", "myREADME.Rmd",
+            "README.Rmdx", "node_modules/pkg/README.Rmd", ".git/README.Rmd",
+        }
+        reason = "well-known project documentation filename"
+        expected = {path: reason for path in named}
+        for order in (sorted(named | ordinary), sorted(named | ordinary, reverse=True)):
+            with self.subTest(reversed=order[0] > order[-1]), tempfile.TemporaryDirectory() as directory:
+                root = Path(directory)
+                for path in order:
+                    write_file(root, path)
+
+                inventory = repo_inventory.build_inventory(root)
+                evidence = {item["path"]: item["evidence"] for item in inventory["documentation"]}
+                self.assertEqual(evidence, expected)
+
+                data = json.loads(repo_inventory.render_json(inventory))
+                markdown = repo_inventory.render_markdown(inventory)
+                self.assertEqual(data["documentation"], inventory["documentation"])
+                for path in named:
+                    self.assertIn(f"| {path} | file | {reason} |", markdown)
+                self.assertEqual(markdown, repo_inventory.render_markdown(repo_inventory.build_inventory(root)))
 
 if __name__ == "__main__":
     unittest.main()

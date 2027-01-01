@@ -72,6 +72,8 @@ LANGUAGE_EXTENSIONS: Mapping[str, str] = {
     ".cshtml": "Razor",
     ".css": "CSS",
     ".cts": "TypeScript",
+    ".cu": "CUDA",
+    ".cuh": "CUDA",
     ".cxx": "C++",
     ".dart": "Dart",
     ".eex": "Elixir",
@@ -87,8 +89,10 @@ LANGUAGE_EXTENSIONS: Mapping[str, str] = {
     ".fsx": "F#",
     ".go": "Go",
     ".gql": "GraphQL",
+    ".gqls": "GraphQL",
     ".gradle": "Groovy",
     ".graphql": "GraphQL",
+    ".graphqls": "GraphQL",
     ".groovy": "Groovy",
     ".h": "C/C++ Header",
     ".heex": "Elixir",
@@ -102,6 +106,7 @@ LANGUAGE_EXTENSIONS: Mapping[str, str] = {
     ".jl": "Julia",
     ".js": "JavaScript",
     ".json": "JSON",
+    ".jsonc": "JSONC",
     ".jsx": "JavaScript",
     ".kt": "Kotlin",
     ".kts": "Kotlin",
@@ -133,6 +138,7 @@ LANGUAGE_EXTENSIONS: Mapping[str, str] = {
     ".sh": "Shell",
     ".sol": "Solidity",
     ".sql": "SQL",
+    ".styl": "Stylus",
     ".svelte": "Svelte",
     ".swift": "Swift",
     ".tf": "Terraform",
@@ -370,7 +376,7 @@ STANDALONE_DOCUMENT_NAMES: set[str] = {"changelog", "contributing", "readme"}
 DOCUMENTATION_MARKUP_SUFFIXES: set[str] = {".adoc", ".md", ".rst"}
 # These formats can also be documentation when the filename identifies its purpose.
 NAMED_DOCUMENT_SUFFIXES = DOCUMENTATION_MARKUP_SUFFIXES | {
-    ".asciidoc", ".markdown", ".mdc", ".mdx", ".org", ".pdf", ".qmd", ".rdoc", ".textile", ".txt",
+    ".asciidoc", ".markdown", ".mdc", ".mdx", ".org", ".pdf", ".qmd", ".rdoc", ".rmd", ".textile", ".txt",
 }
 
 
@@ -554,7 +560,9 @@ def _is_dockerfile_path(name: str, suffix: str) -> bool:
 def _language_for_path(path: Path) -> str | None:
     name = path.name.casefold()
     suffix = path.suffix.casefold()
-    if name in {"makefile", "gnumakefile"} or name.startswith("makefile."):
+    if name in {"makefile", "gnumakefile"} or (
+        name.startswith("makefile.") and suffix not in DOCUMENTATION_MARKUP_SUFFIXES
+    ):
         return "Makefile"
     if _is_dockerfile_path(name, suffix):
         return "Dockerfile"
