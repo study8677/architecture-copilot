@@ -2325,6 +2325,43 @@ class RepositoryInventoryTests(unittest.TestCase):
                     ],
                 )
 
+    def test_language_distribution_counts_modern_fortran_suffixes(self):
+        files = [
+            ("main.f90", 10),
+            ("src/solver.F90", 20),
+            ("math.f95", 3),
+            ("src/math.F95", 5),
+            ("mesh.f03", 7),
+            ("src/mesh.F03", 11),
+            ("grid.f08", 13),
+            ("src/grid.F08", 17),
+            ("app.py", 200),
+            ("src/client.ts", 40),
+            ("math.f951", 50),
+            ("mesh.f03x", 51),
+            ("grid.f089", 52),
+            ("math.f95.bak", 53),
+            ("mesh.F03.orig", 54),
+            ("grid.f08.example", 55),
+            ("node_modules/generated.f95", 56),
+            ("vendor/generated.F03", 57),
+            (".git/generated.f08", 58),
+        ]
+        rendered_json, markdown = assert_inventory_order_independent(self, files)
+        data = json.loads(rendered_json)
+        self.assertEqual(data["summary"]["files_scanned"], 16)
+        self.assertEqual(
+            data["language_distribution"],
+            [
+                {"language": "Fortran", "files": 8, "bytes": 86, "share_percent": 80.0},
+                {"language": "Python", "files": 1, "bytes": 200, "share_percent": 10.0},
+                {"language": "TypeScript", "files": 1, "bytes": 40, "share_percent": 10.0},
+            ],
+        )
+        self.assertIn("| Fortran | 8 | 86 | 80.0% |", markdown)
+        self.assertIn("| Python | 1 | 200 | 10.0% |", markdown)
+        self.assertIn("| TypeScript | 1 | 40 | 10.0% |", markdown)
+
     def test_language_distribution_counts_julia_files(self):
         with tempfile.TemporaryDirectory() as temporary_directory:
             root = Path(temporary_directory)
