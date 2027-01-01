@@ -592,6 +592,8 @@ def _language_for_path(path: Path) -> str | None:
         return None
     if name in {"justfile", ".justfile"}:
         return "Just"
+    if name in {"sconstruct", "sconscript"}:
+        return "Python"
     if name == "rakefile" or (suffix == ".rake" and name != ".rake"):
         return "Ruby"
     return LANGUAGE_EXTENSIONS.get(suffix)
