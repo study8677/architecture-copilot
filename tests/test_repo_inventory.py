@@ -1779,6 +1779,81 @@ class RepositoryInventoryTests(unittest.TestCase):
             self.assertEqual(render("json"), json_output)
             self.assertEqual(render("markdown"), markdown)
 
+    def test_perl_cpanfile_manifests_and_carton_lockfiles(self):
+        files = [
+            ("cpanfile", 10),
+            ("lib/cpanfile", 20),
+            ("cpanfile.snapshot", 30),
+            ("app/CPANFILE.SNAPSHOT", 40),
+            ("src/module.pl", 50),
+            ("services/CPANFILE", 120),
+            ("lib/Module.pm", 60),
+            ("cpanfile.bak", 70),
+            ("mycpanfile", 80),
+            ("cpanfile.snapshot.bak", 90),
+            ("node_modules/cpanfile", 100),
+            ("build/cpanfile.snapshot", 110),
+        ]
+
+        rendered_json, markdown = assert_inventory_order_independent(
+            self, files
+        )
+        data = json.loads(rendered_json)
+
+        self.assertEqual(
+            data["manifests"],
+            [
+                {"path": "cpanfile", "ecosystem": "Perl"},
+                {"path": "lib/cpanfile", "ecosystem": "Perl"},
+                {"path": "services/CPANFILE", "ecosystem": "Perl"},
+            ],
+        )
+
+        self.assertEqual(
+            data["lockfiles"],
+            [
+                {"path": "app/CPANFILE.SNAPSHOT", "ecosystem": "Perl"},
+                {"path": "cpanfile.snapshot", "ecosystem": "Perl"},
+            ],
+        )
+
+        self.assertEqual(
+            data["language_distribution"],
+            [
+                {
+                    "language": "Perl",
+                    "files": 2,
+                    "bytes": 110,
+                    "share_percent": 100.0,
+                }
+            ],
+        )
+
+        section = markdown.split(
+        "## Manifests and lockfiles\n", 1
+        )[1].split("\n## Entry candidates", 1)[0]
+
+        self.assertEqual(
+            [line for line in section.splitlines() if line.startswith("|")],
+            [
+                "| Path | Kind | Ecosystem |",
+                "| --- | --- | --- |",
+                "| cpanfile | manifest | Perl |",
+                "| lib/cpanfile | manifest | Perl |",
+                "| services/CPANFILE | manifest | Perl |",
+                "| app/CPANFILE.SNAPSHOT | lockfile | Perl |",
+                "| cpanfile.snapshot | lockfile | Perl |",
+            ],
+        )
+
+        for path in (
+            "cpanfile.bak",
+            "mycpanfile",
+            "cpanfile.snapshot.bak",
+            "node_modules/cpanfile",
+            "build/cpanfile.snapshot",
+        ):
+            self.assertNotIn(f"| {path} |", section)
     def test_exact_containerfile_names_are_container_build_evidence(self):
         with tempfile.TemporaryDirectory() as temporary_directory:
             root = Path(temporary_directory)
