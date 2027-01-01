@@ -912,6 +912,52 @@ class RepositoryInventoryTests(unittest.TestCase):
             self.assertEqual(report, repo_inventory.render_json(repeated))
             self.assertEqual(markdown, repo_inventory.render_markdown(repeated))
 
+    def test_dotnet_tool_manifests_in_json_and_markdown(self):
+        manifests = {
+            ".config/dotnet-tools.json",
+            "dotnet-tools.json",
+            "src/api/.config/DotNet-Tools.JSON",
+            "src/api/app.csproj",
+        }
+        lockfile = "src/api/packages.lock.json"
+        similar = {
+            ".config/dotnet-tools.json.bak",
+            ".config/dotnet-tools.local.json",
+            "dotnet-tool.json",
+            "my-dotnet-tools.json",
+        }
+        ignored = {"node_modules/pkg/.config/dotnet-tools.json", "vendor/dotnet-tools.json"}
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            for path in manifests | similar | ignored | {lockfile}:
+                write_file(root, path, "{}\n")
+
+            inventory = repo_inventory.build_inventory(root)
+            report = repo_inventory.render_json(inventory)
+            data = json.loads(report)
+            self.assertEqual(
+                {item["path"]: item["ecosystem"] for item in data["manifests"]},
+                {path: ".NET" for path in manifests},
+            )
+            self.assertEqual(data["lockfiles"], [{"path": lockfile, "ecosystem": ".NET"}])
+
+            markdown = repo_inventory.render_markdown(inventory)
+            for path in manifests:
+                self.assertIn(f"| {path} | manifest | .NET |", markdown)
+            self.assertIn(f"| {lockfile} | lockfile | .NET |", markdown)
+            for path in similar | ignored:
+                self.assertNotIn(f"| {path} | manifest |", markdown)
+
+            # Manifest evidence must not change how JSON files are counted.
+            with mock.patch.dict(repo_inventory.MANIFEST_FILES):
+                repo_inventory.MANIFEST_FILES.pop("dotnet-tools.json", None)
+                unclassified = repo_inventory.build_inventory(root)
+            self.assertEqual(inventory["language_distribution"], unclassified["language_distribution"])
+
+            repeated = repo_inventory.build_inventory(root)
+            self.assertEqual(report, repo_inventory.render_json(repeated))
+            self.assertEqual(markdown, repo_inventory.render_markdown(repeated))
+
     def test_zig_manifests_in_json_and_markdown(self):
         manifests = [
             {"path": "build.zig.zon", "ecosystem": "Zig"},
