@@ -1031,7 +1031,12 @@ def _test_evidence(scan: RepositoryScan) -> list[JSONDict]:
     for path in scan.files:
         relative = _relative(path, scan.root)
         parts = tuple(part.casefold() for part in path.relative_to(scan.root).parts[:-1])
-        if path.name.casefold() in TEST_CONFIG_NAMES:
+        is_pest_config = (
+            path.name.casefold() == "pest.php"
+            and bool(parts)
+            and parts[-1] == "tests"
+        )
+        if path.name.casefold() in TEST_CONFIG_NAMES or is_pest_config:
             reason = "test framework configuration"
         elif any(part in TEST_DIRECTORY_NAMES for part in parts):
             reason = "file under test directory"

@@ -5328,5 +5328,55 @@ class InventoryBoundaryTests(unittest.TestCase):
             self.assertEqual(by_language[language]["files"], len(counted))
             self.assertEqual(by_language[language]["bytes"], 16 * len(counted))
 
+    def test_conventional_tests_pest_php_is_framework_configuration(self):
+        config = "test framework configuration"
+        under_tests = "file under test directory"
+        positives = {
+            "tests/Pest.php": config,
+            "svc/TESTS/PEST.PHP": config,
+            "tests/phpunit.xml": config,
+        }
+        directories = {
+            "tests": ("directory", "test directory name"),
+            "svc/TESTS": ("directory", "test directory name"),
+        }
+        controls = {
+            "tests/Feature/Pest.php": ("file", under_tests),
+            "tests/PestTest.php": ("file", under_tests),
+            "tests/Pest.php.bak": ("file", under_tests),
+            "tests/PEST.PHP.orig": ("file", under_tests),
+        }
+        excluded = {
+            "Pest.php", "src/Pest.php", "src/PestConfig.php", "Pest.php.bak",
+            "node_modules/pkg/tests/Pest.php", ".git/tests/Pest.php",
+        }
+        files = [(path, 16) for path in sorted(set(positives) | set(controls) | excluded)]
+        rendered_json, markdown = assert_inventory_order_independent(self, files)
+        data = json.loads(rendered_json)
+        evidence = {
+            item["path"]: (item["type"], item["evidence"])
+            for item in data["tests"]
+        }
+        expected = {
+            **directories,
+            **{path: ("file", reason) for path, reason in positives.items()},
+            **controls,
+        }
+        self.assertEqual(expected, {path: evidence[path] for path in expected})
+        self.assertEqual(set(evidence), set(expected))
+        for path, (kind, reason) in expected.items():
+            self.assertIn(f"| {path} | {kind} | {reason} |", markdown)
+        for path in excluded:
+            self.assertNotIn(path, evidence)
+
+        by_language = {row["language"]: row for row in data["language_distribution"]}
+        counted_php = [
+            path for path, _ in files
+            if repo_inventory._language_for_path(Path(path)) == "PHP"
+            and not any(part in repo_inventory.IGNORED_DIRECTORY_NAMES for part in Path(path).parts[:-1])
+        ]
+        self.assertEqual(by_language["PHP"]["files"], len(counted_php))
+        self.assertEqual(by_language["PHP"]["bytes"], 16 * len(counted_php))
+
 if __name__ == "__main__":
     unittest.main()
