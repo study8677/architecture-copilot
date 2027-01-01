@@ -100,6 +100,7 @@ LANGUAGE_EXTENSIONS: Mapping[str, str] = {
     ".graphqls": "GraphQL",
     ".groovy": "Groovy",
     ".h": "C/C++ Header",
+    ".haml": "Haml",
     ".handlebars": "Handlebars",
     ".hbs": "Handlebars",
     ".hcl": "HCL",
