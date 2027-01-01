@@ -4837,7 +4837,7 @@ class InventoryBoundaryTests(unittest.TestCase):
                 self.assertEqual({path: evidence[path] for path in configs}, {path: reason for path in configs})
                 self.assertEqual(evidence["tox.ini"], reason)
                 self.assertEqual(evidence["tests/conftest.py"], reason)
-                self.assertEqual(evidence["tests/test_sample.py"], "test filename pattern")
+                self.assertEqual(evidence["tests/test_sample.py"], "file under test directory")
                 for path in ordinary:
                     self.assertNotIn(path, evidence)
 
