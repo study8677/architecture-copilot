@@ -858,6 +858,39 @@ class RepositoryInventoryTests(unittest.TestCase):
             for path in excluded:
                 self.assertNotIn(f"| {path} | {reason} |", markdown)
 
+    def test_visual_basic_program_entry_candidates_in_json_and_markdown(self):
+        entries = ["Program.vb", "src/app/PROGRAM.VB", "src/cli/Program.cs", "src/lib/Program.fs"]
+        paths = entries + [
+            "Program.vb.bak", "OtherProgram.vb", "node_modules/Program.vb", "src/app/App.vbproj",
+        ]
+        outputs = []
+        for order in (paths, reversed(paths)):
+            with tempfile.TemporaryDirectory() as directory:
+                root = Path(directory)
+                for path in order:
+                    write_file(root, path, "test")
+                inventory = repo_inventory.build_inventory(root)
+                inventory["root"] = "."
+                outputs.append(
+                    (repo_inventory.render_json(inventory), repo_inventory.render_markdown(inventory))
+                )
+
+        self.assertEqual(outputs[0], outputs[1])
+        rendered_json, markdown = outputs[0]
+        data = json.loads(rendered_json)
+        reason = ".NET application entry filename"
+        self.assertEqual(
+            data["entry_candidates"],
+            [{"path": path, "evidence": reason} for path in entries],
+        )
+        self.assertEqual(
+            [line for line in markdown.splitlines() if line.endswith(f"| {reason} |")],
+            [f"| {path} | {reason} |" for path in entries],
+        )
+        self.assertEqual(data["manifests"], [{"path": "src/app/App.vbproj", "ecosystem": ".NET"}])
+        counts = {row["language"]: row["files"] for row in data["language_distribution"]}
+        self.assertEqual(counts["Visual Basic"], 3)
+
     def test_dotnet_solution_manifests_include_slnx(self):
         manifests = {
             "src/app.csproj",
