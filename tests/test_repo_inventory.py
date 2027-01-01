@@ -4954,6 +4954,31 @@ print(json.dumps({
             self.assertEqual(markdown, repo_inventory.render_markdown(repeated))
 
 
+    def test_dune_project_manifests_in_json_and_markdown(self):
+        files = [
+            ('dune-project', 10),
+            ('packages/example/dune-project', 10),
+            ('lib/Dune-Project', 10),
+            ('pyproject.toml', 10),
+            ('dune', 10),
+            ('dune-project.bak', 10),
+            ('my-dune-project', 10),
+            ('vendor/demo/dune-project', 10),
+            ('node_modules/dune-project', 10),
+        ]
+        rendered_json, markdown = assert_inventory_order_independent(self, files)
+        data = json.loads(rendered_json)
+        expected = [
+            {'path': 'dune-project', 'ecosystem': 'Dune'},
+            {'path': 'lib/Dune-Project', 'ecosystem': 'Dune'},
+            {'path': 'packages/example/dune-project', 'ecosystem': 'Dune'},
+            {'path': 'pyproject.toml', 'ecosystem': 'Python'},
+        ]
+        self.assertEqual(data['manifests'], expected)
+        self.assertEqual(data['lockfiles'], [])
+        self.assertEqual(data['language_distribution'], [{'language': 'TOML', 'files': 1, 'bytes': 10, 'share_percent': 100.0}])
+        section = markdown.split('## Manifests and lockfiles', 1)[1].split('## Entry candidates', 1)[0]
+        self.assertEqual([line for line in section.splitlines() if line.startswith('|')], ['| Path | Kind | Ecosystem |', '| --- | --- | --- |'] + [f"| {item['path']} | manifest | {item['ecosystem']} |" for item in expected])
     def test_elm_json_manifests_are_dependency_evidence(self):
         with tempfile.TemporaryDirectory() as temporary_directory:
             root = Path(temporary_directory)
