@@ -4422,6 +4422,35 @@ print(json.dumps({
             self.assertNotIn("| vcpkg-configuration.json | manifest |", markdown)
             self.assertEqual(inventory, json.loads(repo_inventory.render_json(inventory)))
 
+    def test_recognizes_program_vb_entry_candidate(self):
+        files = [
+            ("Program.vb", 10),
+            ("src/PROGRAM.VB", 12),
+            ("src/Program.cs", 10),
+            ("src/Program.fs", 10),
+            ("App.vbproj", 20),
+            ("Program.vb.bak", 10),
+            ("MyProgram.vb", 10),
+            ("node_modules/Program.vb", 10),
+            (".git/Program.vb", 10),
+        ]
+        rendered_json, markdown = assert_inventory_order_independent(self, files)
+        inventory = json.loads(rendered_json)
+        self.assertEqual(
+            [(item["path"], item["evidence"]) for item in inventory["entry_candidates"]],
+            [
+                ("Program.vb", ".NET application entry filename"),
+                ("src/Program.cs", ".NET application entry filename"),
+                ("src/Program.fs", ".NET application entry filename"),
+                ("src/PROGRAM.VB", ".NET application entry filename"),
+            ],
+        )
+        self.assertIn(("App.vbproj", ".NET"), [(item["path"], item["ecosystem"]) for item in inventory["manifests"]])
+        self.assertIn("| Program.vb | .NET application entry filename |", markdown)
+        self.assertIn("| src/PROGRAM.VB | .NET application entry filename |", markdown)
+        self.assertNotIn("| Program.vb.bak | .NET application entry filename |", markdown)
+        self.assertNotIn("| MyProgram.vb | .NET application entry filename |", markdown)
+
     def test_recognizes_named_luarocks_rockspec_manifest_evidence(self):
         files = [
             ("app-1.0-1.rockspec", 16),
