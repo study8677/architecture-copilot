@@ -101,6 +101,7 @@ LANGUAGE_EXTENSIONS: Mapping[str, str] = {
     ".hxx": "C/C++ Header",
     ".hrl": "Erlang",
     ".hs": "Haskell",
+    ".htm": "HTML",
     ".html": "HTML",
     ".java": "Java",
     ".jl": "Julia",
