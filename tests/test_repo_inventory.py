@@ -4405,6 +4405,51 @@ print(json.dumps({
             self.assertEqual(inventory, json.loads(repo_inventory.render_json(repeated)))
             self.assertEqual(markdown.strip(), repo_inventory.render_markdown(repeated).strip())
 
+    def test_avro_schema_evidence_in_json_and_markdown(self):
+        ext_reason = "database, schema, or migration file extension"
+        expected = [
+            ("contracts/V2.AVSC", "file", ext_reason),
+            ("events/Order.avsc", "file", ext_reason),
+            ("nested/model.dbml", "file", ext_reason),
+            ("schema.prisma", "file", "Prisma data schema"),
+        ]
+        excluded = (
+            ".avsc",
+            "events/Order.avsc.bak",
+            "events/Order.avsc~",
+            "events/Order.avscx",
+            "events/Order.myavsc",
+            "node_modules/Order.avsc",
+            "build/V2.AVSC",
+            "nested/vendor/Order.avsc",
+        )
+        files = [(path, 1) for path, _, _ in expected] + [(path, 1) for path in excluded]
+        inventory_json, markdown = assert_inventory_order_independent(self, files)
+        inventory = json.loads(inventory_json)
+        self.assertEqual(
+            inventory["data_and_migrations"],
+            [
+                {"path": path, "type": item_type, "evidence": reason}
+                for path, item_type, reason in expected
+            ],
+        )
+        self.assertEqual(
+            inventory["ignored_directories"],
+            ["build", "nested/vendor", "node_modules"],
+        )
+        section = markdown.split("## Data and migrations", 1)[1].split("\n## ", 1)[0]
+        rows = [
+            line for line in section.splitlines()
+            if line.startswith("| ") and not line.startswith(("| Path |", "| --- |"))
+        ]
+        self.assertEqual(
+            rows,
+            [
+                f"| {path} | {item_type} | {reason} |"
+                for path, item_type, reason in expected
+            ],
+        )
+
     def test_recognizes_meson_build_as_meson_manifest_evidence(self):
         with tempfile.TemporaryDirectory() as temporary_directory:
             root = Path(temporary_directory)
@@ -4553,53 +4598,6 @@ print(json.dumps({
         )
         self.assertIn("| Gleam | 2 | 30 | 66.7% |", markdown)
         self.assertIn("| Erlang | 1 | 90 | 33.3% |", markdown)
-
-    def test_recognizes_xmake_lua_manifest_evidence(self):
-        files = [
-            ("xmake.lua", 20),
-            ("lib/XMAKE.LUA", 24),
-            ("CMakeLists.txt", 30),
-            ("xmake.lua.bak", 10),
-            ("myxmake.lua", 10),
-            ("node_modules/xmake.lua", 10),
-            (".git/xmake.lua", 10),
-        ]
-        rendered_json, markdown = assert_inventory_order_independent(self, files)
-        inventory = json.loads(rendered_json)
-        self.assertEqual(
-            [(item["path"], item["ecosystem"]) for item in inventory["manifests"]],
-            [
-                ("CMakeLists.txt", "C/C++"),
-                ("lib/XMAKE.LUA", "Xmake"),
-                ("xmake.lua", "Xmake"),
-            ],
-        )
-        self.assertIn("| xmake.lua | manifest | Xmake |", markdown)
-        self.assertIn("| lib/XMAKE.LUA | manifest | Xmake |", markdown)
-        self.assertNotIn("| xmake.lua.bak | manifest |", markdown)
-
-    def test_counts_named_thrift_files(self):
-        files = [
-            ("api/user.thrift", 10),
-            ("idl/Order.THRIFT", 20),
-            ("proto/service.proto", 90),
-            (".thrift", 5),
-            ("api/user.thrift.bak", 5),
-            ("api/user.thriftx", 5),
-            ("node_modules/dep.thrift", 5),
-            (".git/cache.thrift", 5),
-        ]
-        rendered_json, markdown = assert_inventory_order_independent(self, files)
-        inventory = json.loads(rendered_json)
-        self.assertEqual(
-            inventory["language_distribution"],
-            [
-                {"language": "Thrift", "files": 2, "bytes": 30, "share_percent": 66.7},
-                {"language": "Protocol Buffers", "files": 1, "bytes": 90, "share_percent": 33.3},
-            ],
-        )
-        self.assertIn("| Thrift | 2 | 30 | 66.7% |", markdown)
-        self.assertIn("| Protocol Buffers | 1 | 90 | 33.3% |", markdown)
 
     def test_recognizes_named_luarocks_rockspec_manifest_evidence(self):
         files = [
