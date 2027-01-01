@@ -946,6 +946,8 @@ def _deployment_and_ci(scan: RepositoryScan) -> list[JSONDict]:
             item = {"path": relative, "category": "ci", "evidence": "CircleCI configuration"}
         elif parts in BUILDKITE_DEFAULT_PIPELINE_PATHS:
             item = {"path": relative, "category": "ci", "evidence": "Buildkite pipeline configuration"}
+        elif parts in {("appveyor.yml",), (".appveyor.yml",)}:
+            item = {"path": relative, "category": "ci", "evidence": "AppVeyor configuration"}
         elif name in {
             ".gitlab-ci.yml",
             ".gitlab-ci.yaml",

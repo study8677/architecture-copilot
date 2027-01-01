@@ -4867,6 +4867,33 @@ print(json.dumps({
         self.assertIn("| Thrift | 2 | 30 | 66.7% |", markdown)
         self.assertIn("| Protocol Buffers | 1 | 90 | 33.3% |", markdown)
 
+    def test_recognizes_root_appveyor_ci_configuration(self):
+        files = [
+            ("appveyor.yml", 20),
+            (".appveyor.yml", 24),
+            (".github/workflows/ci.yml", 30),
+            (".circleci/config.yml", 28),
+            ("nested/appveyor.yml", 10),
+            ("appveyor.yml.bak", 10),
+            ("my-appveyor.yml", 10),
+            ("node_modules/appveyor.yml", 10),
+            (".git/.appveyor.yml", 10),
+        ]
+        rendered_json, markdown = assert_inventory_order_independent(self, files)
+        inventory = json.loads(rendered_json)
+        self.assertEqual(
+            [(item["path"], item["category"], item["evidence"]) for item in inventory["deployment_and_ci"]],
+            [
+                (".appveyor.yml", "ci", "AppVeyor configuration"),
+                (".circleci/config.yml", "ci", "CircleCI configuration"),
+                (".github/workflows/ci.yml", "ci", "GitHub Actions workflow"),
+                ("appveyor.yml", "ci", "AppVeyor configuration"),
+            ],
+        )
+        self.assertIn("| appveyor.yml | ci | AppVeyor configuration |", markdown)
+        self.assertIn("| .appveyor.yml | ci | AppVeyor configuration |", markdown)
+        self.assertNotIn("| nested/appveyor.yml | ci |", markdown)
+
     def test_recognizes_named_luarocks_rockspec_manifest_evidence(self):
         files = [
             ("app-1.0-1.rockspec", 16),
