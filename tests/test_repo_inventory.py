@@ -2213,6 +2213,24 @@ class RepositoryInventoryTests(unittest.TestCase):
                 ],
             )
 
+    def test_language_distribution_counts_cython_files(self):
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            root = Path(temporary_directory)
+            write_file(root, "native.pyx", "x" * 40)
+            write_file(root, "headers.PXD", "x" * 40)
+            write_file(root, "includes.PXI", "x" * 40)
+            write_file(root, "script.py", "x" * 200)
+            write_file(root, "native.pyx.bak", "x" * 20)
+
+            inventory = repo_inventory.build_inventory(root)
+            self.assertEqual(
+                inventory["language_distribution"],
+                [
+                    {"language": "Cython", "files": 3, "bytes": 120, "share_percent": 75.0},
+                    {"language": "Python", "files": 1, "bytes": 200, "share_percent": 25.0},
+                ],
+            )
+
     def test_language_distribution_counts_graphql_files(self):
         with tempfile.TemporaryDirectory() as temporary_directory:
             root = Path(temporary_directory)
