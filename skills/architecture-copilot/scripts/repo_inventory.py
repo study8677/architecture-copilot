@@ -590,6 +590,8 @@ def _language_for_path(path: Path) -> str | None:
         return "Dockerfile"
     if name == ".terraform.lock.hcl":
         return None
+    if name in {"justfile", ".justfile"}:
+        return "Just"
     if name == "rakefile" or (suffix == ".rake" and name != ".rake"):
         return "Ruby"
     return LANGUAGE_EXTENSIONS.get(suffix)
