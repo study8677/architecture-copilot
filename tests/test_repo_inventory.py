@@ -6355,6 +6355,39 @@ class InventoryBoundaryTests(unittest.TestCase):
             ],
         )
 
+    def test_named_devicetree_files_in_language_distribution(self):
+        files = [
+            ("board.dts", 10),
+            ("src/soc/common.dtsi", 20),
+            ("src/overlay.DTS", 30),
+            ("include/pins.DTSI", 40),
+            ("driver.py", 90),
+            (".dts", 5),
+            (".dtsi", 6),
+            ("board.dtb", 7),
+            ("board.dts.bak", 8),
+            ("node_modules/pkg/dep.dts", 9),
+            (".git/cache.dtsi", 11),
+        ]
+        rendered_json, markdown = assert_inventory_order_independent(self, files)
+        self.assertEqual(
+            json.loads(rendered_json)["language_distribution"],
+            [
+                {"language": "Devicetree", "files": 4, "bytes": 100, "share_percent": 80.0},
+                {"language": "Python", "files": 1, "bytes": 90, "share_percent": 20.0},
+            ],
+        )
+        section = markdown.split("## Language distribution\n", 1)[1].split("\n## ", 1)[0]
+        self.assertEqual(
+            [line for line in section.splitlines() if line.startswith("|")],
+            [
+                "| Language | Files | Bytes | Share of recognized files |",
+                "| --- | --- | --- | --- |",
+                "| Devicetree | 4 | 100 | 80.0% |",
+                "| Python | 1 | 90 | 20.0% |",
+            ],
+        )
+
     def test_named_emacs_lisp_source_files_in_language_distribution(self):
         files = [
             ("init.el", 10),
