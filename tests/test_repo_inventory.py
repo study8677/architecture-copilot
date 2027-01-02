@@ -7153,6 +7153,60 @@ class InventoryBoundaryTests(unittest.TestCase):
         self.assertNotIn("docs/dart_tool", ignored)
         self.assertNotIn(".dart_tool-notes", ignored)
 
+    def test_pytype_generated_directories_are_excluded(self):
+        baseline_files = [
+            ("pyproject.toml", 40),
+            ("src/app.py", 50),
+            ("src/types.pyi", 25),
+            ("packages/core/core.py", 35),
+            ("pytype/helper.py", 30),
+            (".pytype-notes/readme.md", 20),
+            ("services/.pytype", 15),
+        ]
+        generated_files = [
+            (".pytype/pyi/app.pyi", 180),
+            (".pytype/build.ninja", 120),
+            ("packages/core/.PYTYPE/pyi/core.pyi", 160),
+        ]
+        base_json, base_markdown = assert_inventory_order_independent(self, baseline_files)
+        gen_json, gen_markdown = assert_inventory_order_independent(
+            self, baseline_files + generated_files
+        )
+        base_data = json.loads(base_json)
+        gen_data = json.loads(gen_json)
+
+        self.assertEqual(
+            gen_data["ignored_directories"],
+            [".pytype", "packages/core/.PYTYPE"],
+        )
+        self.assertEqual(
+            gen_data["summary"],
+            {**base_data["summary"], "ignored_directories": 2},
+        )
+        for key in (
+            "language_distribution",
+            "manifests",
+            "lockfiles",
+            "entry_candidates",
+            "documentation",
+            "tests",
+            "data_and_migrations",
+            "deployment_and_ci",
+        ):
+            self.assertEqual(gen_data[key], base_data[key], key)
+
+        self.assertIn("- `.pytype`", gen_markdown)
+        self.assertIn("- `packages/core/.PYTYPE`", gen_markdown)
+        self.assertNotIn("- `pytype`", gen_markdown)
+        self.assertNotIn("- `.pytype-notes`", gen_markdown)
+        for path, _ in generated_files:
+            self.assertNotIn(path, gen_json)
+            self.assertNotIn(path, gen_markdown)
+        self.assertEqual(
+            _markdown_evidence_sections(base_markdown),
+            _markdown_evidence_sections(gen_markdown),
+        )
+
 
 def _markdown_evidence_sections(markdown):
     """Return the Markdown report without per-scan counts or ignored paths."""
