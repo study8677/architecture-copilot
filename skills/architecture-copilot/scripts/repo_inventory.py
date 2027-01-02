@@ -391,6 +391,7 @@ TEST_CONFIG_NAMES: set[str] = {
     "vitest.config.mjs",
     "vitest.config.mts",
     "vitest.config.ts",
+    "xunit.runner.json",
 }
 
 DOCUMENTATION_DIRECTORY_NAMES: set[str] = {

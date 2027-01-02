@@ -5842,6 +5842,46 @@ class InventoryBoundaryTests(unittest.TestCase):
                 for path in named:
                     self.assertIn(f"| {path} | file | {reason} |", markdown)
                 self.assertEqual(markdown, repo_inventory.render_markdown(repo_inventory.build_inventory(root)))
+    def test_xunit_runner_json_is_test_framework_configuration(self):
+        configs = {
+            "xunit.runner.json", "apps/api/xunit.runner.json", "legacy/XUNIT.RUNNER.JSON",
+            "tests/xunit.runner.json",
+        }
+        ordinary = {
+            "xunit.runner.json.bak", "xunit.runner.json.orig", "xunit.runner.json.example",
+            "my.xunit.runner.json", "sample.xunit.runner.json", "xunit.runner.jsonc",
+            "node_modules/pkg/xunit.runner.json", ".git/xunit.runner.json",
+        }
+        other = {"tox.ini", "tests/test_sample.py", "tests/conftest.py"}
+        reason = "test framework configuration"
+        for order in (sorted(configs | ordinary | other), sorted(configs | ordinary | other, reverse=True)):
+            with self.subTest(reversed=order[0] > order[-1]), tempfile.TemporaryDirectory() as directory:
+                root = Path(directory)
+                for path in order:
+                    write_file(root, path, "{}")
+
+                inventory = repo_inventory.build_inventory(root)
+                evidence = {item["path"]: item["evidence"] for item in inventory["tests"]}
+                self.assertEqual({path: evidence[path] for path in configs}, {path: reason for path in configs})
+                self.assertEqual(evidence["tox.ini"], reason)
+                self.assertEqual(evidence["tests/conftest.py"], reason)
+                self.assertEqual(evidence["tests/test_sample.py"], "file under test directory")
+                for path in ordinary:
+                    self.assertNotIn(path, evidence)
+
+                data = json.loads(repo_inventory.render_json(inventory))
+                markdown = repo_inventory.render_markdown(inventory)
+                for path in configs:
+                    self.assertIn(f"| {path} | file | {reason} |", markdown)
+                by_language = {row["language"]: row for row in data["language_distribution"]}
+                json_files = [
+                    path for path in order
+                    if path.endswith((".json", ".JSON"))
+                    and not any(part in repo_inventory.IGNORED_DIRECTORY_NAMES for part in Path(path).parts[:-1])
+                ]
+                self.assertEqual(by_language["JSON"]["files"], len(json_files))
+                self.assertEqual(data["tests"], inventory["tests"])
+                self.assertEqual(markdown, repo_inventory.render_markdown(repo_inventory.build_inventory(root)))
 
     def test_standalone_htm_documentation_filenames(self):
         named = "well-known project documentation filename"
