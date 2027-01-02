@@ -6714,6 +6714,66 @@ class InventoryBoundaryTests(unittest.TestCase):
             _markdown_evidence_sections(gen_markdown),
         )
 
+    def test_swiftpm_build_checkouts_are_excluded(self):
+        baseline_files = [
+            ("Package.swift", 80),
+            ("Package.resolved", 60),
+            ("Sources/Lib.swift", 100),
+            ("checkouts/Local.swift", 45),
+            (".build/checkouts-notes/note.md", 30),
+            ("docs/checkouts", 25),
+            ("packages/app/Package.swift", 70),
+            ("packages/app/Sources/App.swift", 90),
+            ("packages/app/.build/checkouts-notes/app.md", 20),
+        ]
+        with_generated = baseline_files + [
+            (".build/checkouts/DepA/Package.swift", 120),
+            (".build/checkouts/DepA/Package.resolved", 90),
+            (".build/checkouts/DepA/Sources/DepA/DepA.swift", 300),
+            ("packages/app/.build/checkouts/DepB/Package.swift", 110),
+            ("packages/app/.build/checkouts/DepB/Sources/DepB/DepB.swift", 250),
+        ]
+        base_json, base_markdown = assert_inventory_order_independent(self, baseline_files)
+        gen_json, gen_markdown = assert_inventory_order_independent(self, with_generated)
+        base_data = json.loads(base_json)
+        gen_data = json.loads(gen_json)
+
+        self.assertEqual(
+            gen_data["ignored_directories"],
+            [".build/checkouts", "packages/app/.build/checkouts"],
+        )
+        self.assertEqual(
+            gen_data["summary"],
+            {**base_data["summary"], "ignored_directories": 2},
+        )
+        for key in (
+            "language_distribution",
+            "manifests",
+            "lockfiles",
+            "entry_candidates",
+            "documentation",
+            "tests",
+            "data_and_migrations",
+            "deployment_and_ci",
+        ):
+            self.assertEqual(gen_data[key], base_data[key], key)
+
+        for path in ("Package.swift", "Package.resolved", "Sources", "checkouts", "docs"):
+            self.assertIn(path, gen_markdown)
+        for path in (
+            ".build/checkouts/DepA/Package.swift",
+            ".build/checkouts/DepA/Sources/DepA/DepA.swift",
+            "packages/app/.build/checkouts/DepB/Package.swift",
+        ):
+            self.assertNotIn(path, gen_markdown)
+        self.assertIn("- `.build/checkouts`", gen_markdown)
+        self.assertIn("- `packages/app/.build/checkouts`", gen_markdown)
+        self.assertNotIn("- `.build/checkouts-notes`", gen_markdown)
+        self.assertEqual(
+            _markdown_evidence_sections(base_markdown),
+            _markdown_evidence_sections(gen_markdown),
+        )
+
 
 def _markdown_evidence_sections(markdown):
     """Return the Markdown report without per-scan counts or ignored paths."""

@@ -478,6 +478,14 @@ def _is_python_virtualenv(directory: Path) -> bool:
         return False
 
 
+def _is_swiftpm_checkouts(directory: Path, root_path: Path) -> bool:
+    return (
+        directory.parent != root_path
+        and directory.parent.name.casefold() == ".build"
+        and directory.name.casefold() == "checkouts"
+    )
+
+
 def scan_repository(root: str | Path) -> RepositoryScan:
     """Walk *root* without following symlinks or entering generated trees.
 
@@ -526,6 +534,7 @@ def scan_repository(root: str | Path) -> RepositoryScan:
                 name.casefold() in IGNORED_DIRECTORY_NAMES
                 or (name == "cache" and current_path.name == ".vitepress")
                 or _is_python_virtualenv(candidate)
+                or _is_swiftpm_checkouts(candidate, root_path)
             ):
                 ignored.add(relative)
                 continue
