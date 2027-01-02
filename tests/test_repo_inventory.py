@@ -5857,10 +5857,10 @@ class InventoryBoundaryTests(unittest.TestCase):
 
     def test_utf8_safe_renderers_and_strict_json(self):
         result = repo_inventory.build_inventory(self.root)
-        result["root"] = "ن¸­و–‡/caf\udce9.py"
+        result["root"] = "中文/caf\udce9.py"
         text = repo_inventory.render_json(result)
         decoded = json.loads(text.encode("utf-8"))
-        self.assertIn("ن¸­و–‡", decoded["root"])
+        self.assertIn("中文", decoded["root"])
         decoded["root"].encode("utf-8")
         repo_inventory.render_markdown(result).encode("utf-8")
         for number in (float("nan"), float("inf"), -float("inf")):
@@ -5868,7 +5868,7 @@ class InventoryBoundaryTests(unittest.TestCase):
                 repo_inventory.render_json({"value": number})
 
     def test_cli_writes_utf8_to_legacy_encoded_pipes(self):
-        name = "و‍¶و‍„.md"
+        name = "架构.md"
         write_file(self.root, name)
         for fmt in ("json", "markdown"):
             with self.subTest(fmt=fmt):
@@ -6789,32 +6789,40 @@ def _markdown_evidence_sections(markdown):
     return "\n".join(lines)
 
 
-if __name__ == "__main__":
-    unittest.main()
-
 
 class TerragruntCacheTests(unittest.TestCase):
     def test_generated_directories_do_not_change_evidence(self):
-        with tempfile.TemporaryDirectory() as directory:
-            root = Path(directory)
-            for path in ("main.tf", "terragrunt.hcl", ".terraform.lock.hcl",
-                         "live/app/main.tf", ".terragrunt-cache-notes/readme.md",
-                         "file/.terragrunt-cache"):
-                write_file(root, path, "example")
-            before = repo_inventory.build_inventory(root)
-            before_json = json.loads(repo_inventory.render_json(before))
-            before_md = repo_inventory.render_markdown(before)
-            for path in (".terragrunt-cache/module/main.tf",
-                         "live/app/.terragrunt-cache/module/.terraform.lock.hcl",
-                         "live/app/.terragrunt-cache/module/main.py"):
-                write_file(root, path, "generated")
-            after = repo_inventory.build_inventory(root)
-            after_json = json.loads(repo_inventory.render_json(after))
-            after_md = repo_inventory.render_markdown(after)
-            for key in ("language_distribution", "deployment_and_ci", "lockfiles"):
-                self.assertEqual(before_json[key], after_json[key])
-            self.assertEqual(after_json["ignored_directories"],
-                             [".terragrunt-cache", "live/app/.terragrunt-cache"])
-            for text in (before_md, after_md):
-                self.assertIn("terragrunt.hcl", text)
-                self.assertIn("main.tf", text)
+        baseline_files = [
+            ("main.tf", 30),
+            ("terragrunt.hcl", 25),
+            (".terraform.lock.hcl", 20),
+            ("live/app/main.tf", 40),
+            (".terragrunt-cache-notes/readme.md", 15),
+            ("file/.terragrunt-cache", 10),
+        ]
+        with_generated = baseline_files + [
+            (".terragrunt-cache/module/main.tf", 50),
+            ("live/app/.terragrunt-cache/module/.terraform.lock.hcl", 30),
+            ("live/app/.terragrunt-cache/module/main.py", 40),
+        ]
+        base_json, base_markdown = assert_inventory_order_independent(self, baseline_files)
+        gen_json, gen_markdown = assert_inventory_order_independent(self, with_generated)
+        base_data = json.loads(base_json)
+        gen_data = json.loads(gen_json)
+        self.assertEqual(
+            gen_data["ignored_directories"],
+            [".terragrunt-cache", "live/app/.terragrunt-cache"],
+        )
+        for key in ("language_distribution", "deployment_and_ci", "lockfiles"):
+            self.assertEqual(gen_data[key], base_data[key], key)
+        self.assertEqual(
+            _markdown_evidence_sections(base_markdown),
+            _markdown_evidence_sections(gen_markdown),
+        )
+        for path in (".terragrunt-cache/module/main.tf",
+                     "live/app/.terragrunt-cache/module/main.py"):
+            self.assertNotIn(path, gen_markdown)
+
+
+if __name__ == "__main__":
+    unittest.main()
