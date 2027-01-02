@@ -1154,6 +1154,7 @@ def _documentation_evidence(scan: RepositoryScan) -> list[JSONDict]:
         elif lower_name in {
             "antora-playbook.yml",
             "antora-playbook.yaml",
+            "book.toml",
             "docusaurus.config.js",
             "docusaurus.config.ts",
             "mkdocs.yml",
