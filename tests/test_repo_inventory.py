@@ -6714,6 +6714,71 @@ class InventoryBoundaryTests(unittest.TestCase):
             _markdown_evidence_sections(gen_markdown),
         )
 
+    def test_terraform_generated_directories_are_excluded(self):
+        baseline_files = [
+            ("main.tf", 60),
+            (".terraform.lock.hcl", 80),
+            ("terraform/modules/vpc/main.tf", 75),
+            ("infra/prod/main.tf", 50),
+            (".terraform-notes/readme.md", 35),
+            ("docs/.terraform-notes/guide.md", 30),
+            ("services/.terraform", 15),
+        ]
+        with_generated = baseline_files + [
+            (".terraform/modules/modules.json", 220),
+            (".terraform/modules/downloaded/main.tf", 190),
+            (".terraform/providers/registry.terraform.io/aws/provider.json", 160),
+            ("infra/prod/.terraform/modules/modules.json", 210),
+            ("infra/prod/.terraform/modules/net/main.tf", 170),
+        ]
+        base_json, base_markdown = assert_inventory_order_independent(self, baseline_files)
+        gen_json, gen_markdown = assert_inventory_order_independent(self, with_generated)
+        base_data = json.loads(base_json)
+        gen_data = json.loads(gen_json)
+
+        self.assertEqual(
+            gen_data["ignored_directories"],
+            [".terraform", "infra/prod/.terraform"],
+        )
+        self.assertEqual(
+            gen_data["summary"],
+            {**base_data["summary"], "ignored_directories": 2},
+        )
+        for key in (
+            "language_distribution",
+            "manifests",
+            "lockfiles",
+            "entry_candidates",
+            "documentation",
+            "tests",
+            "data_and_migrations",
+            "deployment_and_ci",
+        ):
+            self.assertEqual(gen_data[key], base_data[key], key)
+
+        self.assertIn(".terraform.lock.hcl", [item["path"] for item in gen_data["lockfiles"]])
+        deployment_paths = {item["path"] for item in gen_data["deployment_and_ci"]}
+        self.assertIn("main.tf", deployment_paths)
+        self.assertIn("terraform/modules/vpc/main.tf", deployment_paths)
+
+        for path in ("main.tf", ".terraform.lock.hcl", "terraform/modules/vpc/main.tf"):
+            self.assertIn(path, gen_markdown)
+        for path in (
+            ".terraform/modules/modules.json",
+            ".terraform/modules/downloaded/main.tf",
+            "infra/prod/.terraform/modules/modules.json",
+            "infra/prod/.terraform/modules/net/main.tf",
+        ):
+            self.assertNotIn(path, gen_markdown)
+        self.assertIn("- `.terraform`", gen_markdown)
+        self.assertIn("- `infra/prod/.terraform`", gen_markdown)
+        self.assertNotIn("- `.terraform-notes`", gen_markdown)
+        self.assertNotIn("- `docs/.terraform-notes`", gen_markdown)
+        self.assertEqual(
+            _markdown_evidence_sections(base_markdown),
+            _markdown_evidence_sections(gen_markdown),
+        )
+
 
 def _markdown_evidence_sections(markdown):
     """Return the Markdown report without per-scan counts or ignored paths."""

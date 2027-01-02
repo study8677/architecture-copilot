@@ -40,6 +40,7 @@ IGNORED_DIRECTORY_NAMES: set[str] = {
     ".ruff_cache",
     ".serverless",
     ".svelte-kit",
+    ".terraform",
     ".turbo",
     ".venv",
     "__pycache__",
