@@ -4797,6 +4797,47 @@ print(json.dumps({
             self.assertIn("docs-site/Docusaurus.Config.TS", doc_section)
             self.assertNotIn("docusaurus.config.ts.example", doc_section)
 
+    def test_vitepress_configuration_evidence(self):
+        files = [
+            ".vitepress/config.ts",
+            "apps/web/.vitepress/config.mts",
+            "docs/.vitepress/CONFIG.TS",
+            # Ordinary code, a theme file, a backup and an ignored directory.
+            "config.ts",
+            "apps/web/.vitepress/theme/config.ts",
+            ".vitepress/config.ts.bak",
+            "node_modules/pkg/.vitepress/config.ts",
+        ]
+        for order in (files, list(reversed(files))):
+            with tempfile.TemporaryDirectory() as directory:
+                root = Path(directory)
+                for rel in order:
+                    write_file(root, rel)
+
+                inventory = repo_inventory.build_inventory(root)
+                doc_paths = evidence_paths(inventory, "documentation")
+                doc_section = (
+                    repo_inventory.render_markdown(inventory)
+                    .split("## Documentation", 1)[1]
+                    .split("## ", 1)[0]
+                )
+
+            # `docs/.vitepress/CONFIG.TS` keeps the documentation-directory
+            # reason that already covered it.
+            self.assertEqual(
+                doc_paths,
+                {
+                    "docs",
+                    ".vitepress/config.ts",
+                    "apps/web/.vitepress/config.mts",
+                    "docs/.vitepress/CONFIG.TS",
+                },
+            )
+            self.assertIn(".vitepress/config.ts", doc_section)
+            self.assertIn("apps/web/.vitepress/config.mts", doc_section)
+            for excluded in ("`config.ts`", "theme/config.ts", "config.ts.bak"):
+                self.assertNotIn(excluded, doc_section)
+
 
 
     def test_readable_paths_differing_only_by_case_keep_a_stable_order(self):

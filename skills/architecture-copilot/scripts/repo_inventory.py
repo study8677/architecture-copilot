@@ -436,6 +436,10 @@ DOCUMENTATION_MARKUP_SUFFIXES: set[str] = {".adoc", ".md", ".rst"}
 NAMED_DOCUMENT_SUFFIXES = DOCUMENTATION_MARKUP_SUFFIXES | {
     ".asciidoc", ".markdown", ".mdc", ".mdx", ".org", ".pdf", ".qmd", ".rdoc", ".rmd", ".textile", ".txt",
 }
+# VitePress keeps its site configuration inside a `.vitepress` directory, so the
+# filename says nothing on its own: `config.ts` is ordinary code anywhere else.
+VITEPRESS_DIRECTORY_NAME = ".vitepress"
+VITEPRESS_CONFIGURATION_NAMES: frozenset[str] = frozenset({"config.ts", "config.mts"})
 
 
 @dataclass(frozen=True)
@@ -1145,6 +1149,13 @@ def _documentation_evidence(scan: RepositoryScan) -> list[JSONDict]:
         elif suffix in DOCUMENTATION_MARKUP_SUFFIXES:
             reason = "documentation markup file"
         elif lower_name in {"docusaurus.config.js", "docusaurus.config.ts", "mkdocs.yml", "mkdocs.yaml"}:
+            reason = "documentation site configuration"
+        elif (
+            lower_name in VITEPRESS_CONFIGURATION_NAMES
+            and path.parent.name.casefold() == VITEPRESS_DIRECTORY_NAME
+        ):
+            # Only directly inside `.vitepress`: a `config.ts` one level deeper
+            # belongs to its theme or a plugin, not to the site itself.
             reason = "documentation site configuration"
         if reason is not None:
             evidence[relative] = {"path": relative, "type": "file", "evidence": reason}
