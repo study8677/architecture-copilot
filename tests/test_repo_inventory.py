@@ -4933,6 +4933,76 @@ print(json.dumps({
             self.assertIn(f"| C++ | 1 | {cpp_bytes} | 12.5% |", section)
             self.assertIn(f"| Python | 1 | {py_bytes} | 12.5% |", section)
 
+    def test_mdx_language_distribution_in_json_and_markdown(self):
+        markdown_files = {
+            "README.md": "# Readme\n",
+            "docs/guide.md": "# Guide\n",
+        }
+        mdx_files = {
+            "README.mdx": "# Readme MDX\n",
+            "docs/intro.mdx": "# Intro\n",
+            "pages/HOME.MDX": "# Home\n",
+        }
+        source_files = {
+            "src/app.py": "print('ok')\n",
+        }
+        excluded = {
+            "docs/intro.mdx.bak": "backup\n",
+            "docs/intro.mdx.example": "example\n",
+            "node_modules/ignored.mdx": "ignored\n",
+        }
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            for group in (markdown_files, mdx_files, source_files, excluded):
+                for path, content in group.items():
+                    write_file(root, path, content)
+
+            output = io.StringIO()
+            with redirect_stdout(output):
+                self.assertEqual(repo_inventory.main([str(root), "--format", "json"]), 0)
+            inventory = json.loads(output.getvalue())
+
+            markdown_bytes = sum((root / path).stat().st_size for path in markdown_files)
+            mdx_bytes = sum((root / path).stat().st_size for path in mdx_files)
+            python_bytes = sum((root / path).stat().st_size for path in source_files)
+            recognized = len(markdown_files) + len(mdx_files) + len(source_files)
+
+            self.assertEqual(inventory["summary"]["files_scanned"], recognized + 2)
+            expected = [
+                {
+                    "language": "MDX",
+                    "files": 3,
+                    "bytes": mdx_bytes,
+                    "share_percent": round(3 * 100 / recognized, 1),
+                },
+                {
+                    "language": "Markdown",
+                    "files": 2,
+                    "bytes": markdown_bytes,
+                    "share_percent": round(2 * 100 / recognized, 1),
+                },
+                {
+                    "language": "Python",
+                    "files": 1,
+                    "bytes": python_bytes,
+                    "share_percent": round(1 * 100 / recognized, 1),
+                },
+            ]
+            self.assertEqual(inventory["language_distribution"], expected)
+            self.assertIn("README.md", evidence_paths(inventory, "documentation"))
+            self.assertIn("README.mdx", evidence_paths(inventory, "documentation"))
+
+            rendered = repo_inventory.render_markdown(inventory)
+            section = rendered.split("## Language distribution\n", 1)[1].split(
+                "\n## Manifests and lockfiles", 1
+            )[0]
+            for row in expected:
+                self.assertIn(
+                    f"| {row['language']} | {row['files']} | {row['bytes']} | {row['share_percent']}% |",
+                    section,
+                )
+            self.assertNotIn("| Markdown | 5 |", section)
+
     def test_markdown_and_asciidoc_aliases_in_json_and_markdown(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
