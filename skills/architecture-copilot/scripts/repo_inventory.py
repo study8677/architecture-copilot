@@ -151,6 +151,8 @@ LANGUAGE_EXTENSIONS: Mapping[str, str] = {
     ".py": "Python",
     ".pyi": "Python",
     ".r": "R",
+    ".raku": "Raku",
+    ".rakumod": "Raku",
     ".razor": "Razor",
     ".rb": "Ruby",
     ".rs": "Rust",
