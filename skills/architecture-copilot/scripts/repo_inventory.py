@@ -144,6 +144,8 @@ LANGUAGE_EXTENSIONS: Mapping[str, str] = {
     ".ps1": "PowerShell",
     ".psm1": "PowerShell",
     ".pug": "Pug",
+    ".pu": "PlantUML",
+    ".puml": "PlantUML",
     ".py": "Python",
     ".pyi": "Python",
     ".r": "R",

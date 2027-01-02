@@ -2506,6 +2506,34 @@ class RepositoryInventoryTests(unittest.TestCase):
         self.assertIn("| Python | 1 | 200 | 10.0% |", markdown)
         self.assertIn("| TypeScript | 1 | 40 | 10.0% |", markdown)
 
+    def test_language_distribution_counts_plantuml_sources(self):
+        files = [
+            ("overview.pu", 11),
+            ("docs/flows/login.PUML", 19),
+            ("docs/notes.puml.md", 7),
+            (".pu", 5),
+            ("docs/.puml", 5),
+            ("overview.pu.bak", 5),
+            ("docs/login.puml.png", 5),
+            ("node_modules/pkg/ignored.puml", 5),
+            (".git/ignored.pu", 5),
+        ]
+        rendered_json, markdown = assert_inventory_order_independent(self, files)
+        self.assertEqual(
+            json.loads(rendered_json)["language_distribution"],
+            [
+                {"language": "PlantUML", "files": 2, "bytes": 30, "share_percent": 66.7},
+                {"language": "Markdown", "files": 1, "bytes": 7, "share_percent": 33.3},
+            ],
+        )
+        section = markdown.split("## Language distribution\n", 1)[1].split("\n## ", 1)[0]
+        self.assertEqual([line for line in section.splitlines() if line.startswith("|")], [
+            "| Language | Files | Bytes | Share of recognized files |",
+            "| --- | --- | --- | --- |",
+            "| PlantUML | 2 | 30 | 66.7% |",
+            "| Markdown | 1 | 7 | 33.3% |",
+        ])
+
     def test_language_distribution_counts_julia_files(self):
         with tempfile.TemporaryDirectory() as temporary_directory:
             root = Path(temporary_directory)
