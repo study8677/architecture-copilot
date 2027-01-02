@@ -2862,6 +2862,36 @@ class RepositoryInventoryTests(unittest.TestCase):
             "| HTML | 1 | 7 | 20.0% |",
         ])
 
+    def test_language_distribution_counts_nunjucks_templates(self):
+        files = [
+            ("index.njk", 2),
+            ("views/Card.NJK", 5),
+            ("layout.html.njk", 9),
+            ("page.html", 11),
+            ("mail.twig", 13),
+            (".njk", 5),
+            ("index.njk.bak", 7),
+            ("views/Card.NJK.example", 3),
+            ("vendor/pkg/demo.njk", 60),
+            ("node_modules/pkg/demo.NJK", 30),
+        ]
+        rendered_json, markdown = assert_inventory_order_independent(self, files)
+        data = json.loads(rendered_json)
+        self.assertEqual(data["summary"]["files_scanned"], 8)
+        self.assertEqual(data["language_distribution"], [
+            {"language": "Nunjucks", "files": 3, "bytes": 16, "share_percent": 60.0},
+            {"language": "Twig", "files": 1, "bytes": 13, "share_percent": 20.0},
+            {"language": "HTML", "files": 1, "bytes": 11, "share_percent": 20.0},
+        ])
+        section = markdown.split("## Language distribution\n", 1)[1].split("\n## ", 1)[0]
+        self.assertEqual([line for line in section.splitlines() if line.startswith("|")], [
+            "| Language | Files | Bytes | Share of recognized files |",
+            "| --- | --- | --- | --- |",
+            "| Nunjucks | 3 | 16 | 60.0% |",
+            "| Twig | 1 | 13 | 20.0% |",
+            "| HTML | 1 | 11 | 20.0% |",
+        ])
+
     def test_language_distribution_counts_handlebars_templates(self):
         files = [
             ("page.hbs", 12),

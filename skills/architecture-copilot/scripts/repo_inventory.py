@@ -143,6 +143,7 @@ LANGUAGE_EXTENSIONS: Mapping[str, str] = {
     ".mts": "TypeScript",
     ".ndjson": "JSON Lines",
     ".nix": "Nix",
+    ".njk": "Nunjucks",
     ".odin": "Odin",
     ".php": "PHP",
     ".pl": "Perl",
