@@ -384,6 +384,50 @@ class RepositoryInventoryTests(unittest.TestCase):
             self.assertEqual(report, repo_inventory.render_json(repeated))
             self.assertEqual(markdown, repo_inventory.render_markdown(repeated))
 
+    def test_astro_homepage_is_a_framework_route_entry(self):
+        entries = [
+            "src/pages/index.astro",
+            "apps/site/src/pages/index.astro",
+        ]
+        excluded = [
+            "src/pages/about.astro",
+            "src/pages/blog/index.astro",
+            "src/pages/index.astro.bak",
+            "src/components/index.astro",
+            "src/layouts/Base.astro",
+            "pages/index.astro",
+            "other/src/pages/index.md",
+            "node_modules/pkg/src/pages/index.astro",
+        ]
+        other_routes = [
+            "src/routes/+page.svelte",
+            "apps/web/pages/index.tsx",
+        ]
+        files = [(path, 12) for path in entries + excluded + other_routes]
+        rendered_json, markdown = assert_inventory_order_independent(self, files)
+        inventory = json.loads(rendered_json)
+
+        self.assertEqual(
+            inventory["entry_candidates"],
+            [
+                {"path": "apps/site/src/pages/index.astro", "evidence": "framework web route entry"},
+                {"path": "apps/web/pages/index.tsx", "evidence": "framework web route entry"},
+                {"path": "src/pages/index.astro", "evidence": "framework web route entry"},
+                {"path": "src/routes/+page.svelte", "evidence": "framework web route entry"},
+            ],
+        )
+        languages = {
+            item["language"]: item["files"] for item in inventory["language_distribution"]
+        }
+        self.assertEqual(languages["Astro"], 7)
+
+        for path in entries + other_routes:
+            self.assertEqual(
+                markdown.splitlines().count(f"| {path} | framework web route entry |"), 1
+            )
+        for path in excluded:
+            self.assertNotIn(f"| {path} | framework web route entry |", markdown)
+
     def test_javascript_and_typescript_main_module_candidates(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
