@@ -6683,6 +6683,72 @@ class InventoryBoundaryTests(unittest.TestCase):
             _markdown_evidence_sections(gen_markdown),
         )
 
+    def test_zig_cache_generated_directories_are_excluded(self):
+        baseline_files = [
+            ("build.zig", 45),
+            ("build.zig.zon", 60),
+            ("src/main.zig", 50),
+            ("packages/engine/src/lib.zig", 40),
+            ("zig-cache/keep.zig", 30),
+            ("docs/.zig-cache-notes/a.md", 25),
+            ("services/.zig-cache", 15),
+        ]
+        with_generated = baseline_files + [
+            (".zig-cache/o/abc/dependencies.zig", 220),
+            (".zig-cache/p/dep/build.zig.zon", 110),
+            ("packages/engine/.zig-cache/o/def/cimport.zig", 180),
+        ]
+        base_json, base_markdown = assert_inventory_order_independent(self, baseline_files)
+        gen_json, gen_markdown = assert_inventory_order_independent(self, with_generated)
+        base_data = json.loads(base_json)
+        gen_data = json.loads(gen_json)
+
+        self.assertEqual(
+            gen_data["ignored_directories"],
+            [".zig-cache", "packages/engine/.zig-cache"],
+        )
+        self.assertEqual(
+            gen_data["summary"],
+            {**base_data["summary"], "ignored_directories": 2},
+        )
+        for key in (
+            "language_distribution",
+            "manifests",
+            "lockfiles",
+            "entry_candidates",
+            "documentation",
+            "tests",
+            "data_and_migrations",
+            "deployment_and_ci",
+        ):
+            self.assertEqual(gen_data[key], base_data[key], key)
+
+        for snippet in (
+            "| build.zig | file | 1 | 45 |",
+            "| build.zig.zon | file | 1 | 60 |",
+            "| src | directory | 1 | 50 |",
+            "| packages | directory | 1 | 40 |",
+            "| zig-cache | directory | 1 | 30 |",
+            "| services | directory | 1 | 15 |",
+            "docs/.zig-cache-notes/a.md",
+        ):
+            self.assertIn(snippet, gen_markdown)
+        for path in (
+            ".zig-cache/o/abc/dependencies.zig",
+            ".zig-cache/p/dep/build.zig.zon",
+            "packages/engine/.zig-cache/o/def/cimport.zig",
+        ):
+            self.assertNotIn(path, gen_markdown)
+        self.assertIn("- `.zig-cache`", gen_markdown)
+        self.assertIn("- `packages/engine/.zig-cache`", gen_markdown)
+        self.assertNotIn("- `zig-cache`", gen_markdown)
+        self.assertNotIn("- `docs/.zig-cache-notes`", gen_markdown)
+        self.assertNotIn("- `services/.zig-cache`", gen_markdown)
+        self.assertEqual(
+            _markdown_evidence_sections(base_markdown),
+            _markdown_evidence_sections(gen_markdown),
+        )
+
 
 def _markdown_evidence_sections(markdown):
     """Return the Markdown report without per-scan counts or ignored paths."""

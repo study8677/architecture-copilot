@@ -42,6 +42,7 @@ IGNORED_DIRECTORY_NAMES: set[str] = {
     ".svelte-kit",
     ".turbo",
     ".venv",
+    ".zig-cache",
     "__pycache__",
     "build",
     "coverage",
