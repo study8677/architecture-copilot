@@ -3511,6 +3511,39 @@ class RepositoryInventoryTests(unittest.TestCase):
             ],
         )
 
+    def test_language_distribution_counts_cpp_module_interface_files(self):
+        files = [
+            ("src/core.cpp", 10),
+            ("src/math.cppm", 20),
+            ("lib/API.IXX", 30),
+            ("app.py", 180),
+            (".cppm", 5),
+            ("lib/.ixx", 5),
+            ("src/math.cppm.bak", 5),
+            ("lib/API.ixx.example", 5),
+            ("src/math.cppm~", 5),
+            ("node_modules/pkg/math.cppm", 5),
+            ("vendor/pkg/api.ixx", 5),
+        ]
+        rendered_json, markdown = assert_inventory_order_independent(self, files)
+        self.assertEqual(
+            json.loads(rendered_json)["language_distribution"],
+            [
+                {"language": "C++", "files": 3, "bytes": 60, "share_percent": 75.0},
+                {"language": "Python", "files": 1, "bytes": 180, "share_percent": 25.0},
+            ],
+        )
+        section = markdown.split("## Language distribution\n", 1)[1].split("\n## ", 1)[0]
+        self.assertEqual(
+            [line for line in section.splitlines() if line.startswith("|")],
+            [
+                "| Language | Files | Bytes | Share of recognized files |",
+                "| --- | --- | --- | --- |",
+                "| C++ | 3 | 60 | 75.0% |",
+                "| Python | 1 | 180 | 25.0% |",
+            ],
+        )
+
     def test_language_distribution_counts_crystal_source_files(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
