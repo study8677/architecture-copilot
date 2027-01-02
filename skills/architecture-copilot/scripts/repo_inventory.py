@@ -1147,7 +1147,14 @@ def _documentation_evidence(scan: RepositoryScan) -> list[JSONDict]:
             reason = "well-known project documentation filename"
         elif suffix in DOCUMENTATION_MARKUP_SUFFIXES:
             reason = "documentation markup file"
-        elif lower_name in {"docusaurus.config.js", "docusaurus.config.ts", "mkdocs.yml", "mkdocs.yaml"}:
+        elif lower_name in {
+            "antora-playbook.yml",
+            "antora-playbook.yaml",
+            "docusaurus.config.js",
+            "docusaurus.config.ts",
+            "mkdocs.yml",
+            "mkdocs.yaml",
+        }:
             reason = "documentation site configuration"
         if reason is not None:
             evidence[relative] = {"path": relative, "type": "file", "evidence": reason}

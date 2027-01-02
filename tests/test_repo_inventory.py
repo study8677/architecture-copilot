@@ -4859,6 +4859,76 @@ print(json.dumps({
             self.assertIn("docs-site/Docusaurus.Config.TS", doc_section)
             self.assertNotIn("docusaurus.config.ts.example", doc_section)
 
+    def test_antora_playbook_config_evidence(self):
+        files = [
+            ("antora-playbook.yml", "site:\n  title: Root\n"),
+            ("site/antora-playbook.yaml", "site:\n  title: Nested\n"),
+            ("portal/Antora-Playbook.YAML", "site:\n  title: Upper\n"),
+            ("docs/antora-playbook.yml", "site:\n  title: UnderDocs\n"),
+            ("playbook.yml", "- hosts: all\n"),
+            ("antora.yml", "name: component\n"),
+            ("antora-playbook.yml.bak", "site:\n  title: Backup\n"),
+            ("antora-playbook.yaml.example", "site:\n  title: Example\n"),
+            ("node_modules/pkg/antora-playbook.yml", "site:\n  title: Ignored\n"),
+        ]
+        expected_docs = [
+            {
+                "path": "antora-playbook.yml",
+                "type": "file",
+                "evidence": "documentation site configuration",
+            },
+            {
+                "path": "docs",
+                "type": "directory",
+                "evidence": "documentation or architecture directory name",
+            },
+            {
+                "path": "docs/antora-playbook.yml",
+                "type": "file",
+                "evidence": "file under documentation or architecture directory",
+            },
+            {
+                "path": "portal/Antora-Playbook.YAML",
+                "type": "file",
+                "evidence": "documentation site configuration",
+            },
+            {
+                "path": "site/antora-playbook.yaml",
+                "type": "file",
+                "evidence": "documentation site configuration",
+            },
+        ]
+
+        outputs = []
+        for ordered_files in (files, list(reversed(files))):
+            with tempfile.TemporaryDirectory() as directory:
+                root = Path(directory)
+                for rel, content in ordered_files:
+                    write_file(root, rel, content)
+
+                inventory = repo_inventory.build_inventory(root)
+                self.assertEqual(inventory["documentation"], expected_docs)
+                languages = {
+                    row["language"]: row["files"]
+                    for row in inventory["language_distribution"]
+                }
+                self.assertEqual(languages, {"YAML": 6})
+                markdown = repo_inventory.render_markdown(inventory)
+                doc_section = markdown.split("## Documentation", 1)[1].split("## ", 1)[0]
+                for entry in expected_docs:
+                    self.assertIn(f"| {entry['path']} | {entry['type']} | {entry['evidence']} |", doc_section)
+                for ignored in (
+                    "playbook.yml",
+                    "antora.yml",
+                    "antora-playbook.yml.bak",
+                    "antora-playbook.yaml.example",
+                    "node_modules/pkg/antora-playbook.yml",
+                ):
+                    self.assertNotIn(f"| {ignored} |", doc_section)
+                outputs.append((inventory["documentation"], doc_section))
+
+        self.assertEqual(outputs[0], outputs[1])
+
 
 
     def test_readable_paths_differing_only_by_case_keep_a_stable_order(self):
