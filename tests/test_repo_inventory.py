@@ -7089,6 +7089,61 @@ class InventoryBoundaryTests(unittest.TestCase):
             _markdown_evidence_sections(gen_markdown),
         )
 
+    def test_astro_generated_directories_are_excluded(self):
+        baseline_files = [
+            ("package.json", 40),
+            ("astro.config.mjs", 55),
+            ("src/pages/index.astro", 70),
+            ("apps/x/page.astro", 35),
+            ("docs/astro/page.md", 30),
+            (".astro-notes/page.ts", 25),
+            ("services/.astro", 12),
+        ]
+        generated_files = [
+            (".astro/types.d.ts", 220),
+            ("apps/x/.astro/content.d.ts", 190),
+        ]
+        base_json, base_markdown = assert_inventory_order_independent(self, baseline_files)
+        gen_json, gen_markdown = assert_inventory_order_independent(
+            self, baseline_files + generated_files
+        )
+        base_data = json.loads(base_json)
+        gen_data = json.loads(gen_json)
+
+        self.assertEqual(
+            gen_data["ignored_directories"],
+            [".astro", "apps/x/.astro"],
+        )
+        self.assertEqual(
+            gen_data["summary"],
+            {**base_data["summary"], "ignored_directories": 2},
+        )
+        for key in (
+            "language_distribution",
+            "manifests",
+            "lockfiles",
+            "entry_candidates",
+            "documentation",
+            "tests",
+            "data_and_migrations",
+            "deployment_and_ci",
+        ):
+            self.assertEqual(gen_data[key], base_data[key], key)
+
+        for kept in ("| Astro | 2 | 105 | 33.3% |", "astro.config.mjs", "docs/astro/page.md", ".astro-notes"):
+            self.assertIn(kept, gen_markdown)
+        for ignored_file, _ in generated_files:
+            self.assertNotIn(ignored_file, gen_json)
+            self.assertNotIn(ignored_file, gen_markdown)
+        self.assertIn("- `.astro`", gen_markdown)
+        self.assertIn("- `apps/x/.astro`", gen_markdown)
+        self.assertNotIn("- `docs/astro`", gen_markdown)
+        self.assertNotIn("- `.astro-notes`", gen_markdown)
+        self.assertEqual(
+            _markdown_evidence_sections(base_markdown),
+            _markdown_evidence_sections(gen_markdown),
+        )
+
     def test_quarto_generated_directories_are_excluded(self):
         project = [
             ("_quarto.yml", 10),
