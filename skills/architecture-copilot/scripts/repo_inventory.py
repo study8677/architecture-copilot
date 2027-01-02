@@ -207,6 +207,7 @@ MANIFEST_FILES: Mapping[str, str] = {
     "pnpm-workspace.yaml": "pnpm",
     "podfile": "CocoaPods",
     "pom.xml": "Maven",
+    "project.clj": "Clojure",
     "pubspec.yaml": "Dart",
     "pyproject.toml": "Python",
     "settings.gradle": "Gradle",
