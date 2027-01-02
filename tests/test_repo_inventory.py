@@ -6188,6 +6188,65 @@ class InventoryBoundaryTests(unittest.TestCase):
             ],
         )
 
+    def test_docusaurus_generated_directories_are_excluded(self):
+        baseline_files = [
+            ("docusaurus.config.js", 20),
+            ("website/docusaurus.config.ts", 30),
+            ("docs/intro.md", 40),
+            (".docusaurus-notes/note.md", 10),
+            ("src/main.js", 50),
+        ]
+        with_generated = baseline_files + [
+            (".docusaurus/routes.js", 200),
+            (".docusaurus/globalData.json", 300),
+            ("website/.docusaurus/routes.js", 400),
+            ("website/.docusaurus/globalData.json", 500),
+        ]
+        base_json, _ = assert_inventory_order_independent(self, baseline_files)
+        generated_json, _ = assert_inventory_order_independent(self, with_generated)
+        base_data = json.loads(base_json)
+        generated_data = json.loads(generated_json)
+
+        self.assertEqual(
+            generated_data["ignored_directories"],
+            [".docusaurus", "website/.docusaurus"],
+        )
+        self.assertEqual(
+            base_data["summary"],
+            {
+                "files_scanned": 5,
+                "directories_scanned": 4,
+                "ignored_directories": 0,
+                "unreadable_directories": 0,
+                "complete": True,
+            },
+        )
+        self.assertEqual(
+            generated_data["summary"],
+            {**base_data["summary"], "ignored_directories": 2},
+        )
+        self.assertEqual(
+            generated_data["language_distribution"],
+            [
+                {"language": "JavaScript", "files": 2, "bytes": 70, "share_percent": 40.0},
+                {"language": "Markdown", "files": 2, "bytes": 50, "share_percent": 40.0},
+                {"language": "TypeScript", "files": 1, "bytes": 30, "share_percent": 20.0},
+            ],
+        )
+        for key in ("language_distribution", "documentation", "entry_candidates"):
+            self.assertEqual(generated_data[key], base_data[key], key)
+        self.assertTrue(
+            {
+                "docusaurus.config.js",
+                "website/docusaurus.config.ts",
+                "docs/intro.md",
+                ".docusaurus-notes/note.md",
+            }.issubset(evidence_paths(generated_data, "documentation"))
+        )
+        self.assertEqual(
+            evidence_paths(generated_data, "entry_candidates"), {"src/main.js"}
+        )
+
     def test_svelte_kit_generated_directories_are_excluded(self):
         baseline_files = [
             ("src/routes/+page.svelte", 30),
