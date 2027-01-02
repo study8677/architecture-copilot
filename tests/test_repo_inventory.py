@@ -1720,6 +1720,75 @@ class RepositoryInventoryTests(unittest.TestCase):
             for path in excluded:
                 self.assertNotIn(path, section)
 
+    def test_conda_lock_yml_is_conda_lockfile_evidence(self):
+        files = [
+            ("conda-lock.yml", 10),
+            ("env/CONDA-LOCK.YML", 20),
+            ("services/api/Conda-Lock.yml", 30),
+            ("environment.yml", 40),
+            ("pyproject.toml", 50),
+            ("conda-lock.yml.bak", 60),
+            ("conda-lock.yaml", 70),
+            ("my-conda-lock.yml", 80),
+            ("conda-lock.yml.example", 90),
+            (".conda-lock.yml", 100),
+            ("node_modules/conda-lock.yml", 110),
+            ("vendor/conda-lock.yml", 120),
+        ]
+        rendered_json, markdown = assert_inventory_order_independent(self, files)
+        data = json.loads(rendered_json)
+        self.assertEqual(data["summary"]["files_scanned"], 10)
+        self.assertEqual(data["ignored_directories"], ["node_modules", "vendor"])
+        self.assertEqual(
+            {item["path"]: item["ecosystem"] for item in data["manifests"]},
+            {"environment.yml": "Python", "pyproject.toml": "Python"},
+        )
+        self.assertEqual(
+            {item["path"]: item["ecosystem"] for item in data["lockfiles"]},
+            {
+                "conda-lock.yml": "Conda",
+                "env/CONDA-LOCK.YML": "Conda",
+                "services/api/Conda-Lock.yml": "Conda",
+            },
+        )
+        self.assertEqual(
+            [item["path"] for item in data["lockfiles"]],
+            [
+                "conda-lock.yml",
+                "env/CONDA-LOCK.YML",
+                "services/api/Conda-Lock.yml",
+            ],
+        )
+        self.assertEqual(
+            {item["language"]: item["files"] for item in data["language_distribution"]},
+            {"YAML": 7, "TOML": 1},
+        )
+        section = markdown.split("## Manifests and lockfiles\n", 1)[1]
+        section = section.split("\n## Entry candidates", 1)[0]
+        table_lines = [line for line in section.splitlines() if line.startswith("|")]
+        self.assertEqual(
+            table_lines,
+            [
+                "| Path | Kind | Ecosystem |",
+                "| --- | --- | --- |",
+                "| environment.yml | manifest | Python |",
+                "| pyproject.toml | manifest | Python |",
+                "| conda-lock.yml | lockfile | Conda |",
+                "| env/CONDA-LOCK.YML | lockfile | Conda |",
+                "| services/api/Conda-Lock.yml | lockfile | Conda |",
+            ],
+        )
+        for path in (
+            "conda-lock.yml.bak",
+            "conda-lock.yaml",
+            "my-conda-lock.yml",
+            "conda-lock.yml.example",
+            ".conda-lock.yml",
+            "node_modules/conda-lock.yml",
+            "vendor/conda-lock.yml",
+        ):
+            self.assertNotIn(path, section)
+
     def test_stack_lockfiles_are_exact_dependency_evidence(self):
         lockfiles = {
             "apps/service/stack.yaml.lock": "Haskell Stack",
