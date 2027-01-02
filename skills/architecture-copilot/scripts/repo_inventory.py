@@ -77,6 +77,7 @@ LANGUAGE_EXTENSIONS: Mapping[str, str] = {
     ".astro": "Astro",
     ".bash": "Shell",
     ".bicep": "Bicep",
+    ".bzl": "Starlark",
     ".c": "C",
     ".cc": "C++",
     ".cjs": "JavaScript",
