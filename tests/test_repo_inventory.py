@@ -3209,10 +3209,6 @@ class RepositoryInventoryTests(unittest.TestCase):
         self.assertEqual([line for line in section.splitlines() if line.startswith("|")], [
             "| Language | Files | Bytes | Share of recognized files |",
             "| --- | --- | --- | --- |",
-            "| Racket | 2 | 12 | 50.0% |",
-            "| Ruby | 1 | 10 | 25.0% |",
-            "| R | 1 | 6 | 25.0% |",
-
             "| JSON Lines | 3 | 27 | 50.0% |",
             "| JSONC | 2 | 7 | 33.3% |",
             "| JSON | 1 | 5 | 16.7% |",
