@@ -2591,6 +2591,65 @@ class RepositoryInventoryTests(unittest.TestCase):
             self.assertIn("| Python | 3 | 60 | 75.0% |", markdown)
             self.assertIn("| JavaScript | 1 | 50 | 25.0% |", markdown)
 
+    def test_language_distribution_counts_python_pyw_files(self):
+        files = [
+            ("launcher.pyw", 10),
+            ("tray.PYW", 5),
+            ("gui/helper.pyw", 15),
+            ("gui/App.PYW", 20),
+            ("src/main.py", 30),
+            ("types/defs.pyi", 20),
+            ("web/index.js", 50),
+            ("web/app.js", 30),
+            ("launcher.pyw~", 5),
+            ("gui/App.pyw.bak", 5),
+            ("gui/App.pywx", 5),
+            (".venv/Lib/site-packages/pkg.pyw", 5),
+            ("node_modules/pkg/helper.pyw", 5),
+            ("__pycache__/cached.pyw", 5),
+        ]
+        outputs = []
+        for order in (files, reversed(files)):
+            with tempfile.TemporaryDirectory() as directory:
+                root = Path(directory)
+                for path, size in order:
+                    write_file(root, path, "x" * size)
+
+                inventory = repo_inventory.build_inventory(root)
+                inventory["root"] = "."
+                outputs.append(
+                    (
+                        inventory["summary"]["files_scanned"],
+                        repo_inventory.render_json(inventory),
+                        repo_inventory.render_markdown(inventory),
+                    )
+                )
+
+        self.assertEqual(outputs[0], outputs[1])
+        files_scanned, rendered_json, markdown = outputs[0]
+        self.assertEqual(files_scanned, 11)
+        data = json.loads(rendered_json)
+        self.assertEqual(data["ignored_directories"], [".venv", "__pycache__", "node_modules"])
+        self.assertEqual(
+            data["language_distribution"],
+            [
+                {"language": "Python", "files": 6, "bytes": 100, "share_percent": 75.0},
+                {"language": "JavaScript", "files": 2, "bytes": 80, "share_percent": 25.0},
+            ],
+        )
+        language_section = markdown.split("## Language distribution\n", 1)[1].split("\n## ", 1)[0]
+        self.assertEqual(
+            [line for line in language_section.splitlines() if line.startswith("|")],
+            [
+                "| Language | Files | Bytes | Share of recognized files |",
+                "| --- | --- | --- | --- |",
+                "| Python | 6 | 100 | 75.0% |",
+                "| JavaScript | 2 | 80 | 25.0% |",
+            ],
+        )
+        for excluded in ("pyw~", "pyw.bak", "pywx", ".venv", "node_modules", "__pycache__"):
+            self.assertNotIn(excluded, language_section)
+
     def test_language_distribution_counts_razor_views_and_components(self):
         with tempfile.TemporaryDirectory() as temporary_directory:
             root = Path(temporary_directory)

@@ -146,6 +146,7 @@ LANGUAGE_EXTENSIONS: Mapping[str, str] = {
     ".pug": "Pug",
     ".py": "Python",
     ".pyi": "Python",
+    ".pyw": "Python",
     ".r": "R",
     ".razor": "Razor",
     ".rb": "Ruby",
