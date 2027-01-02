@@ -6575,6 +6575,37 @@ class InventoryBoundaryTests(unittest.TestCase):
             ],
         )
 
+    def test_language_distribution_counts_idris_files(self):
+        files = [
+            ("src/Main.idr", 10),
+            ("lib/Utils.IDR", 20),
+            ("main.js", 90),
+            # A bare extension, backups and an ignored directory are not sources.
+            (".idr", 5),
+            ("src/Main.idr.bak", 7),
+            ("lib/Utils.idr.example", 3),
+            ("vendor/pkg/demo.idr", 8),
+            ("node_modules/pkg/dep.IDR", 9),
+        ]
+        rendered_json, markdown = assert_inventory_order_independent(self, files)
+        self.assertEqual(
+            json.loads(rendered_json)["language_distribution"],
+            [
+                {"language": "Idris", "files": 2, "bytes": 30, "share_percent": 66.7},
+                {"language": "JavaScript", "files": 1, "bytes": 90, "share_percent": 33.3},
+            ],
+        )
+        section = markdown.split("## Language distribution\n", 1)[1].split("\n## ", 1)[0]
+        self.assertEqual(
+            [line for line in section.splitlines() if line.startswith("|")],
+            [
+                "| Language | Files | Bytes | Share of recognized files |",
+                "| --- | --- | --- | --- |",
+                "| Idris | 2 | 30 | 66.7% |",
+                "| JavaScript | 1 | 90 | 33.3% |",
+            ],
+        )
+
     def test_named_purescript_files_in_language_distribution(self):
         files = [
             ("src/Main.purs", 10),
@@ -7272,6 +7303,7 @@ class InventoryBoundaryTests(unittest.TestCase):
         self.assertIn("packages/mobile/.dart_tool", ignored)
         self.assertNotIn("docs/dart_tool", ignored)
         self.assertNotIn(".dart_tool-notes", ignored)
+
 
 
 def _markdown_evidence_sections(markdown):
