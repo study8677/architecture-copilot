@@ -5842,6 +5842,44 @@ class InventoryBoundaryTests(unittest.TestCase):
                 for path in named:
                     self.assertIn(f"| {path} | file | {reason} |", markdown)
                 self.assertEqual(markdown, repo_inventory.render_markdown(repo_inventory.build_inventory(root)))
+    def test_tox_toml_is_test_framework_configuration(self):
+        configs = {"tox.toml", "apps/api/tox.toml", "legacy/TOX.TOML", "tests/tox.toml"}
+        ordinary = {
+            "tox.toml.bak", "tox.toml.orig", "tox.toml.example", "my.tox.toml",
+            "tox.json", "node_modules/pkg/tox.toml", ".git/tox.toml",
+        }
+        other = {"tox.ini", "pytest.toml", "pyproject.toml", "tests/test_sample.py"}
+        reason = "test framework configuration"
+        for order in (sorted(configs | ordinary | other), sorted(configs | ordinary | other, reverse=True)):
+            with self.subTest(reversed=order[0] > order[-1]), tempfile.TemporaryDirectory() as directory:
+                root = Path(directory)
+                for path in order:
+                    write_file(root, path)
+
+                inventory = repo_inventory.build_inventory(root)
+                tests_evidence = {item["path"]: item["evidence"] for item in inventory["tests"]}
+                self.assertEqual({path: tests_evidence[path] for path in configs}, {path: reason for path in configs})
+                self.assertEqual(tests_evidence["tox.ini"], reason)
+                self.assertEqual(tests_evidence["pytest.toml"], reason)
+                self.assertEqual(tests_evidence["tests/test_sample.py"], "file under test directory")
+                for path in ordinary:
+                    self.assertNotIn(path, tests_evidence)
+                manifests = {item["path"]: item["ecosystem"] for item in inventory["manifests"]}
+                self.assertEqual(manifests.get("pyproject.toml"), "Python")
+
+                data = json.loads(repo_inventory.render_json(inventory))
+                markdown = repo_inventory.render_markdown(inventory)
+                for path in configs:
+                    self.assertIn(f"| {path} | file | {reason} |", markdown)
+                by_language = {row["language"]: row for row in data["language_distribution"]}
+                toml_files = [
+                    path for path in order
+                    if path.endswith((".toml", ".TOML"))
+                    and not any(part in repo_inventory.IGNORED_DIRECTORY_NAMES for part in Path(path).parts[:-1])
+                ]
+                self.assertEqual(by_language["TOML"]["files"], len(toml_files))
+                self.assertEqual(data["tests"], inventory["tests"])
+                self.assertEqual(markdown, repo_inventory.render_markdown(repo_inventory.build_inventory(root)))
 
     def test_standalone_htm_documentation_filenames(self):
         named = "well-known project documentation filename"
