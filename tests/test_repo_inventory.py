@@ -2968,6 +2968,29 @@ class RepositoryInventoryTests(unittest.TestCase):
                     markdown,
                 )
 
+    def test_language_distribution_counts_named_groovy_aliases(self):
+        files = [
+            ("job.gvy", 2), ("src/Tasks.GY", 3), ("tools/shell.GSH", 5),
+            ("script.groovy", 7), ("build.gradle", 11), ("app.py", 13),
+            (".gvy", 17), (".gy", 19), (".gsh", 23),
+            ("job.gvy.bak", 29), ("src/Tasks.gy.example", 31), ("shell.gsh~", 37),
+            ("vendor/copy.gvy", 41), ("node_modules/copy.gsh", 43),
+        ]
+        rendered_json, markdown = assert_inventory_order_independent(self, files)
+        data = json.loads(rendered_json)
+        self.assertEqual(data["language_distribution"], [
+            {"language": "Groovy", "files": 5, "bytes": 28, "share_percent": 83.3},
+            {"language": "Python", "files": 1, "bytes": 13, "share_percent": 16.7},
+        ])
+        self.assertEqual(data["manifests"], [{"path": "build.gradle", "ecosystem": "Gradle"}])
+        section = markdown.split("## Language distribution\n", 1)[1].split("\n## ", 1)[0]
+        self.assertEqual([line for line in section.splitlines() if line.startswith("|")], [
+            "| Language | Files | Bytes | Share of recognized files |",
+            "| --- | --- | --- | --- |",
+            "| Groovy | 5 | 28 | 83.3% |",
+            "| Python | 1 | 13 | 16.7% |",
+        ])
+
     def test_language_distribution_counts_jsonc_separately_from_json(self):
         files = [
             ("deno.jsonc", 5),
