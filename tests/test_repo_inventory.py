@@ -2688,6 +2688,37 @@ class RepositoryInventoryTests(unittest.TestCase):
             self.assertIn("| Python | 3 | 60 | 75.0% |", markdown)
             self.assertIn("| JavaScript | 1 | 50 | 25.0% |", markdown)
 
+    def test_language_distribution_groups_csharp_scripts_with_sources(self):
+        files = [
+            ("Program.cs", 11),
+            ("build.csx", 5),
+            ("tools/setup.CSX", 7),
+            ("Views/Home.cshtml", 50),
+            ("site.css", 30),
+            (".csx", 13),
+            ("tools/.CSX", 17),
+            ("build.csx.bak", 19),
+            ("setup.CSX.example", 23),
+            ("vendor/install.csx", 29),
+            ("node_modules/setup.CSX", 31),
+        ]
+        rendered_json, markdown = assert_inventory_order_independent(self, files)
+        data = json.loads(rendered_json)
+        self.assertEqual(data["summary"]["files_scanned"], 9)
+        self.assertEqual(data["language_distribution"], [
+            {"language": "C#", "files": 3, "bytes": 23, "share_percent": 60.0},
+            {"language": "Razor", "files": 1, "bytes": 50, "share_percent": 20.0},
+            {"language": "CSS", "files": 1, "bytes": 30, "share_percent": 20.0},
+        ])
+        section = markdown.split("## Language distribution\n", 1)[1].split("\n## ", 1)[0]
+        self.assertEqual([line for line in section.splitlines() if line.startswith("|")], [
+            "| Language | Files | Bytes | Share of recognized files |",
+            "| --- | --- | --- | --- |",
+            "| C# | 3 | 23 | 60.0% |",
+            "| Razor | 1 | 50 | 20.0% |",
+            "| CSS | 1 | 30 | 20.0% |",
+        ])
+
     def test_language_distribution_counts_razor_views_and_components(self):
         with tempfile.TemporaryDirectory() as temporary_directory:
             root = Path(temporary_directory)
