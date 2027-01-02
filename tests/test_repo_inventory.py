@@ -1085,6 +1085,45 @@ class RepositoryInventoryTests(unittest.TestCase):
                 [f"| {item['path']} | manifest | {item['ecosystem']} |" for item in manifests],
             )
 
+    def test_systemverilog_sources_are_recognized(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            write_file(root, "rtl/top.sv", "s" * 11)
+            write_file(root, "rtl/include/DEFS.SVH", "h" * 19)
+            write_file(root, "tb/main.py", "p" * 15)
+            write_file(root, "rtl/top.sv.bak", "b" * 40)
+            write_file(root, "rtl/top.svx", "x" * 40)
+            write_file(root, "vendor/vendor.sv", "v" * 40)
+            write_file(root, "rtl/legacy.v", "l" * 40)
+
+            with redirect_stdout(io.StringIO()) as output:
+                self.assertEqual(repo_inventory.main([str(root), "--format", "json"]), 0)
+            inventory = json.loads(output.getvalue())
+            languages = {
+                item["language"]: item
+                for item in inventory["language_distribution"]
+            }
+            self.assertEqual(sorted(languages), ["Python", "SystemVerilog"])
+            self.assertEqual(languages["SystemVerilog"]["files"], 2)
+            self.assertEqual(languages["SystemVerilog"]["bytes"], 30)
+            self.assertEqual(languages["SystemVerilog"]["share_percent"], 66.7)
+            self.assertEqual(languages["Python"]["share_percent"], 33.3)
+
+            markdown = repo_inventory.render_markdown(inventory)
+            rows = [
+                line
+                for line in markdown.splitlines()
+                if line.startswith("| ") and line.endswith("% |") and "Language" not in line
+            ]
+            self.assertEqual(
+                rows,
+                [
+                    "| SystemVerilog | 2 | 30 | 66.7% |",
+                    "| Python | 1 | 15 | 33.3% |",
+                ],
+            )
+            self.assertEqual(markdown, repo_inventory.render_markdown(inventory))
+
     def test_clojure_deps_edn_manifests_in_json_and_markdown(self):
         manifests = {"deps.edn", "lib/DEPS.EDN", "nested/deps.edn"}
         excluded = {
