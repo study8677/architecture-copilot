@@ -133,6 +133,7 @@ LANGUAGE_EXTENSIONS: Mapping[str, str] = {
     ".markdown": "Markdown",
     ".md": "Markdown",
     ".mjs": "JavaScript",
+    ".mlir": "MLIR",
     ".mm": "Objective-C++",
     ".m": "Objective-C",
     ".mts": "TypeScript",

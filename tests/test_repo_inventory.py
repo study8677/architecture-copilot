@@ -6097,6 +6097,36 @@ class InventoryBoundaryTests(unittest.TestCase):
         self.assertEqual(by_language["PHP"]["files"], len(counted_php))
         self.assertEqual(by_language["PHP"]["bytes"], 16 * len(counted_php))
 
+    def test_named_mlir_files_in_language_distribution(self):
+        files = [
+            ("module.mlir", 10),
+            ("src/passes/lower.MLIR", 20),
+            ("driver.py", 90),
+            (".mlir", 5),
+            ("src/module.mlirbc", 6),
+            ("module.mlir.bak", 7),
+            ("node_modules/pkg/dep.mlir", 8),
+            (".git/cache.mlir", 9),
+        ]
+        rendered_json, markdown = assert_inventory_order_independent(self, files)
+        self.assertEqual(
+            json.loads(rendered_json)["language_distribution"],
+            [
+                {"language": "MLIR", "files": 2, "bytes": 30, "share_percent": 66.7},
+                {"language": "Python", "files": 1, "bytes": 90, "share_percent": 33.3},
+            ],
+        )
+        section = markdown.split("## Language distribution\n", 1)[1].split("\n## ", 1)[0]
+        self.assertEqual(
+            [line for line in section.splitlines() if line.startswith("|")],
+            [
+                "| Language | Files | Bytes | Share of recognized files |",
+                "| --- | --- | --- | --- |",
+                "| MLIR | 2 | 30 | 66.7% |",
+                "| Python | 1 | 90 | 33.3% |",
+            ],
+        )
+
     def test_named_emacs_lisp_source_files_in_language_distribution(self):
         files = [
             ("init.el", 10),
