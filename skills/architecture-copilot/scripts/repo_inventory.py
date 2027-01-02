@@ -612,6 +612,12 @@ def _language_for_path(path: Path) -> str | None:
         return "Just"
     if name == "rakefile" or (suffix == ".rake" and name != ".rake"):
         return "Ruby"
+    # SCons build scripts are Python but conventionally carry no extension.
+    # Match the complete names only, so look-alikes such as SConstruct.bak,
+    # project.SConscript or SConstruct-example keep their own (or no)
+    # classification instead of being folded into Python.
+    if name in {"sconstruct", "sconscript"}:
+        return "Python"
     return LANGUAGE_EXTENSIONS.get(suffix)
 
 

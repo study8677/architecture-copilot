@@ -2426,6 +2426,30 @@ class RepositoryInventoryTests(unittest.TestCase):
                 ],
             )
 
+    def test_language_distribution_counts_scons_build_files_as_python(self):
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            root = Path(temporary_directory)
+            write_file(root, "SConstruct", "x" * 2)
+            write_file(root, "src/SConscript", "x" * 5)
+            write_file(root, "app.py", "x" * 11)
+            write_file(root, "Makefile", "x" * 7)
+            write_file(root, "tool.sh", "x" * 9)
+            # Look-alikes that must not be folded into Python.
+            write_file(root, "SConstruct.bak", "x" * 5)
+            write_file(root, "project.SConscript", "x" * 5)
+            write_file(root, "SConstruct-example", "x" * 5)
+            write_file(root, "vendor/SConscript", "x" * 5)
+            write_file(root, "node_modules/SConstruct", "x" * 5)
+
+            inventory = repo_inventory.build_inventory(root)
+            distribution = {row["language"]: row for row in inventory["language_distribution"]}
+            self.assertEqual(distribution["Python"]["files"], 3)
+            self.assertEqual(distribution["Python"]["bytes"], 18)
+            self.assertEqual(distribution["Python"]["share_percent"], 60.0)
+            # Ordinary classifications are preserved.
+            self.assertEqual(distribution["Makefile"]["files"], 1)
+            self.assertEqual(distribution["Shell"]["files"], 1)
+
     def test_language_distribution_counts_graphql_files(self):
         with tempfile.TemporaryDirectory() as temporary_directory:
             root = Path(temporary_directory)
