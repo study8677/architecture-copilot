@@ -5161,6 +5161,51 @@ print(json.dumps({
             self.assertEqual(inventory, json.loads(repo_inventory.render_json(repeated)))
             self.assertEqual(markdown.strip(), repo_inventory.render_markdown(repeated).strip())
 
+    def test_avro_schema_evidence_in_json_and_markdown(self):
+        ext_reason = "database, schema, or migration file extension"
+        expected = [
+            ("contracts/V2.AVSC", "file", ext_reason),
+            ("events/Order.avsc", "file", ext_reason),
+            ("nested/model.dbml", "file", ext_reason),
+            ("schema.prisma", "file", "Prisma data schema"),
+        ]
+        excluded = (
+            ".avsc",
+            "events/Order.avsc.bak",
+            "events/Order.avsc~",
+            "events/Order.avscx",
+            "events/Order.myavsc",
+            "node_modules/Order.avsc",
+            "build/V2.AVSC",
+            "nested/vendor/Order.avsc",
+        )
+        files = [(path, 1) for path, _, _ in expected] + [(path, 1) for path in excluded]
+        inventory_json, markdown = assert_inventory_order_independent(self, files)
+        inventory = json.loads(inventory_json)
+        self.assertEqual(
+            inventory["data_and_migrations"],
+            [
+                {"path": path, "type": item_type, "evidence": reason}
+                for path, item_type, reason in expected
+            ],
+        )
+        self.assertEqual(
+            inventory["ignored_directories"],
+            ["build", "nested/vendor", "node_modules"],
+        )
+        section = markdown.split("## Data and migrations", 1)[1].split("\n## ", 1)[0]
+        rows = [
+            line for line in section.splitlines()
+            if line.startswith("| ") and not line.startswith(("| Path |", "| --- |"))
+        ]
+        self.assertEqual(
+            rows,
+            [
+                f"| {path} | {item_type} | {reason} |"
+                for path, item_type, reason in expected
+            ],
+        )
+
     def test_recognizes_meson_build_as_meson_manifest_evidence(self):
         with tempfile.TemporaryDirectory() as temporary_directory:
             root = Path(temporary_directory)
