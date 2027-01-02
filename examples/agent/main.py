@@ -1,5 +1,7 @@
 """Offline exercise. Replay two AI agent execution policies against scripted tool steps."""
 
+import math
+from collections.abc import Iterable, Mapping
 from typing import NamedTuple
 
 
@@ -95,6 +97,17 @@ CASES = {
 }
 
 
+def _valid_argument(key, value):
+    if key == "amount":
+        return (
+            isinstance(value, (int, float))
+            and not isinstance(value, bool)
+            and value >= 0
+            and (isinstance(value, int) or math.isfinite(value))
+        )
+    return isinstance(value, str) and bool(value.strip())
+
+
 def replay(
     steps,
     *,
@@ -104,29 +117,42 @@ def replay(
     max_cost=MAX_COST_CENTS,
 ):
     """Execute scripted tool calls without live models, databases, or side effects."""
+    if not isinstance(guarded, bool):
+        raise ValueError("guarded must be a boolean")  # noqa: TRY004
+    for name, limit in (("max_steps", max_steps), ("max_cost", max_cost)):
+        if not isinstance(limit, int) or isinstance(limit, bool) or limit < 0:
+            raise ValueError(f"{name} must be a non-negative integer")
+    if not isinstance(approved, Iterable) or isinstance(approved, (str, bytes, Mapping)):
+        raise ValueError("expected a collection of approved tool names")  # noqa: TRY004
+    names = tuple(approved)
+    if not all(isinstance(name, str) and name.strip() for name in names):
+        raise ValueError("invalid approved tool name")
+    approved = frozenset(names)
+    if not isinstance(steps, Iterable) or isinstance(steps, (str, bytes, Mapping)):
+        raise ValueError("expected a sequence of tool calls")  # noqa: TRY004
     steps_executed = 0
     cost_cents = 0
     side_effects = []
     call_counts = {}
 
-    for tool_name, args in steps:
-        if tool_name not in TOOL_SPECS:
+    for step in steps:
+        if not isinstance(step, (tuple, list)) or len(step) != 2:
+            raise ValueError("expected a tool name and arguments")
+        tool_name, args = step
+        if not isinstance(tool_name, str) or tool_name not in TOOL_SPECS:
             raise ValueError(f"unknown tool: {tool_name}")
         if not isinstance(args, dict):
-            raise ValueError(f"tool args must be a dict for {tool_name}")
+            raise ValueError(f"tool args must be a dict for {tool_name}")  # noqa: TRY004
         spec = TOOL_SPECS[tool_name]
 
         if guarded:
             if steps_executed >= max_steps:
                 return RunTrace(steps_executed, cost_cents, tuple(side_effects), "stopped-budget")
-            missing = [
-                key
-                for key in spec["required_args"]
-                if key not in args or args[key] in (None, "")
-            ]
-            if missing:
+            keys = spec["required_args"]
+            if len(args) != len(keys) or not all(_valid_argument(k, args.get(k)) for k in keys):
                 return RunTrace(steps_executed, cost_cents, tuple(side_effects), "rejected-schema")
-            signature = (tool_name, tuple(sorted(args.items())))
+            # Only declared scalar values reach the loop detector, in schema order.
+            signature = (tool_name, tuple(args[k] for k in keys))
             if call_counts.get(signature, 0) >= MAX_REPEAT:
                 return RunTrace(steps_executed, cost_cents, tuple(side_effects), "stopped-loop")
             if cost_cents + spec["cost_cents"] > max_cost:
