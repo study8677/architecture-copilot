@@ -64,6 +64,26 @@ def assert_inventory_order_independent(test_case, files):
     return outputs[0]
 
 
+def assert_entry_candidates(test_case, outputs, expected):
+    """Assert the exact, ordered entry candidates in both reports.
+
+    ``outputs`` is a (rendered_json, markdown) pair, and ``expected`` a sequence
+    of (path, evidence) pairs. An empty sequence expects the empty section.
+    """
+    rendered_json, markdown = outputs
+    test_case.assertEqual(
+        json.loads(rendered_json)["entry_candidates"],
+        [{"path": path, "evidence": evidence} for path, evidence in expected],
+    )
+    escape = repo_inventory._markdown_escape
+    table = ["| Path | Evidence |", "| --- | --- |"]
+    table += [f"| {escape(path)} | {escape(evidence)} |" for path, evidence in expected]
+    section = markdown.split("## Entry candidates\n", 1)[1].split("\n## ", 1)[0]
+    test_case.assertEqual(
+        section.strip().splitlines(), table if expected else ["_None detected._"]
+    )
+
+
 class RepositoryInventoryTests(unittest.TestCase):
     def test_detects_repository_architecture_evidence(self):
         with tempfile.TemporaryDirectory() as temporary_directory:
@@ -387,18 +407,7 @@ class RepositoryInventoryTests(unittest.TestCase):
             for path in ("main.cjs.bak", "nested/notmain.mjs", "node_modules/main.cts"):
                 write_file(root, path)
 
-            inventory = repo_inventory.build_inventory(root)
-            data = json.loads(repo_inventory.render_json(inventory))
-            self.assertEqual(
-                [(item["path"], item["evidence"]) for item in data["entry_candidates"]],
-                expected,
-            )
-            markdown = repo_inventory.render_markdown(inventory)
-            section = markdown.split("## Entry candidates\n", 1)[1].split("\n## ", 1)[0]
-            self.assertEqual(
-                section.strip().splitlines()[2:],
-                [f"| {path} | {evidence} |" for path, evidence in expected],
-            )
+            assert_entry_candidates(self, normalized_inventory_outputs(root), expected)
 
     def test_javascript_and_typescript_server_module_candidates(self):
         server = "common server entry filename"
@@ -427,16 +436,7 @@ class RepositoryInventoryTests(unittest.TestCase):
                 outputs.append(normalized_inventory_outputs(root))
 
         self.assertEqual(outputs[0], outputs[1])
-        report, markdown = outputs[0]
-        self.assertEqual(
-            json.loads(report)["entry_candidates"],
-            [{"path": path, "evidence": reason} for path, reason in expected],
-        )
-        section = markdown.split("## Entry candidates\n", 1)[1].split("\n## ", 1)[0]
-        self.assertEqual(
-            section.strip().splitlines()[2:],
-            [f"| {path} | {reason} |" for path, reason in expected],
-        )
+        assert_entry_candidates(self, outputs[0], expected)
 
     def test_cargo_bin_layout_requires_a_root_manifest(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -455,19 +455,9 @@ class RepositoryInventoryTests(unittest.TestCase):
                 write_file(root, path)
 
             def assert_candidates(expected):
-                inventory = repo_inventory.build_inventory(root)
-                data = json.loads(repo_inventory.render_json(inventory))
-                self.assertEqual(
-                    [(item["path"], item["evidence"]) for item in data["entry_candidates"]],
-                    expected,
-                )
-                self.assertIn("target", data["ignored_directories"])
-                markdown = repo_inventory.render_markdown(inventory)
-                section = markdown.split("## Entry candidates\n", 1)[1].split("\n## ", 1)[0]
-                self.assertEqual(
-                    section.strip().splitlines()[2:],
-                    [f"| {path} | {evidence} |" for path, evidence in expected],
-                )
+                outputs = normalized_inventory_outputs(root)
+                assert_entry_candidates(self, outputs, expected)
+                self.assertIn("target", json.loads(outputs[0])["ignored_directories"])
 
             main = ("src/main.rs", "Rust binary entry at src/main.rs")
             assert_candidates([main, ("src/bin/render/main.rs", "Rust executable entry filename")])
@@ -475,6 +465,51 @@ class RepositoryInventoryTests(unittest.TestCase):
             write_file(root, "Cargo.toml")
             reason = "conventional Cargo binary layout under src/bin"
             assert_candidates([("src/bin/check.rs", reason), ("src/bin/render/main.rs", reason), main])
+
+    def test_entry_candidate_helper_compares_both_complete_reports(self):
+        with tempfile.TemporaryDirectory() as directory:
+            inventory = repo_inventory.build_inventory(Path(directory))
+
+        def outputs(json_rows, markdown_rows):
+            def report(rows):
+                entries = [{"path": path, "evidence": evidence} for path, evidence in rows]
+                return {**inventory, "entry_candidates": entries}
+
+            return (
+                repo_inventory.render_json(report(json_rows)),
+                repo_inventory.render_markdown(report(markdown_rows)),
+            )
+
+        first = ("main.js", "common JavaScript entry filename")
+        second = ("odd|`name`\nmain.ts", "a \\ [reason]")
+        expected = [first, second]
+        good = outputs(expected, expected)
+        assert_entry_candidates(self, good, expected)
+        self.assertIn("| odd\\|\\`name\\` main.ts | a \\\\ \\[reason\\] |", good[1].splitlines())
+        assert_entry_candidates(self, outputs([], []), [])
+
+        for label, rows in (
+            ("duplicate", [first, first, second]),
+            ("missing", [first]),
+            ("empty", []),
+            ("reordered", [second, first]),
+            ("incorrect evidence", [first, (second[0], "another reason")]),
+        ):
+            for report, differing in (
+                ("json", outputs(rows, expected)),
+                ("markdown", outputs(expected, rows)),
+            ):
+                with self.subTest(rows=label, report=report):
+                    with self.assertRaises(AssertionError):
+                        assert_entry_candidates(self, differing, expected)
+
+        for report, differing in (
+            ("json", outputs([first], [])),
+            ("markdown", outputs([], [first])),
+        ):
+            with self.subTest(rows="unexpected", report=report):
+                with self.assertRaises(AssertionError):
+                    assert_entry_candidates(self, differing, [])
 
     def test_documentation_filename_prefix_alone_is_not_evidence(self):
         source = {
