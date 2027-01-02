@@ -2978,6 +2978,41 @@ class RepositoryInventoryTests(unittest.TestCase):
             self.assertEqual(report, repo_inventory.render_json(repeated))
             self.assertEqual(markdown, repo_inventory.render_markdown(repeated))
 
+    def test_language_distribution_counts_haskell_boot_files(self):
+        files = [
+            ("src/Main.hs", 10),
+            ("lib/Literate.LHS", 20),
+            ("src/A.hs-boot", 30),
+            ("lib/B.LHS-BOOT", 40),
+            ("app.py", 200),
+            (".hs-boot", 5),
+            ("lib/.lhs-boot", 5),
+            ("src/A.hs-boot.bak", 5),
+            ("lib/B.lhs-boot.example", 5),
+            ("src/A.hi-boot", 5),
+            ("src/A.o-boot", 5),
+            ("node_modules/pkg/A.hs-boot", 5),
+            ("vendor/pkg/B.lhs-boot", 5),
+        ]
+        rendered_json, markdown = assert_inventory_order_independent(self, files)
+        self.assertEqual(
+            json.loads(rendered_json)["language_distribution"],
+            [
+                {"language": "Haskell", "files": 4, "bytes": 100, "share_percent": 80.0},
+                {"language": "Python", "files": 1, "bytes": 200, "share_percent": 20.0},
+            ],
+        )
+        section = markdown.split("## Language distribution\n", 1)[1].split("\n## ", 1)[0]
+        self.assertEqual(
+            [line for line in section.splitlines() if line.startswith("|")],
+            [
+                "| Language | Files | Bytes | Share of recognized files |",
+                "| --- | --- | --- | --- |",
+                "| Haskell | 4 | 100 | 80.0% |",
+                "| Python | 1 | 200 | 20.0% |",
+            ],
+        )
+
     def test_language_distribution_counts_python_stubs(self):
         with tempfile.TemporaryDirectory() as temporary_directory:
             root = Path(temporary_directory)
