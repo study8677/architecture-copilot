@@ -1527,6 +1527,38 @@ class RepositoryInventoryTests(unittest.TestCase):
             self.assertEqual(inventory["lockfiles"], [])
             self.assertEqual(inventory["ignored_directories"], ["build", "nested/vendor"])
 
+    def test_spago_dependency_evidence(self):
+        paths = [
+            "spago.yaml", "spago.lock", "app/Spago.YAML", "app/SPAGO.Lock",
+            "spago.yaml.bak", "app/spago.lock.bak", "spago.yml", "myspago.lock",
+            "node_modules/pkg/spago.yaml", "vendor/spago.lock",
+            "package.json", "package-lock.json",
+        ]
+        report, markdown = assert_inventory_order_independent(
+            self, [(path, 0) for path in paths]
+        )
+        data = json.loads(report)
+        self.assertEqual(data["manifests"], [
+            {"path": "app/Spago.YAML", "ecosystem": "Spago"},
+            {"path": "package.json", "ecosystem": "Node.js"},
+            {"path": "spago.yaml", "ecosystem": "Spago"},
+        ])
+        self.assertEqual(data["lockfiles"], [
+            {"path": "app/SPAGO.Lock", "ecosystem": "Spago"},
+            {"path": "package-lock.json", "ecosystem": "npm"},
+            {"path": "spago.lock", "ecosystem": "Spago"},
+        ])
+        section = markdown.split("## Manifests and lockfiles", 1)[1].split("## ", 1)[0]
+        self.assertEqual(section.strip().splitlines(), [
+            "| Path | Kind | Ecosystem |",
+            "| --- | --- | --- |",
+            *[
+                f"| {item['path']} | {kind} | {item['ecosystem']} |"
+                for kind in ("manifest", "lockfile")
+                for item in data[kind + "s"]
+            ],
+        ])
+
     def test_crystal_shards_files_in_json_and_markdown(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
