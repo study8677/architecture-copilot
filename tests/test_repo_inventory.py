@@ -7011,6 +7011,56 @@ class InventoryBoundaryTests(unittest.TestCase):
         self.assertEqual(top_level["src"], 1)
 
 
+    def test_sass_cache_directories_are_excluded(self):
+        baseline_files = [
+            ("styles/main.scss", 30),
+            ("styles/_variables.sass", 20),
+            ("docs/.sass-cache", 12),
+            (".sass-cache-notes/readme.md", 15),
+            ("theme/site.css", 25),
+            ("sub/notes.md", 10),
+        ]
+        with_cache = baseline_files + [
+            (".sass-cache/3f2a9c/main.scssc", 200),
+            (".sass-cache/6b1d04/_variables.sassc", 180),
+            ("theme/.sass-cache/91e7aa/site.scssc", 160),
+        ]
+        base_json, base_markdown = assert_inventory_order_independent(self, baseline_files)
+        gen_json, gen_markdown = assert_inventory_order_independent(self, with_cache)
+        base_data = json.loads(base_json)
+        gen_data = json.loads(gen_json)
+
+        self.assertEqual(
+            gen_data["summary"],
+            {**base_data["summary"], "ignored_directories": 2},
+        )
+        for key in (
+            "top_level_structure",
+            "language_distribution",
+            "manifests",
+            "lockfiles",
+            "entry_candidates",
+            "data_and_migrations",
+            "deployment_and_ci",
+            "tests",
+            "documentation",
+        ):
+            self.assertEqual(gen_data[key], base_data[key], key)
+        self.assertEqual(
+            sorted(gen_data["ignored_directories"]),
+            [".sass-cache", "theme/.sass-cache"],
+        )
+        # The cache files are gone, and the Sass sources and lookalikes stay.
+        self.assertIn("- `.sass-cache`", gen_markdown)
+        self.assertIn("- `theme/.sass-cache`", gen_markdown)
+        self.assertNotIn("scssc", gen_markdown)
+        self.assertNotIn("sassc", gen_markdown)
+        self.assertEqual(
+            _markdown_evidence_sections(base_markdown),
+            _markdown_evidence_sections(gen_markdown),
+        )
+
+
     def test_cmake_generated_directories_are_excluded(self):
         baseline_files = [
             ("CMakeLists.txt", 30),
