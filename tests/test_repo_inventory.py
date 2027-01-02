@@ -6714,6 +6714,39 @@ class InventoryBoundaryTests(unittest.TestCase):
             _markdown_evidence_sections(gen_markdown),
         )
 
+    def test_named_jinja_files_in_language_distribution(self):
+        files = [
+            ("base.jinja", 2),
+            ("views/Card.JINJA2", 3),
+            ("templates/page.html.j2", 7),
+            ("index.html", 5),
+            ("app.js", 3),
+            # A bare suffix, a backup and a vendor path are not templates.
+            (".jinja", 4),
+            ("base.jinja.bak", 6),
+            ("vendor/lib/page.j2", 8),
+        ]
+        rendered_json, markdown = assert_inventory_order_independent(self, files)
+        self.assertEqual(
+            json.loads(rendered_json)["language_distribution"],
+            [
+                {"language": "Jinja", "files": 3, "bytes": 12, "share_percent": 60.0},
+                {"language": "HTML", "files": 1, "bytes": 5, "share_percent": 20.0},
+                {"language": "JavaScript", "files": 1, "bytes": 3, "share_percent": 20.0},
+            ],
+        )
+        section = markdown.split("## Language distribution\n", 1)[1].split("\n## ", 1)[0]
+        self.assertEqual(
+            [line for line in section.splitlines() if line.startswith("|")],
+            [
+                "| Language | Files | Bytes | Share of recognized files |",
+                "| --- | --- | --- | --- |",
+                "| Jinja | 3 | 12 | 60.0% |",
+                "| HTML | 1 | 5 | 20.0% |",
+                "| JavaScript | 1 | 3 | 20.0% |",
+            ],
+        )
+
 
 def _markdown_evidence_sections(markdown):
     """Return the Markdown report without per-scan counts or ignored paths."""
