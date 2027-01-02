@@ -7156,7 +7156,7 @@ class InventoryBoundaryTests(unittest.TestCase):
     def test_gleam_toml_recognized_as_gleam_manifest(self):
         files = [
             ("gleam.toml", 40),
-            ("packages/app/gleam.toml", 35),
+            ("packages/app/Gleam.TOML", 35),
             ("src/main.gleam", 50),
             ("crates/core/Cargo.toml", 45),
             ("manifest.toml", 20),
@@ -7171,15 +7171,18 @@ class InventoryBoundaryTests(unittest.TestCase):
         expected_manifests = [
             {"path": "crates/core/Cargo.toml", "ecosystem": "Rust"},
             {"path": "gleam.toml", "ecosystem": "Gleam"},
-            {"path": "packages/app/gleam.toml", "ecosystem": "Gleam"},
+            {"path": "packages/app/Gleam.TOML", "ecosystem": "Gleam"},
         ]
         self.assertEqual(inventory["manifests"], expected_manifests)
-        self.assertIn("| crates/core/Cargo.toml | manifest | Rust |", markdown)
-        self.assertIn("| gleam.toml | manifest | Gleam |", markdown)
-        self.assertIn("| packages/app/gleam.toml | manifest | Gleam |", markdown)
-        self.assertNotIn("| manifest.toml | manifest |", markdown)
-        self.assertNotIn("| gleam.toml.bak | manifest |", markdown)
-        self.assertNotIn("| my-gleam.toml | manifest |", markdown)
+        manifest_rows = [line for line in markdown.splitlines() if " | manifest | " in line]
+        self.assertEqual(
+            manifest_rows,
+            [
+                "| crates/core/Cargo.toml | manifest | Rust |",
+                "| gleam.toml | manifest | Gleam |",
+                "| packages/app/Gleam.TOML | manifest | Gleam |",
+            ],
+        )
         self.assertNotIn("node_modules/pkg/gleam.toml", markdown)
         gleam_langs = [row for row in inventory["language_distribution"] if row["language"] == "Gleam"]
         self.assertEqual(len(gleam_langs), 1)
