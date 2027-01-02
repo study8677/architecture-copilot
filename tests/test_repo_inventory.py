@@ -2218,6 +2218,48 @@ class RepositoryInventoryTests(unittest.TestCase):
                 evidence_paths(inventory, "documentation"),
             )
 
+    def test_root_drone_configuration_is_ci_evidence(self):
+        expected = {
+            ".drone.yml": ("ci", "Drone CI configuration"),
+            ".github/workflows/ci.yml": ("ci", "GitHub Actions workflow"),
+            "compose.yaml": ("deployment", "container composition file"),
+        }
+        ordinary = {
+            "services/api/.drone.yml",
+            ".drone.yml.bak",
+            ".drone.yaml",
+            "drone.yml",
+            ".drone.yml.example",
+            "node_modules/pkg/.drone.yml",
+        }
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            for path in expected.keys() | ordinary:
+                write_file(root, path)
+
+            inventory = repo_inventory.build_inventory(root)
+            data = json.loads(repo_inventory.render_json(inventory))
+            self.assertEqual(
+                {item["path"]: (item["category"], item["evidence"]) for item in data["deployment_and_ci"]},
+                expected,
+            )
+            markdown = repo_inventory.render_markdown(inventory)
+            section = markdown.split("## Deployment and CI\n", 1)[1].split("\n## Tests", 1)[0]
+            for path, (category, evidence) in expected.items():
+                self.assertIn(f"| {path} | {category} | {evidence} |", section)
+            for path in ordinary:
+                self.assertNotIn(f"| {path} |", section)
+            repeated = repo_inventory.build_inventory(root)
+            self.assertEqual(data, json.loads(repo_inventory.render_json(repeated)))
+            self.assertEqual(markdown, repo_inventory.render_markdown(repeated))
+
+    def test_drone_root_filename_is_case_sensitive(self):
+        for name in (".DRONE.YML", ".Drone.yml"):
+            with self.subTest(name=name), tempfile.TemporaryDirectory() as directory:
+                root = Path(directory)
+                write_file(root, name)
+                self.assertEqual(repo_inventory.build_inventory(root)["deployment_and_ci"], [])
+
     def test_only_root_circleci_configs_are_ci_evidence(self):
         for config_name in ("config.yml", "config.yaml"):
             with self.subTest(config_name=config_name), tempfile.TemporaryDirectory() as directory:
