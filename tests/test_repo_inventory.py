@@ -1985,6 +1985,67 @@ class RepositoryInventoryTests(unittest.TestCase):
         ):
             self.assertNotIn(path, section)
 
+    def test_julia_project_and_manifest_files_are_dependency_evidence(self):
+        files = [
+            "JuliaProject.toml",
+            "lib/SubProject/JuliaProject.toml",
+            "JuliaManifest.toml",
+            "lib/SubProject/JULIAMANIFEST.TOML",
+            # Ordinary Julia files stay as they are.
+            "Project.toml",
+            "Manifest.toml",
+            "JuliaProject.toml.bak",
+            "JuliaManifest.toml.orig",
+            "node_modules/pkg/JuliaProject.toml",
+            # The neighbouring ecosystems keep their own evidence.
+            "Cargo.toml",
+            "uv.lock",
+        ]
+        for order in (files, list(reversed(files))):
+            with tempfile.TemporaryDirectory() as directory:
+                root = Path(directory)
+                for rel in order:
+                    write_file(root, rel)
+
+                inventory = repo_inventory.build_inventory(root)
+                manifests = [(item["path"], item["ecosystem"]) for item in inventory["manifests"]]
+                lockfiles = [(item["path"], item["ecosystem"]) for item in inventory["lockfiles"]]
+                rows = [
+                    line
+                    for line in repo_inventory.render_markdown(inventory).splitlines()
+                    if " | manifest | " in line or " | lockfile | " in line
+                ]
+                rendered = repo_inventory.render_json(inventory)
+
+            self.assertEqual(
+                manifests,
+                [
+                    ("Cargo.toml", "Rust"),
+                    ("JuliaProject.toml", "Julia"),
+                    ("lib/SubProject/JuliaProject.toml", "Julia"),
+                ],
+            )
+            self.assertEqual(
+                lockfiles,
+                [
+                    ("JuliaManifest.toml", "Julia"),
+                    ("lib/SubProject/JULIAMANIFEST.TOML", "Julia"),
+                    ("uv.lock", "Python"),
+                ],
+            )
+            self.assertEqual(
+                rows,
+                [
+                    "| Cargo.toml | manifest | Rust |",
+                    "| JuliaProject.toml | manifest | Julia |",
+                    "| lib/SubProject/JuliaProject.toml | manifest | Julia |",
+                    "| JuliaManifest.toml | lockfile | Julia |",
+                    "| lib/SubProject/JULIAMANIFEST.TOML | lockfile | Julia |",
+                    "| uv.lock | lockfile | Python |",
+                ],
+            )
+            self.assertEqual(inventory, json.loads(rendered))
+
     def test_stack_lockfiles_are_exact_dependency_evidence(self):
         lockfiles = {
             "apps/service/stack.yaml.lock": "Haskell Stack",
