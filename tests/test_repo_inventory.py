@@ -6388,6 +6388,93 @@ class InventoryBoundaryTests(unittest.TestCase):
         self.assertNotIn(".nuxt-notes", gen_data["ignored_directories"])
         self.assertNotIn("docs/nuxt", gen_data["ignored_directories"])
 
+    def test_parcel_cache_generated_directories_are_excluded(self):
+        baseline_files = [
+            ("src/app.js", 50),
+            ("apps/web/src/index.js", 35),
+            (".parcelrc", 40),
+            ("parcel-cache/notes.md", 20),
+            (".parcel-cache-notes/note.md", 20),
+            ("package.json", 30),
+            ("package-lock.json", 25),
+        ]
+        with_generated = baseline_files + [
+            (".parcel-cache/cache.json", 200),
+            (".parcel-cache/types/entry.js", 150),
+            ("apps/web/.parcel-cache/data.json", 180),
+        ]
+        base_json, base_markdown = assert_inventory_order_independent(self, baseline_files)
+        gen_json, gen_markdown = assert_inventory_order_independent(self, with_generated)
+        base_data = json.loads(base_json)
+        gen_data = json.loads(gen_json)
+
+        self.assertEqual(
+            gen_data["ignored_directories"],
+            [".parcel-cache", "apps/web/.parcel-cache"],
+        )
+        self.assertEqual(
+            gen_data["summary"],
+            {**base_data["summary"], "ignored_directories": 2},
+        )
+        for key in (
+            "language_distribution",
+            "manifests",
+            "lockfiles",
+            "entry_candidates",
+            "documentation",
+            "tests",
+            "data_and_migrations",
+            "deployment_and_ci",
+        ):
+            self.assertEqual(gen_data[key], base_data[key], key)
+        self.assertEqual(
+            evidence_paths(gen_data, "documentation"),
+            {".parcel-cache-notes/note.md", "parcel-cache/notes.md"},
+        )
+        self.assertEqual(evidence_paths(gen_data, "entry_candidates"), {"src/app.js", "apps/web/src/index.js"})
+        self.assertEqual(
+            [item["path"] for item in gen_data["manifests"]], ["package.json"]
+        )
+        self.assertEqual(
+            [item["path"] for item in gen_data["lockfiles"]], ["package-lock.json"]
+        )
+
+        # The Markdown report carries the same evidence and only reports the
+        # generated directories, never their files, as ignored.
+        for path in (".parcelrc", "parcel-cache/notes.md", ".parcel-cache-notes/note.md"):
+            self.assertIn(path, gen_markdown)
+        for path in (".parcel-cache/cache.json", ".parcel-cache/types/entry.js", "apps/web/.parcel-cache/data.json"):
+            self.assertNotIn(path, gen_markdown)
+        self.assertIn("- `.parcel-cache`", gen_markdown)
+        self.assertIn("- `apps/web/.parcel-cache`", gen_markdown)
+        self.assertNotIn("- `parcel-cache`", gen_markdown)
+        self.assertNotIn("- `.parcel-cache-notes`", gen_markdown)
+        self.assertEqual(
+            _markdown_evidence_sections(base_markdown),
+            _markdown_evidence_sections(gen_markdown),
+        )
+
+
+def _markdown_evidence_sections(markdown):
+    """Return the Markdown report without per-scan counts or ignored paths."""
+    lines = []
+    skip = False
+    for line in markdown.splitlines():
+        if line.startswith("## Ignored directories"):
+            skip = True
+            continue
+        if skip:
+            if line.startswith("## "):
+                skip = False
+            else:
+                continue
+        if line.startswith(
+            ("- Root:", "- Files scanned:", "- Directories scanned:", "- Ignored directories encountered:")
+        ):
+            continue
+        lines.append(line)
+    return "\n".join(lines)
+
 
 if __name__ == "__main__":
     unittest.main()
