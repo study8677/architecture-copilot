@@ -370,5 +370,44 @@ class NestedTestCheckTests(unittest.TestCase):
         )
 
 
+class DuplicateTestCheckTests(unittest.TestCase):
+    def test_reports_two_methods_with_the_same_name_in_one_class(self) -> None:
+        source = (
+            "import unittest\n\n"
+            "class SampleTests(unittest.TestCase):\n"
+            "    def test_ok(self):\n"
+            "        pass\n\n"
+            "    def test_ok(self):\n"
+            "        pass\n"
+        )
+        errors = CHECK_QUALITY.find_duplicate_test_defs("tests/sample.py", source)
+        self.assertEqual(
+            errors,
+            ["duplicate test definition SampleTests.test_ok in tests/sample.py:4 and tests/sample.py:7"],
+        )
+
+    def test_keeps_the_same_name_in_two_classes_and_repeated_helpers(self) -> None:
+        source = (
+            "import unittest\n\n"
+            "class FirstTests(unittest.TestCase):\n"
+            "    def test_ok(self):\n"
+            "        pass\n\n"
+            "    def build(self):\n"
+            "        return 1\n\n"
+            "    def build(self):\n"
+            "        return 2\n\n"
+            "class SecondTests(unittest.TestCase):\n"
+            "    def test_ok(self):\n"
+            "        pass\n"
+        )
+        self.assertEqual(CHECK_QUALITY.find_duplicate_test_defs("tests/sample.py", source), [])
+
+    def test_reports_a_syntax_error_once_without_executing_source(self) -> None:
+        source = "raise RuntimeError('must not execute')\n\ndef broken(:\n"
+        errors = CHECK_QUALITY.find_duplicate_test_defs("tests/sample.py", source)
+        self.assertEqual(len(errors), 1)
+        self.assertIn("cannot parse Python test file", errors[0])
+
+
 if __name__ == "__main__":
     unittest.main()
