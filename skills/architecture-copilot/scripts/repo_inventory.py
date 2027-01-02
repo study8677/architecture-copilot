@@ -31,6 +31,7 @@ IGNORED_DIRECTORY_NAMES: set[str] = {
     ".expo",
     ".git",
     ".gradle",
+    ".jekyll-cache",
     ".mypy_cache",
     ".next",
     ".nuxt",
