@@ -14,7 +14,7 @@ python3 examples/rag/main.py
 python3 -m unittest discover -s tests -p 'test_rag_example.py' -v
 ```
 
-第一条命令识别入口 `main.py`。第二条打印场景、策略、终态、引用切片和返回文本。第三条验证[七项测试](../../tests/test_rag_example.py)。重点看这八行。
+第一条命令识别入口 `main.py`。第二条打印场景、策略、终态、引用切片和返回文本。第三条运行[回归测试](../../tests/test_rag_example.py)。重点看这八行。
 
 ```text
 cross-tenant   legacy  answered  cites=-          'M&A budget is $50M.'
@@ -43,9 +43,9 @@ main -> CASES -> replay -> [ACL + fresh + MIN_SCORE] -> [quarantine injected] ->
 
 | 判断 | 依据 | 影响 |
 |---|---|---|
-| 已观察 | `main.py:24-57` 定义五个场景，`70-76` 在旧策略下只按 `score` 降序取 `top`，无租户、新鲜度、注入或引用检查 | `cross-tenant` 泄露他租户数据，`stale-index` 返回作废条款，`low-relevance` 低分强答 |
-| 已观察 | `main.py:78-84` 先执行 `tenant == tenant`、`fresh` 和 `score >= min_score` 三重过滤，否则返回 `abstained` | 阻断越权召回、旧版本污染与低相关幻觉 |
-| 已观察 | `main.py:86-91` 隔离 `injected=True` 切片，仅剩干净切片时才输出 `grounded` 并附带 `chunk_id` | `injection` 被隔离为 `blocked`，正常场景可溯源到具体切片 |
+| 已观察 | `replay` 的旧策略按 `score` 降序取 `top`，跳过租户匹配、新鲜度、注入和引用检查 | `cross-tenant` 泄露他租户数据，`stale-index` 返回作废条款，`low-relevance` 低分强答 |
+| 已观察 | `replay` 的 `eligible` 只保留租户匹配、新鲜、分数达标且正文非空白的切片，集合为空时返回 `abstained` | 阻断越权召回、旧版本污染与低相关幻觉 |
+| 已观察 | `replay` 先拒绝重复的 `chunk_id`，再排除 `injected=True` 的切片，引用 `safe` 中最高分切片的原始 ID。同分时保留召回顺序 | `injection` 被隔离为 `blocked`，正常场景可溯源到具体切片 |
 | 推断 | 若文档删改后未同步清理或标记旧索引，`fresh` 标记本身可能滞后，依然导致短暂错答 | 需核对文档变更流水线（CDC / 重建任务）与检索元数据是否原子更新 |
 | 未知 | 回放未包含真实切块长度、混合检索（BM25+向量）权重、重排延迟及生成层的真实幻觉率 | 无法凭此确定生产环境的最佳 `MIN_SCORE` 阈值与召回率影响 |
 
