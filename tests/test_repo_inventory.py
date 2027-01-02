@@ -6355,6 +6355,37 @@ class InventoryBoundaryTests(unittest.TestCase):
             ],
         )
 
+    def test_named_wgsl_shader_files_in_language_distribution(self):
+        files = [
+            ("shaders/lighting.wgsl", 60),
+            ("shaders/water.WGSL", 30),
+            ("shaders/sky.wgsl", 10),
+            ("engine/app.js", 30),
+            # A bare suffix, a backup, a near-match and an ignored directory are not sources.
+            (".wgsl", 5),
+            ("shaders/lighting.wgsl.bak", 7),
+            ("shaders/lighting.wgsll", 8),
+            ("node_modules/pkg/dep.wgsl", 9),
+        ]
+        rendered_json, markdown = assert_inventory_order_independent(self, files)
+        self.assertEqual(
+            json.loads(rendered_json)["language_distribution"],
+            [
+                {"language": "WGSL", "files": 3, "bytes": 100, "share_percent": 75.0},
+                {"language": "JavaScript", "files": 1, "bytes": 30, "share_percent": 25.0},
+            ],
+        )
+        section = markdown.split("## Language distribution\n", 1)[1].split("\n## ", 1)[0]
+        self.assertEqual(
+            [line for line in section.splitlines() if line.startswith("|")],
+            [
+                "| Language | Files | Bytes | Share of recognized files |",
+                "| --- | --- | --- | --- |",
+                "| WGSL | 3 | 100 | 75.0% |",
+                "| JavaScript | 1 | 30 | 25.0% |",
+            ],
+        )
+
     def test_named_emacs_lisp_source_files_in_language_distribution(self):
         files = [
             ("init.el", 10),
