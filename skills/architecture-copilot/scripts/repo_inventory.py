@@ -32,6 +32,7 @@ IGNORED_DIRECTORY_NAMES: set[str] = {
     ".gradle",
     ".mypy_cache",
     ".next",
+    ".nuxt",
     ".playwright-cli",
     ".pytest_cache",
     ".ruff_cache",

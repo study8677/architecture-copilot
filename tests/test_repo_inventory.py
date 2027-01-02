@@ -6273,5 +6273,36 @@ class InventoryBoundaryTests(unittest.TestCase):
         self.assertNotIn(".svelte-kit-notes", gen_data["ignored_directories"])
         self.assertNotIn("docs/svelte-kit", gen_data["ignored_directories"])
 
+    def test_nuxt_generated_directories_are_excluded(self):
+        baseline_files = [
+            ("pages/index.vue", 30),
+            ("nuxt.config.ts", 25),
+            ("docs/nuxt/guide.vue", 28),
+            (".nuxt-notes/demo.vue", 20),
+            ("apps/web/pages/app.vue", 35),
+        ]
+        with_generated = baseline_files + [
+            (".nuxt/nuxt.d.ts", 200),
+            (".nuxt/types/tsconfig.json", 180),
+            (".nuxt/dist/server/entry.js", 220),
+            ("apps/web/.nuxt/app.config.mjs", 150),
+            ("apps/web/.nuxt/types/routes.d.ts", 140),
+        ]
+        base_json, _ = assert_inventory_order_independent(self, baseline_files)
+        gen_json, _ = assert_inventory_order_independent(self, with_generated)
+        base_data = json.loads(base_json)
+        gen_data = json.loads(gen_json)
+
+        self.assertEqual(gen_data["summary"]["files_scanned"], base_data["summary"]["files_scanned"])
+        self.assertEqual(gen_data["summary"]["directories_scanned"], base_data["summary"]["directories_scanned"])
+        self.assertEqual(gen_data["summary"]["ignored_directories"], 2)
+        self.assertEqual(gen_data["language_distribution"], base_data["language_distribution"])
+        self.assertEqual(gen_data["entry_candidates"], base_data["entry_candidates"])
+        self.assertIn(".nuxt", gen_data["ignored_directories"])
+        self.assertIn("apps/web/.nuxt", gen_data["ignored_directories"])
+        self.assertNotIn(".nuxt-notes", gen_data["ignored_directories"])
+        self.assertNotIn("docs/nuxt", gen_data["ignored_directories"])
+
+
 if __name__ == "__main__":
     unittest.main()
