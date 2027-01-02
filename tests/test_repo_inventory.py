@@ -3007,6 +3007,42 @@ class RepositoryInventoryTests(unittest.TestCase):
             "| HTML | 1 | 7 | 20.0% |",
         ])
 
+    def test_language_distribution_counts_named_vala_files(self):
+        files = [
+            ("src/main.vala", 14),
+            ("ui/Window.VALA", 26),
+            ("src/helper.c", 20),
+            ("vapi/config.vapi", 15),
+            (".vala", 5),
+            ("src/.vala", 6),
+            ("src/main.vala.bak", 10),
+            ("ui/Window.VALA.example", 10),
+            ("src/main.vala~", 8),
+            ("vendor/pkg/gen.vala", 40),
+            ("node_modules/pkg/gen.VALA", 45),
+        ]
+        rendered_json, markdown = assert_inventory_order_independent(self, files)
+        data = json.loads(rendered_json)
+        self.assertEqual(data["ignored_directories"], ["node_modules", "vendor"])
+        self.assertEqual(data["summary"]["files_scanned"], 9)
+        self.assertEqual(
+            data["language_distribution"],
+            [
+                {"language": "Vala", "files": 2, "bytes": 40, "share_percent": 66.7},
+                {"language": "C", "files": 1, "bytes": 20, "share_percent": 33.3},
+            ],
+        )
+        section = markdown.split("## Language distribution\n", 1)[1].split("\n## ", 1)[0]
+        self.assertEqual(
+            [line for line in section.splitlines() if line.startswith("|")],
+            [
+                "| Language | Files | Bytes | Share of recognized files |",
+                "| --- | --- | --- | --- |",
+                "| Vala | 2 | 40 | 66.7% |",
+                "| C | 1 | 20 | 33.3% |",
+            ],
+        )
+
     def test_language_distribution_counts_nunjucks_templates(self):
         files = [
             ("index.njk", 2),
