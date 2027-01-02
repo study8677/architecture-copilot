@@ -3037,6 +3037,32 @@ class RepositoryInventoryTests(unittest.TestCase):
             "| HTML | 1 | 11 | 20.0% |",
         ])
 
+    def test_language_distribution_counts_dhall_files(self):
+        files = [
+            ("package.dhall", 10),
+            ("config/Types.DHALL", 20),
+            ("deploy.yaml", 90),
+            (".dhall", 5),
+            ("package.dhall.bak", 7),
+            ("config/Types.dhall.example", 3),
+            ("vendor/pkg/demo.dhall", 60),
+            ("node_modules/pkg/demo.DHALL", 30),
+        ]
+        rendered_json, markdown = assert_inventory_order_independent(self, files)
+        data = json.loads(rendered_json)
+        self.assertEqual(data["summary"]["files_scanned"], 6)
+        self.assertEqual(data["language_distribution"], [
+            {"language": "Dhall", "files": 2, "bytes": 30, "share_percent": 66.7},
+            {"language": "YAML", "files": 1, "bytes": 90, "share_percent": 33.3},
+        ])
+        section = markdown.split("## Language distribution\n", 1)[1].split("\n## ", 1)[0]
+        self.assertEqual([line for line in section.splitlines() if line.startswith("|")], [
+            "| Language | Files | Bytes | Share of recognized files |",
+            "| --- | --- | --- | --- |",
+            "| Dhall | 2 | 30 | 66.7% |",
+            "| YAML | 1 | 90 | 33.3% |",
+        ])
+
     def test_language_distribution_counts_handlebars_templates(self):
         files = [
             ("page.hbs", 12),
