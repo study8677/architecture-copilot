@@ -527,6 +527,11 @@ def scan_repository(root: str | Path) -> RepositoryScan:
             if (
                 name.casefold() in IGNORED_DIRECTORY_NAMES
                 or (
+                    name == "output"
+                    and current_path != root_path
+                    and current_path.name == ".vercel"
+                )
+                or (
                     name == "cache"
                     and current_path != root_path
                     and current_path.name == ".vitepress"
