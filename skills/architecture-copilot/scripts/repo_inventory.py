@@ -539,6 +539,7 @@ def scan_repository(root: str | Path) -> RepositoryScan:
                     and current_path != root_path
                     and current_path.name == ".wrangler"
                 )
+                or (name.casefold().endswith(".egg-info") and name.casefold() != ".egg-info")
                 or _is_python_virtualenv(candidate)
             ):
                 ignored.add(relative)
