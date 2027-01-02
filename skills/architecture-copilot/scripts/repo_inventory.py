@@ -147,6 +147,8 @@ LANGUAGE_EXTENSIONS: Mapping[str, str] = {
     ".m": "Objective-C",
     ".mts": "TypeScript",
     ".ndjson": "JSON Lines",
+    ".nim": "Nim",
+    ".nims": "Nim",
     ".nix": "Nix",
     ".njk": "Nunjucks",
     ".odin": "Odin",
