@@ -7052,6 +7052,31 @@ class InventoryBoundaryTests(unittest.TestCase):
             self.assertNotIn(path, generated_json)
             self.assertNotIn(path, markdown)
 
+    def test_gdscript_files_classified_case_insensitively(self):
+        outputs = assert_inventory_order_independent(
+            self,
+            [
+                ("hero.gd", 12),
+                ("ui/Hud.GD", 18),
+                (".gd", 7),
+                ("hero.gd.bak", 9),
+                ("shaders/glow.gdshader", 15),
+                ("README.md", 10),
+            ],
+        )
+        rendered_json, markdown = outputs
+        inventory = json.loads(rendered_json)
+        self.assertEqual(
+            inventory["language_distribution"],
+            [
+                {"language": "GDScript", "files": 2, "bytes": 30, "share_percent": 66.7},
+                {"language": "Markdown", "files": 1, "bytes": 10, "share_percent": 33.3},
+            ],
+        )
+        self.assertEqual(inventory["summary"]["files_scanned"], 6)
+        self.assertIn("| GDScript | 2 | 30 | 66.7% |", markdown)
+        self.assertIn("| Markdown | 1 | 10 | 33.3% |", markdown)
+
 
 def _markdown_evidence_sections(markdown):
     """Return the Markdown report without per-scan counts or ignored paths."""

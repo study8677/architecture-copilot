@@ -103,6 +103,7 @@ LANGUAGE_EXTENSIONS: Mapping[str, str] = {
     ".fs": "F#",
     ".fsi": "F#",
     ".fsx": "F#",
+    ".gd": "GDScript",
     ".gleam": "Gleam",
     ".go": "Go",
     ".gql": "GraphQL",
