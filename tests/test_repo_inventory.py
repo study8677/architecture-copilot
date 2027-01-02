@@ -6597,6 +6597,37 @@ class InventoryBoundaryTests(unittest.TestCase):
             [".vitepress/cache", "docs/.vitepress/cache"],
         )
 
+    def test_local_python_packages_are_excluded(self):
+        files = [
+            ("pyproject.toml", 20),
+            ("pdm.lock", 30),
+            ("src/main.py", 40),
+            ("docs/__pypackages__", 10),
+            ("__pypackages__-notes/readme.md", 15),
+        ]
+        dependencies = [
+            ("__pypackages__/3.12/lib/pkg/pyproject.toml", 120),
+            ("__pypackages__/3.12/lib/pkg/__main__.py", 200),
+            ("src/__pypackages__/3.12/lib/other/main.py", 180),
+        ]
+        base_json, base_md = assert_inventory_order_independent(self, files)
+        full_json, full_md = assert_inventory_order_independent(
+            self, files + dependencies
+        )
+        expected = json.loads(base_json)
+        self.assertEqual(expected["summary"]["files_scanned"], len(files))
+        for path, _ in files:
+            self.assertIn(path, base_md)
+
+        ignored = ["__pypackages__", "src/__pypackages__"]
+        expected["summary"]["ignored_directories"] = len(ignored)
+        expected["ignored_directories"] = ignored
+        self.assertEqual(json.loads(full_json), expected)
+        self.assertEqual(
+            _markdown_evidence_sections(full_md), _markdown_evidence_sections(base_md)
+        )
+        for path in ignored:
+            self.assertIn(f"- `{path}`", full_md)
 
     def test_cmake_generated_directories_are_excluded(self):
         baseline_files = [
