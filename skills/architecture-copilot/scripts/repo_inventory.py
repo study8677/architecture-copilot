@@ -225,6 +225,7 @@ MANIFEST_FILES: Mapping[str, str] = {
     "gems.rb": "Ruby",
     "go.mod": "Go",
     "go.work": "Go",
+    "haxelib.json": "Haxe",
     "meson.build": "Meson",
     "mix.exs": "Elixir",
     "module.bazel": "Bazel",

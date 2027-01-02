@@ -1174,6 +1174,48 @@ class RepositoryInventoryTests(unittest.TestCase):
             self.assertNotIn(f"| {path} | manifest |", markdown)
             self.assertNotIn(f"| {path} | lockfile |", markdown)
 
+    def test_haxelib_json_manifests_in_json_and_markdown(self):
+        fixtures = [
+            ("haxelib.json", 12),
+            ("lib/HAXELIB.JSON", 12),
+            ("apps/worker/haxelib.json", 12),
+            ("package.json", 12),
+            ("src/Main.hx", 12),
+            ("haxelib.json.bak", 12),
+            ("myhaxelib.json", 12),
+            ("apps/worker/haxelib.json~", 12),
+            ("vendor/haxelib.json", 12),
+            ("node_modules/demo/haxelib.json", 12),
+        ]
+        rendered_json, markdown = assert_inventory_order_independent(self, fixtures)
+        inventory = json.loads(rendered_json)
+        self.assertEqual(
+            {item["path"]: item["ecosystem"] for item in inventory["manifests"]},
+            {
+                "haxelib.json": "Haxe",
+                "lib/HAXELIB.JSON": "Haxe",
+                "apps/worker/haxelib.json": "Haxe",
+                "package.json": "Node.js",
+            },
+        )
+        self.assertEqual(inventory["lockfiles"], [])
+        for path, ecosystem in (
+            ("haxelib.json", "Haxe"),
+            ("lib/HAXELIB.JSON", "Haxe"),
+            ("apps/worker/haxelib.json", "Haxe"),
+            ("package.json", "Node.js"),
+        ):
+            self.assertIn(f"| {path} | manifest | {ecosystem} |", markdown)
+        for path in (
+            "haxelib.json.bak",
+            "myhaxelib.json",
+            "apps/worker/haxelib.json~",
+            "vendor/haxelib.json",
+            "node_modules/demo/haxelib.json",
+        ):
+            self.assertNotIn(f"| {path} | manifest |", markdown)
+            self.assertNotIn(f"| {path} | lockfile |", markdown)
+
     def test_named_cabal_manifests_in_json_and_markdown(self):
         paths = [
             "demo.cabal", "lib/Utils.CABAL", "stack.yaml.lock", "src/Main.hs",
