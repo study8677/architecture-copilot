@@ -2834,6 +2834,30 @@ class RepositoryInventoryTests(unittest.TestCase):
             self.assertEqual(report, repo_inventory.render_json(repeated))
             self.assertEqual(markdown, repo_inventory.render_markdown(repeated))
 
+    def test_language_distribution_counts_ocaml_files(self):
+        files = [
+            ("src/lexer.ml", 11),
+            ("nested/signature.MLI", 19),
+            ("src/main.py", 15),
+            ("src/lexer.ml.bak", 40),
+            ("src/lexer.ml2", 40),
+            ("vendor/generated.ml", 40),
+        ]
+        rendered_json, markdown = assert_inventory_order_independent(self, files)
+        data = json.loads(rendered_json)
+        self.assertEqual(data["summary"]["files_scanned"], 5)
+        self.assertEqual(data["language_distribution"], [
+            {"language": "OCaml", "files": 2, "bytes": 30, "share_percent": 66.7},
+            {"language": "Python", "files": 1, "bytes": 15, "share_percent": 33.3},
+        ])
+        section = markdown.split("## Language distribution\n", 1)[1].split("\n## ", 1)[0]
+        self.assertEqual([line for line in section.splitlines() if line.startswith("|")], [
+            "| Language | Files | Bytes | Share of recognized files |",
+            "| --- | --- | --- | --- |",
+            "| OCaml | 2 | 30 | 66.7% |",
+            "| Python | 1 | 15 | 33.3% |",
+        ])
+
     def test_language_distribution_counts_twig_templates(self):
         files = [
             ("index.html.twig", 1),
