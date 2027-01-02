@@ -5303,6 +5303,31 @@ print(json.dumps({
         self.assertIn("| Thrift | 2 | 30 | 66.7% |", markdown)
         self.assertIn("| Protocol Buffers | 1 | 90 | 33.3% |", markdown)
 
+    def test_counts_named_racket_rkt_files(self):
+        files = [
+            ("main.rkt", 4),
+            ("lib/parser.RKT", 8),
+            ("analysis.R", 10),
+            ("app.rb", 12),
+            (".rkt", 2),
+            ("app.rkt.bak", 2),
+            ("vendor/dep.rkt", 2),
+            ("node_modules/pkg.rkt", 2),
+        ]
+        rendered_json, markdown = assert_inventory_order_independent(self, files)
+        inventory = json.loads(rendered_json)
+        self.assertEqual(
+            inventory["language_distribution"],
+            [
+                {"language": "Racket", "files": 2, "bytes": 12, "share_percent": 50.0},
+                {"language": "Ruby", "files": 1, "bytes": 12, "share_percent": 25.0},
+                {"language": "R", "files": 1, "bytes": 10, "share_percent": 25.0},
+            ],
+        )
+        self.assertIn("| Racket | 2 | 12 | 50.0% |", markdown)
+        self.assertIn("| Ruby | 1 | 12 | 25.0% |", markdown)
+        self.assertIn("| R | 1 | 10 | 25.0% |", markdown)
+
     def test_recognizes_named_luarocks_rockspec_manifest_evidence(self):
         files = [
             ("app-1.0-1.rockspec", 16),
