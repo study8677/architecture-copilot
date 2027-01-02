@@ -5352,6 +5352,64 @@ print(json.dumps({
             self.assertEqual(inventory, json.loads(repo_inventory.render_json(repeated)))
             self.assertEqual(markdown.strip(), repo_inventory.render_markdown(repeated).strip())
 
+    def test_prisma_config_data_evidence_in_json_and_markdown(self):
+        expected = [
+            ("apps/web/Prisma.Config.TS", "file", "Prisma configuration"),
+            ("drizzle.config.ts", "file", "Drizzle schema/migration configuration"),
+            ("packages/api/prisma.config.ts", "file", "Prisma configuration"),
+            ("prisma.config.ts", "file", "Prisma configuration"),
+            ("schema.prisma", "file", "Prisma data schema"),
+        ]
+        excluded = (
+            "build/prisma.config.ts",
+            "nested/my-prisma.config.ts",
+            "nested/prisma.config.ts.example",
+            "node_modules/prisma.config.ts",
+            "prisma.config.js",
+            "prisma.config.ts.bak",
+        )
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            for path, _, _ in reversed(expected):
+                write_file(root, path)
+            for path in excluded:
+                write_file(root, path)
+
+            inventory = repo_inventory.build_inventory(root)
+            report = repo_inventory.render_json(inventory)
+            self.assertEqual(
+                json.loads(report)["data_and_migrations"],
+                [
+                    {"path": path, "type": item_type, "evidence": reason}
+                    for path, item_type, reason in expected
+                ],
+            )
+            self.assertEqual(
+                json.loads(report)["ignored_directories"], ["build", "node_modules"]
+            )
+            # The config file is still counted toward its language distribution.
+            languages = {
+                item["language"]: item["files"]
+                for item in json.loads(report)["language_distribution"]
+            }
+            self.assertEqual(languages, {"TypeScript": 5, "JavaScript": 1})
+
+            markdown = repo_inventory.render_markdown(inventory)
+            section = markdown.split("## Data and migrations", 1)[1].split("\n## ", 1)[0]
+            rows = [
+                line for line in section.splitlines()
+                if line.startswith("| ") and not line.startswith(("| Path |", "| --- |"))
+            ]
+            self.assertEqual(
+                rows,
+                [f"| {path} | {item_type} | {reason} |" for path, item_type, reason in expected],
+            )
+            for path in excluded:
+                self.assertNotIn(f"| {path} |", section)
+            repeated = repo_inventory.build_inventory(root)
+            self.assertEqual(report, repo_inventory.render_json(repeated))
+            self.assertEqual(markdown, repo_inventory.render_markdown(repeated))
+
     def test_recognizes_meson_build_as_meson_manifest_evidence(self):
         with tempfile.TemporaryDirectory() as temporary_directory:
             root = Path(temporary_directory)

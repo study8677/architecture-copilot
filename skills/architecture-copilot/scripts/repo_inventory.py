@@ -352,6 +352,7 @@ DATA_FILE_NAMES: Mapping[str, str] = {
     "drizzle.config.ts": "Drizzle schema/migration configuration",
     "knexfile.js": "Knex migration configuration",
     "knexfile.ts": "Knex migration configuration",
+    "prisma.config.ts": "Prisma configuration",
     "schema.prisma": "Prisma data schema",
     "schema.sql": "SQL data schema",
 }
