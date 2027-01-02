@@ -1517,6 +1517,39 @@ class RepositoryInventoryTests(unittest.TestCase):
             self.assertEqual(report, repo_inventory.render_json(repeated))
             self.assertEqual(markdown, repo_inventory.render_markdown(repeated))
 
+    def test_rebar3_files_in_json_and_markdown(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            for path in (
+                "rebar.config", "rebar.lock", "apps/api/Rebar.CONFIG", "apps/api/REBAR.lock",
+                "rebar.config.bak", "rebar.lock.old", "notrebar.config", "other-rebar.lock",
+                "vendor/rebar.config", "vendor/rebar.lock", "mix.exs", "mix.lock", "src/app.erl",
+            ):
+                write_file(root, path)
+
+            inventory = repo_inventory.build_inventory(root)
+            report = repo_inventory.render_json(inventory)
+            data = json.loads(report)
+            self.assertEqual(data["manifests"], [
+                {"path": "apps/api/Rebar.CONFIG", "ecosystem": "Rebar3"},
+                {"path": "mix.exs", "ecosystem": "Elixir"},
+                {"path": "rebar.config", "ecosystem": "Rebar3"},
+            ])
+            self.assertEqual(data["lockfiles"], [
+                {"path": "apps/api/REBAR.lock", "ecosystem": "Rebar3"},
+                {"path": "mix.lock", "ecosystem": "Elixir"},
+                {"path": "rebar.lock", "ecosystem": "Rebar3"},
+            ])
+            languages = {item["language"]: item["files"] for item in data["language_distribution"]}
+            self.assertEqual(languages["Erlang"], 1)
+            markdown = repo_inventory.render_markdown(inventory)
+            for kind in ("manifest", "lockfile"):
+                for item in data[kind + "s"]:
+                    self.assertIn(f"| {item['path']} | {kind} | {item['ecosystem']} |", markdown)
+            repeated = repo_inventory.build_inventory(root)
+            self.assertEqual(report, repo_inventory.render_json(repeated))
+            self.assertEqual(markdown, repo_inventory.render_markdown(repeated))
+
     def test_sbt_build_manifests_in_json_and_markdown(self):
         manifests = [
             ("app/build.gradle.kts", "Gradle"),
