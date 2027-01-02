@@ -62,6 +62,8 @@ LANGUAGE_EXTENSIONS: Mapping[str, str] = {
     ".bash": "Shell",
     ".bicep": "Bicep",
     ".c": "C",
+    ".cbl": "COBOL",
+    ".cob": "COBOL",
     ".cc": "C++",
     ".cjs": "JavaScript",
     ".clj": "Clojure",
