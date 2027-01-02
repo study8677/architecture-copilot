@@ -202,8 +202,10 @@ LANGUAGE_EXTENSIONS: Mapping[str, str] = {
     ".vhdl": "VHDL",
     ".vue": "Vue",
     ".xml": "XML",
+    ".xrl": "Erlang",
     ".yaml": "YAML",
     ".yml": "YAML",
+    ".yrl": "Erlang",
     ".zig": "Zig",
     ".zsh": "Shell",
 }
