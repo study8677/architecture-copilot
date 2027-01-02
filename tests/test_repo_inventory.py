@@ -1231,6 +1231,29 @@ class RepositoryInventoryTests(unittest.TestCase):
                 self.assertNotIn(f"| {path} | manifest |", markdown)
                 self.assertNotIn(f"| {path} | lockfile |", markdown)
 
+    def test_angular_cli_cache_is_pruned_without_hiding_settings(self):
+        project = [
+            ("angular.json", 10),
+            (".angular/settings.json", 20),
+            (".angular/cache-notes/readme.md", 30),
+            ("cache/index.js", 40),
+            ("app/.angular/settings.json", 50),
+            ("app/src/main.ts", 60),
+        ]
+        cache = [
+            (".angular/cache/main.js", 100),
+            ("app/.angular/cache/vite/index.js", 200),
+        ]
+        baseline = json.loads(assert_inventory_order_independent(self, project)[0])
+        inventory = json.loads(assert_inventory_order_independent(self, project + cache)[0])
+
+        self.assertEqual(inventory["summary"]["files_scanned"], len(project))
+        self.assertEqual(inventory["ignored_directories"], [".angular/cache", "app/.angular/cache"])
+        self.assertEqual(inventory["summary"]["ignored_directories"], 2)
+        for field in ("top_level_structure", "language_distribution", "entry_candidates"):
+            with self.subTest(field=field):
+                self.assertEqual(inventory[field], baseline[field])
+
     def test_gradle_caches_are_pruned_without_hiding_project_files(self):
         project = [
             ("build.gradle", 10),
