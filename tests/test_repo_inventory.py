@@ -64,6 +64,26 @@ def assert_inventory_order_independent(test_case, files):
     return outputs[0]
 
 
+def assert_entry_candidates(test_case, outputs, expected):
+    """Assert the exact, ordered entry candidates in both reports.
+
+    ``outputs`` is a (rendered_json, markdown) pair, and ``expected`` a sequence
+    of (path, evidence) pairs. An empty sequence expects the empty section.
+    """
+    rendered_json, markdown = outputs
+    test_case.assertEqual(
+        json.loads(rendered_json)["entry_candidates"],
+        [{"path": path, "evidence": evidence} for path, evidence in expected],
+    )
+    escape = repo_inventory._markdown_escape
+    table = ["| Path | Evidence |", "| --- | --- |"]
+    table += [f"| {escape(path)} | {escape(evidence)} |" for path, evidence in expected]
+    section = markdown.split("## Entry candidates\n", 1)[1].split("\n## ", 1)[0]
+    test_case.assertEqual(
+        section.strip().splitlines(), table if expected else ["_None detected._"]
+    )
+
+
 class RepositoryInventoryTests(unittest.TestCase):
     def test_detects_repository_architecture_evidence(self):
         with tempfile.TemporaryDirectory() as temporary_directory:
@@ -387,18 +407,36 @@ class RepositoryInventoryTests(unittest.TestCase):
             for path in ("main.cjs.bak", "nested/notmain.mjs", "node_modules/main.cts"):
                 write_file(root, path)
 
-            inventory = repo_inventory.build_inventory(root)
-            data = json.loads(repo_inventory.render_json(inventory))
-            self.assertEqual(
-                [(item["path"], item["evidence"]) for item in data["entry_candidates"]],
-                expected,
-            )
-            markdown = repo_inventory.render_markdown(inventory)
-            section = markdown.split("## Entry candidates\n", 1)[1].split("\n## ", 1)[0]
-            self.assertEqual(
-                section.strip().splitlines()[2:],
-                [f"| {path} | {evidence} |" for path, evidence in expected],
-            )
+            assert_entry_candidates(self, normalized_inventory_outputs(root), expected)
+
+    def test_javascript_and_typescript_server_module_candidates(self):
+        server = "common server entry filename"
+        expected = [
+            ("src/server.mjs", "referenced by main field in package.json"),
+            ("bin/server.cts", "file in top-level bin directory"),
+            ("api/server.cts", server),
+            ("server.cjs", server),
+            ("server.js", server),
+            ("server.mjs", server),
+            ("server.mts", server),
+            ("server.ts", server),
+        ]
+        files = [(path, "") for path, _ in expected]
+        files.append(("package.json", json.dumps({"main": "./src/server.mjs"})))
+        files.extend((path, "") for path in (
+            "myserver.mjs", "server.test.cts", "server.cjs.bak",
+            "server.mts.map", "node_modules/pkg/server.mjs",
+        ))
+        outputs = []
+        for order in (files, reversed(files)):
+            with tempfile.TemporaryDirectory() as directory:
+                root = Path(directory)
+                for path, content in order:
+                    write_file(root, path, content)
+                outputs.append(normalized_inventory_outputs(root))
+
+        self.assertEqual(outputs[0], outputs[1])
+        assert_entry_candidates(self, outputs[0], expected)
 
     def test_cargo_bin_layout_requires_a_root_manifest(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -417,19 +455,9 @@ class RepositoryInventoryTests(unittest.TestCase):
                 write_file(root, path)
 
             def assert_candidates(expected):
-                inventory = repo_inventory.build_inventory(root)
-                data = json.loads(repo_inventory.render_json(inventory))
-                self.assertEqual(
-                    [(item["path"], item["evidence"]) for item in data["entry_candidates"]],
-                    expected,
-                )
-                self.assertIn("target", data["ignored_directories"])
-                markdown = repo_inventory.render_markdown(inventory)
-                section = markdown.split("## Entry candidates\n", 1)[1].split("\n## ", 1)[0]
-                self.assertEqual(
-                    section.strip().splitlines()[2:],
-                    [f"| {path} | {evidence} |" for path, evidence in expected],
-                )
+                outputs = normalized_inventory_outputs(root)
+                assert_entry_candidates(self, outputs, expected)
+                self.assertIn("target", json.loads(outputs[0])["ignored_directories"])
 
             main = ("src/main.rs", "Rust binary entry at src/main.rs")
             assert_candidates([main, ("src/bin/render/main.rs", "Rust executable entry filename")])
@@ -437,6 +465,51 @@ class RepositoryInventoryTests(unittest.TestCase):
             write_file(root, "Cargo.toml")
             reason = "conventional Cargo binary layout under src/bin"
             assert_candidates([("src/bin/check.rs", reason), ("src/bin/render/main.rs", reason), main])
+
+    def test_entry_candidate_helper_compares_both_complete_reports(self):
+        with tempfile.TemporaryDirectory() as directory:
+            inventory = repo_inventory.build_inventory(Path(directory))
+
+        def outputs(json_rows, markdown_rows):
+            def report(rows):
+                entries = [{"path": path, "evidence": evidence} for path, evidence in rows]
+                return {**inventory, "entry_candidates": entries}
+
+            return (
+                repo_inventory.render_json(report(json_rows)),
+                repo_inventory.render_markdown(report(markdown_rows)),
+            )
+
+        first = ("main.js", "common JavaScript entry filename")
+        second = ("odd|`name`\nmain.ts", "a \\ [reason]")
+        expected = [first, second]
+        good = outputs(expected, expected)
+        assert_entry_candidates(self, good, expected)
+        self.assertIn("| odd\\|\\`name\\` main.ts | a \\\\ \\[reason\\] |", good[1].splitlines())
+        assert_entry_candidates(self, outputs([], []), [])
+
+        for label, rows in (
+            ("duplicate", [first, first, second]),
+            ("missing", [first]),
+            ("empty", []),
+            ("reordered", [second, first]),
+            ("incorrect evidence", [first, (second[0], "another reason")]),
+        ):
+            for report, differing in (
+                ("json", outputs(rows, expected)),
+                ("markdown", outputs(expected, rows)),
+            ):
+                with self.subTest(rows=label, report=report):
+                    with self.assertRaises(AssertionError):
+                        assert_entry_candidates(self, differing, expected)
+
+        for report, differing in (
+            ("json", outputs([first], [])),
+            ("markdown", outputs([], [first])),
+        ):
+            with self.subTest(rows="unexpected", report=report):
+                with self.assertRaises(AssertionError):
+                    assert_entry_candidates(self, differing, [])
 
     def test_documentation_filename_prefix_alone_is_not_evidence(self):
         source = {
@@ -1049,6 +1122,43 @@ class RepositoryInventoryTests(unittest.TestCase):
                 self.assertNotIn(f"| {path} | manifest |", markdown)
                 self.assertNotIn(f"| {path} | lockfile |", markdown)
 
+    def test_leiningen_project_clj_manifests_in_json_and_markdown(self):
+        fixtures = [
+            ("project.clj", 12),
+            ("lib/PROJECT.CLJ", 12),
+            ("apps/worker/project.clj", 12),
+            ("deps.edn", 12),
+            ("lib/DEPS.EDN", 12),
+            ("src/core.clj", 12),
+            ("project.clj.bak", 12),
+            ("myproject.clj", 12),
+            ("apps/worker/project.clj~", 12),
+            ("vendor/project.clj", 12),
+            ("node_modules/demo/project.clj", 12),
+        ]
+        rendered_json, markdown = assert_inventory_order_independent(self, fixtures)
+        inventory = json.loads(rendered_json)
+        self.assertEqual(
+            {item["path"]: item["ecosystem"] for item in inventory["manifests"]},
+            {
+                "project.clj": "Clojure",
+                "lib/PROJECT.CLJ": "Clojure",
+                "apps/worker/project.clj": "Clojure",
+                "deps.edn": "Clojure",
+                "lib/DEPS.EDN": "Clojure",
+            },
+        )
+        self.assertEqual(inventory["lockfiles"], [])
+        clojure = next(
+            row for row in inventory["language_distribution"] if row["language"] == "Clojure"
+        )
+        self.assertEqual(clojure["files"], 5)
+        for path in ("project.clj", "lib/PROJECT.CLJ", "apps/worker/project.clj"):
+            self.assertIn(f"| {path} | manifest | Clojure |", markdown)
+        for path in ("project.clj.bak", "myproject.clj", "apps/worker/project.clj~", "vendor/project.clj", "node_modules/demo/project.clj"):
+            self.assertNotIn(f"| {path} | manifest |", markdown)
+            self.assertNotIn(f"| {path} | lockfile |", markdown)
+
     def test_named_cabal_manifests_in_json_and_markdown(self):
         paths = [
             "demo.cabal", "lib/Utils.CABAL", "stack.yaml.lock", "src/Main.hs",
@@ -1120,6 +1230,33 @@ class RepositoryInventoryTests(unittest.TestCase):
             for path in lookalikes:
                 self.assertNotIn(f"| {path} | manifest |", markdown)
                 self.assertNotIn(f"| {path} | lockfile |", markdown)
+
+    def test_gradle_caches_are_pruned_without_hiding_project_files(self):
+        project = [
+            ("build.gradle", 10),
+            ("app/settings.gradle.kts", 20),
+            ("gradle/libs.versions.toml", 30),
+            ("gradle/wrapper/gradle-wrapper.properties", 40),
+            ("gradle/wrapper/gradle-wrapper.jar", 50),
+            (".gradle-notes/main.py", 60),
+            ("app/src/Main.java", 70),
+        ]
+        cache = [
+            (".gradle/Main.java", 100),
+            (".gradle/build.gradle", 100),
+            ("app/.gradle/main.py", 100),
+            ("app/.gradle/gradle.lockfile", 100),
+        ]
+        baseline = json.loads(assert_inventory_order_independent(self, project)[0])
+        inventory = json.loads(assert_inventory_order_independent(self, project + cache)[0])
+
+        self.assertEqual(inventory["summary"]["files_scanned"], len(project))
+        self.assertEqual(inventory["ignored_directories"], [".gradle", "app/.gradle"])
+        self.assertEqual(inventory["summary"]["ignored_directories"], 2)
+        for field in ("top_level_structure", "language_distribution", "manifests",
+                      "lockfiles", "entry_candidates"):
+            with self.subTest(field=field):
+                self.assertEqual(inventory[field], baseline[field])
 
     def test_gradle_settings_manifests_in_json_and_markdown(self):
         manifests = [
@@ -1720,6 +1857,75 @@ class RepositoryInventoryTests(unittest.TestCase):
             for path in excluded:
                 self.assertNotIn(path, section)
 
+    def test_conda_lock_yml_is_conda_lockfile_evidence(self):
+        files = [
+            ("conda-lock.yml", 10),
+            ("env/CONDA-LOCK.YML", 20),
+            ("services/api/Conda-Lock.yml", 30),
+            ("environment.yml", 40),
+            ("pyproject.toml", 50),
+            ("conda-lock.yml.bak", 60),
+            ("conda-lock.yaml", 70),
+            ("my-conda-lock.yml", 80),
+            ("conda-lock.yml.example", 90),
+            (".conda-lock.yml", 100),
+            ("node_modules/conda-lock.yml", 110),
+            ("vendor/conda-lock.yml", 120),
+        ]
+        rendered_json, markdown = assert_inventory_order_independent(self, files)
+        data = json.loads(rendered_json)
+        self.assertEqual(data["summary"]["files_scanned"], 10)
+        self.assertEqual(data["ignored_directories"], ["node_modules", "vendor"])
+        self.assertEqual(
+            {item["path"]: item["ecosystem"] for item in data["manifests"]},
+            {"environment.yml": "Python", "pyproject.toml": "Python"},
+        )
+        self.assertEqual(
+            {item["path"]: item["ecosystem"] for item in data["lockfiles"]},
+            {
+                "conda-lock.yml": "Conda",
+                "env/CONDA-LOCK.YML": "Conda",
+                "services/api/Conda-Lock.yml": "Conda",
+            },
+        )
+        self.assertEqual(
+            [item["path"] for item in data["lockfiles"]],
+            [
+                "conda-lock.yml",
+                "env/CONDA-LOCK.YML",
+                "services/api/Conda-Lock.yml",
+            ],
+        )
+        self.assertEqual(
+            {item["language"]: item["files"] for item in data["language_distribution"]},
+            {"YAML": 7, "TOML": 1},
+        )
+        section = markdown.split("## Manifests and lockfiles\n", 1)[1]
+        section = section.split("\n## Entry candidates", 1)[0]
+        table_lines = [line for line in section.splitlines() if line.startswith("|")]
+        self.assertEqual(
+            table_lines,
+            [
+                "| Path | Kind | Ecosystem |",
+                "| --- | --- | --- |",
+                "| environment.yml | manifest | Python |",
+                "| pyproject.toml | manifest | Python |",
+                "| conda-lock.yml | lockfile | Conda |",
+                "| env/CONDA-LOCK.YML | lockfile | Conda |",
+                "| services/api/Conda-Lock.yml | lockfile | Conda |",
+            ],
+        )
+        for path in (
+            "conda-lock.yml.bak",
+            "conda-lock.yaml",
+            "my-conda-lock.yml",
+            "conda-lock.yml.example",
+            ".conda-lock.yml",
+            "node_modules/conda-lock.yml",
+            "vendor/conda-lock.yml",
+        ):
+            self.assertNotIn(path, section)
+
     def test_stack_lockfiles_are_exact_dependency_evidence(self):
         lockfiles = {
             "apps/service/stack.yaml.lock": "Haskell Stack",
@@ -1927,6 +2133,116 @@ class RepositoryInventoryTests(unittest.TestCase):
                 for path in ordinary:
                     self.assertNotIn(path, section)
                 self.assertIn(".circleci/README.md", evidence_paths(inventory, "documentation"))
+
+    def test_only_root_travis_yml_is_ci_evidence(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            for path in (
+                ".travis.yml",
+                "examples/.travis.yml",
+                ".travis.yml.bak",
+                "travis.yml",
+                ".travis.yaml",
+                "infra/.travis.yml",
+                "vendor/.travis.yml",
+            ):
+                write_file(root, path)
+
+            inventory = repo_inventory.build_inventory(root)
+
+        data = json.loads(repo_inventory.render_json(inventory))
+        self.assertIn("vendor", data["ignored_directories"])
+        expected = [
+            (".travis.yml", "ci", "Travis CI configuration filename"),
+            ("infra", "deployment", "infrastructure or deployment directory name"),
+            ("infra/.travis.yml", "deployment", "configuration under infrastructure directory"),
+        ]
+        self.assertEqual(
+            [(item["path"], item["category"], item["evidence"]) for item in data["deployment_and_ci"]],
+            expected,
+        )
+        markdown = repo_inventory.render_markdown(inventory)
+        section = markdown.split("## Deployment and CI\n", 1)[1].split("\n## Tests", 1)[0]
+        self.assertEqual(
+            section.strip().splitlines()[2:],
+            [f"| {path} | {category} | {evidence} |" for path, category, evidence in expected],
+        )
+
+    def test_travis_root_filename_is_case_sensitive(self):
+        for name in (".Travis.yml", ".travis.YML"):
+            with self.subTest(name=name), tempfile.TemporaryDirectory() as directory:
+                root = Path(directory)
+                write_file(root, name)
+                self.assertEqual(repo_inventory.build_inventory(root)["deployment_and_ci"], [])
+
+    def test_cirrus_ci_configuration_only_at_root(self):
+        files = [
+            (".cirrus.yml", 1), (".github/workflows/.cirrus.yml", 2),
+            ("infra/.cirrus.yml", 3), ("docs/.cirrus.yml", 4),
+            ("cirrus.yml", 5), (".cirrus.yml.bak", 6), (".cirrus.yaml", 7),
+            ("node_modules/.cirrus.yml", 99),
+        ]
+        rendered_json, markdown = assert_inventory_order_independent(self, files)
+        data = json.loads(rendered_json)
+        expected = [
+            (".cirrus.yml", "ci", "Cirrus CI configuration"),
+            (".github/workflows/.cirrus.yml", "ci", "GitHub Actions workflow"),
+            ("infra", "deployment", "infrastructure or deployment directory name"),
+            ("infra/.cirrus.yml", "deployment", "configuration under infrastructure directory"),
+        ]
+        self.assertEqual(data["deployment_and_ci"], [
+            {"path": path, "category": category, "evidence": evidence}
+            for path, category, evidence in expected
+        ])
+        section = markdown.split("## Deployment and CI\n", 1)[1].split("\n## ", 1)[0]
+        self.assertEqual(section.strip().splitlines(), [
+            "| Path | Category | Evidence |",
+            "| --- | --- | --- |",
+            *(f"| {path} | {category} | {evidence} |" for path, category, evidence in expected),
+        ])
+        self.assertEqual(data["language_distribution"], [
+            {"language": "YAML", "files": 6, "bytes": 22, "share_percent": 100.0},
+        ])
+        self.assertIn("| YAML | 6 | 22 | 100.0% |", markdown)
+
+    def test_only_root_woodpecker_files_are_ci_evidence(self):
+        paths = (
+            ".woodpecker.yml", ".woodpecker.yaml",
+            "examples/.woodpecker.yml", "examples/.woodpecker.yaml",
+            "woodpecker.yml", "woodpecker.yaml",
+            ".woodpecker.yml.bak", ".woodpecker.yaml.bak",
+            "node_modules/pkg/.woodpecker.yml", "vendor/.woodpecker.yaml",
+            ".github/workflows/check.yml", "infra/main.tf",
+        )
+        expected_rows = [
+            (".github/workflows/check.yml", "ci", "GitHub Actions workflow"),
+            (".woodpecker.yaml", "ci", "Woodpecker CI configuration"),
+            (".woodpecker.yml", "ci", "Woodpecker CI configuration"),
+            ("infra", "deployment", "infrastructure or deployment directory name"),
+            ("infra/main.tf", "deployment", "Terraform configuration"),
+        ]
+        for order in (paths, paths[::-1]):
+            with self.subTest(first=order[0]), tempfile.TemporaryDirectory() as directory:
+                root = Path(directory)
+                for path in order:
+                    write_file(root, path, "x")
+
+                inventory = repo_inventory.build_inventory(root)
+                data = json.loads(repo_inventory.render_json(inventory))
+                self.assertEqual(data["language_distribution"], [
+                    {"language": "YAML", "files": 7, "bytes": 7, "share_percent": 87.5},
+                    {"language": "Terraform", "files": 1, "bytes": 1, "share_percent": 12.5},
+                ])
+                self.assertEqual(data["deployment_and_ci"], [
+                    {"path": path, "category": category, "evidence": evidence}
+                    for path, category, evidence in expected_rows
+                ])
+                markdown = repo_inventory.render_markdown(inventory)
+                section = markdown.split("## Deployment and CI\n", 1)[1].split("\n## Tests", 1)[0]
+                self.assertEqual(section.strip().splitlines(), [
+                    "| Path | Category | Evidence |", "| --- | --- | --- |",
+                    *(f"| {path} | {category} | {evidence} |" for path, category, evidence in expected_rows),
+                ])
 
     def test_buildkite_default_pipeline_paths_are_ci_evidence(self):
         default_paths = {
@@ -2362,6 +2678,34 @@ class RepositoryInventoryTests(unittest.TestCase):
         self.assertIn("| Python | 1 | 200 | 10.0% |", markdown)
         self.assertIn("| TypeScript | 1 | 40 | 10.0% |", markdown)
 
+    def test_language_distribution_counts_plantuml_sources(self):
+        files = [
+            ("overview.pu", 11),
+            ("docs/flows/login.PUML", 19),
+            ("docs/notes.puml.md", 7),
+            (".pu", 5),
+            ("docs/.puml", 5),
+            ("overview.pu.bak", 5),
+            ("docs/login.puml.png", 5),
+            ("node_modules/pkg/ignored.puml", 5),
+            (".git/ignored.pu", 5),
+        ]
+        rendered_json, markdown = assert_inventory_order_independent(self, files)
+        self.assertEqual(
+            json.loads(rendered_json)["language_distribution"],
+            [
+                {"language": "PlantUML", "files": 2, "bytes": 30, "share_percent": 66.7},
+                {"language": "Markdown", "files": 1, "bytes": 7, "share_percent": 33.3},
+            ],
+        )
+        section = markdown.split("## Language distribution\n", 1)[1].split("\n## ", 1)[0]
+        self.assertEqual([line for line in section.splitlines() if line.startswith("|")], [
+            "| Language | Files | Bytes | Share of recognized files |",
+            "| --- | --- | --- | --- |",
+            "| PlantUML | 2 | 30 | 66.7% |",
+            "| Markdown | 1 | 7 | 33.3% |",
+        ])
+
     def test_language_distribution_counts_julia_files(self):
         with tempfile.TemporaryDirectory() as temporary_directory:
             root = Path(temporary_directory)
@@ -2656,6 +3000,190 @@ class RepositoryInventoryTests(unittest.TestCase):
             self.assertEqual(report, repo_inventory.render_json(repeated))
             self.assertEqual(markdown, repo_inventory.render_markdown(repeated))
 
+    def test_language_distribution_counts_haml_templates(self):
+        files = [
+            ("index.haml", 2),
+            ("views/Card.HAML", 4),
+            ("show.html.haml", 9),
+            ("page.html", 11),
+            ("index.erb", 13),
+            (".haml", 5),
+            ("index.haml.bak", 7),
+            ("views/Card.HAML.example", 3),
+            ("vendor/pkg/demo.haml", 60),
+            ("node_modules/pkg/demo.HAML", 30),
+        ]
+        rendered_json, markdown = assert_inventory_order_independent(self, files)
+        data = json.loads(rendered_json)
+        self.assertEqual(data["summary"]["files_scanned"], 8)
+        self.assertEqual(data["language_distribution"], [
+            {"language": "Haml", "files": 3, "bytes": 15, "share_percent": 60.0},
+            {"language": "ERB", "files": 1, "bytes": 13, "share_percent": 20.0},
+            {"language": "HTML", "files": 1, "bytes": 11, "share_percent": 20.0},
+        ])
+        section = markdown.split("## Language distribution\n", 1)[1].split("\n## ", 1)[0]
+        self.assertEqual([line for line in section.splitlines() if line.startswith("|")], [
+            "| Language | Files | Bytes | Share of recognized files |",
+            "| --- | --- | --- | --- |",
+            "| Haml | 3 | 15 | 60.0% |",
+            "| ERB | 1 | 13 | 20.0% |",
+            "| HTML | 1 | 11 | 20.0% |",
+        ])
+
+    def test_language_distribution_counts_named_odin_files(self):
+        files = [
+            ("app.odin", 3),
+            ("src/lib.ODIN", 7),
+            ("app.py", 5),
+            ("run.sh", 4),
+            (".odin", 3),
+            ("app.odin.bak", 5),
+            ("vendor/generated.odin", 29),
+            ("node_modules/pkg/demo.ODIN", 31),
+        ]
+        rendered_json, markdown = assert_inventory_order_independent(self, files)
+        data = json.loads(rendered_json)
+        self.assertEqual(data["summary"]["files_scanned"], 6)
+        self.assertEqual(data["ignored_directories"], ["node_modules", "vendor"])
+        self.assertEqual(data["language_distribution"], [
+            {"language": "Odin", "files": 2, "bytes": 10, "share_percent": 50.0},
+            {"language": "Python", "files": 1, "bytes": 5, "share_percent": 25.0},
+            {"language": "Shell", "files": 1, "bytes": 4, "share_percent": 25.0},
+        ])
+        section = markdown.split("## Language distribution\n", 1)[1].split("\n## ", 1)[0]
+        self.assertEqual([line for line in section.splitlines() if line.startswith("|")], [
+            "| Language | Files | Bytes | Share of recognized files |",
+            "| --- | --- | --- | --- |",
+            "| Odin | 2 | 10 | 50.0% |",
+            "| Python | 1 | 5 | 25.0% |",
+            "| Shell | 1 | 4 | 25.0% |",
+        ])
+
+    def test_language_distribution_counts_named_typst_files(self):
+        files = [
+            ("paper.typ", 11),
+            ("chapters/Intro.TYP", 7),
+            ("app.py", 13),
+            (".typ", 3),
+            ("notes.typ.bak", 5),
+            ("vendor/generated.typ", 29),
+            ("node_modules/pkg/demo.TYP", 31),
+        ]
+        rendered_json, markdown = assert_inventory_order_independent(self, files)
+        data = json.loads(rendered_json)
+        self.assertEqual(data["summary"]["files_scanned"], 5)
+        self.assertEqual(data["ignored_directories"], ["node_modules", "vendor"])
+        self.assertEqual(data["language_distribution"], [
+            {"language": "Typst", "files": 2, "bytes": 18, "share_percent": 66.7},
+            {"language": "Python", "files": 1, "bytes": 13, "share_percent": 33.3},
+        ])
+        section = markdown.split("## Language distribution\n", 1)[1].split("\n## ", 1)[0]
+        self.assertEqual([line for line in section.splitlines() if line.startswith("|")], [
+            "| Language | Files | Bytes | Share of recognized files |",
+            "| --- | --- | --- | --- |",
+            "| Typst | 2 | 18 | 66.7% |",
+            "| Python | 1 | 13 | 33.3% |",
+        ])
+
+    def test_language_distribution_counts_named_lean_files(self):
+        files = [
+            ("Main.lean", 11),
+            ("src/Defs.LEAN", 7),
+            ("lib/Data.LeAn", 9),
+            ("app.py", 13),
+            ("run.sh", 5),
+            (".lean", 3),
+            ("src/.lean", 4),
+            ("Main.lean~", 5),
+            ("Main.lean.bak", 6),
+            ("src/Defs.LEAN.example", 8),
+            (".git/ignored.lean", 17),
+            ("vendor/generated.lean", 29),
+            ("node_modules/pkg/demo.LEAN", 31),
+        ]
+        rendered_json, markdown = assert_inventory_order_independent(self, files)
+        data = json.loads(rendered_json)
+        self.assertEqual(data["summary"]["files_scanned"], 10)
+        self.assertEqual(data["ignored_directories"], [".git", "node_modules", "vendor"])
+        self.assertEqual(data["language_distribution"], [
+            {"language": "Lean", "files": 3, "bytes": 27, "share_percent": 60.0},
+            {"language": "Python", "files": 1, "bytes": 13, "share_percent": 20.0},
+            {"language": "Shell", "files": 1, "bytes": 5, "share_percent": 20.0},
+        ])
+        section = markdown.split("## Language distribution\n", 1)[1].split("\n## ", 1)[0]
+        self.assertEqual([line for line in section.splitlines() if line.startswith("|")], [
+            "| Language | Files | Bytes | Share of recognized files |",
+            "| --- | --- | --- | --- |",
+            "| Lean | 3 | 27 | 60.0% |",
+            "| Python | 1 | 13 | 20.0% |",
+            "| Shell | 1 | 5 | 20.0% |",
+        ])
+
+    def test_language_distribution_counts_json_lines_files(self):
+        files = [
+            ("logs/events.jsonl", 11),
+            ("data/export.NDJSON", 7),
+            ("data/samples.JsonL", 9),
+            ("config.json", 5),
+            ("config.jsonc", 4),
+            ("deno.jsonc", 3),
+            (".jsonl", 3),
+            (".ndjson", 3),
+            ("events.jsonl.bak", 5),
+            ("events.jsonl.gz", 5),
+            ("vendor/generated.jsonl", 29),
+            ("node_modules/pkg/demo.NDJSON", 31),
+        ]
+        rendered_json, markdown = assert_inventory_order_independent(self, files)
+        data = json.loads(rendered_json)
+        self.assertEqual(data["summary"]["files_scanned"], 10)
+        self.assertEqual(data["ignored_directories"], ["node_modules", "vendor"])
+        self.assertEqual(data["language_distribution"], [
+            {"language": "JSON Lines", "files": 3, "bytes": 27, "share_percent": 50.0},
+            {"language": "JSONC", "files": 2, "bytes": 7, "share_percent": 33.3},
+            {"language": "JSON", "files": 1, "bytes": 5, "share_percent": 16.7},
+        ])
+        # JSON/JSONC counts stay, and deno.jsonc is still a Deno manifest.
+        self.assertEqual(data["manifests"], [{"path": "deno.jsonc", "ecosystem": "Deno"}])
+        section = markdown.split("## Language distribution\n", 1)[1].split("\n## ", 1)[0]
+        self.assertEqual([line for line in section.splitlines() if line.startswith("|")], [
+            "| Language | Files | Bytes | Share of recognized files |",
+            "| --- | --- | --- | --- |",
+            "| JSON Lines | 3 | 27 | 50.0% |",
+            "| JSONC | 2 | 7 | 33.3% |",
+            "| JSON | 1 | 5 | 16.7% |",
+        ])
+
+    def test_language_distribution_counts_justfile_recipes(self):
+        files = [
+            ("Justfile", 2),
+            ("tools/JUSTFILE", 5),
+            ("ci/.justfile", 11),
+            ("Makefile", 13),
+            ("run.sh", 7),
+            ("Justfile.bak", 17),
+            ("test.justfile", 19),
+            ("justfile-example", 23),
+            ("vendor/justfile", 60),
+            ("node_modules/justfile", 30),
+        ]
+        rendered_json, markdown = assert_inventory_order_independent(self, files)
+        data = json.loads(rendered_json)
+        self.assertEqual(data["summary"]["files_scanned"], 8)
+        self.assertEqual(data["language_distribution"], [
+            {"language": "Just", "files": 3, "bytes": 18, "share_percent": 60.0},
+            {"language": "Makefile", "files": 1, "bytes": 13, "share_percent": 20.0},
+            {"language": "Shell", "files": 1, "bytes": 7, "share_percent": 20.0},
+        ])
+        section = markdown.split("## Language distribution\n", 1)[1].split("\n## ", 1)[0]
+        self.assertEqual([line for line in section.splitlines() if line.startswith("|")], [
+            "| Language | Files | Bytes | Share of recognized files |",
+            "| --- | --- | --- | --- |",
+            "| Just | 3 | 18 | 60.0% |",
+            "| Makefile | 1 | 13 | 20.0% |",
+            "| Shell | 1 | 7 | 20.0% |",
+        ])
+
     def test_language_distribution_counts_erlang_modules_and_headers(self):
         with tempfile.TemporaryDirectory() as temporary_directory:
             root = Path(temporary_directory)
@@ -2813,6 +3341,29 @@ class RepositoryInventoryTests(unittest.TestCase):
                     f"| {row['language']} | {row['files']} | {row['bytes']} | {row['share_percent']}% |",
                     markdown,
                 )
+
+    def test_language_distribution_counts_named_groovy_aliases(self):
+        files = [
+            ("job.gvy", 2), ("src/Tasks.GY", 3), ("tools/shell.GSH", 5),
+            ("script.groovy", 7), ("build.gradle", 11), ("app.py", 13),
+            (".gvy", 17), (".gy", 19), (".gsh", 23),
+            ("job.gvy.bak", 29), ("src/Tasks.gy.example", 31), ("shell.gsh~", 37),
+            ("vendor/copy.gvy", 41), ("node_modules/copy.gsh", 43),
+        ]
+        rendered_json, markdown = assert_inventory_order_independent(self, files)
+        data = json.loads(rendered_json)
+        self.assertEqual(data["language_distribution"], [
+            {"language": "Groovy", "files": 5, "bytes": 28, "share_percent": 83.3},
+            {"language": "Python", "files": 1, "bytes": 13, "share_percent": 16.7},
+        ])
+        self.assertEqual(data["manifests"], [{"path": "build.gradle", "ecosystem": "Gradle"}])
+        section = markdown.split("## Language distribution\n", 1)[1].split("\n## ", 1)[0]
+        self.assertEqual([line for line in section.splitlines() if line.startswith("|")], [
+            "| Language | Files | Bytes | Share of recognized files |",
+            "| --- | --- | --- | --- |",
+            "| Groovy | 5 | 28 | 83.3% |",
+            "| Python | 1 | 13 | 16.7% |",
+        ])
 
     def test_language_distribution_counts_jsonc_separately_from_json(self):
         files = [
@@ -4924,6 +5475,50 @@ print(json.dumps({
             self.assertEqual(markdown, repo_inventory.render_markdown(repeated))
 
 
+    def test_dune_project_manifests_in_json_and_markdown(self):
+        files = [
+            ('dune-project', 10),
+            ('packages/example/dune-project', 10),
+            ('lib/Dune-Project', 10),
+            ('pyproject.toml', 10),
+            ('dune', 10),
+            ('dune-project.bak', 10),
+            ('my-dune-project', 10),
+            ('vendor/demo/dune-project', 10),
+            ('node_modules/dune-project', 10),
+        ]
+        rendered_json, markdown = assert_inventory_order_independent(self, files)
+        data = json.loads(rendered_json)
+        expected = [
+            {'path': 'dune-project', 'ecosystem': 'Dune'},
+            {'path': 'lib/Dune-Project', 'ecosystem': 'Dune'},
+            {'path': 'packages/example/dune-project', 'ecosystem': 'Dune'},
+            {'path': 'pyproject.toml', 'ecosystem': 'Python'},
+        ]
+        self.assertEqual(data['manifests'], expected)
+        self.assertEqual(data['lockfiles'], [])
+        self.assertEqual(data['language_distribution'], [{'language': 'TOML', 'files': 1, 'bytes': 10, 'share_percent': 100.0}])
+        section = markdown.split('## Manifests and lockfiles', 1)[1].split('## Entry candidates', 1)[0]
+        self.assertEqual([line for line in section.splitlines() if line.startswith('|')], ['| Path | Kind | Ecosystem |', '| --- | --- | --- |'] + [f"| {item['path']} | manifest | {item['ecosystem']} |" for item in expected])
+    def test_nimble_manifests_and_lockfiles(self):
+        files = [
+            ("demo.nimble", 10),
+            ("packages/library/library.NIMBLE", 10),
+            ("nimble.lock", 10),
+            ("packages/library/nimble.lock", 10),
+            ("pyproject.toml", 10),
+            (".nimble", 10),
+            ("demo.nimble.bak", 10),
+            ("nimble.lock.bak", 10),
+            ("vendor/x.nimble", 10),
+            ("node_modules/nimble.lock", 10),
+        ]
+        rendered_json, markdown = assert_inventory_order_independent(self, files)
+        data = json.loads(rendered_json)
+        self.assertEqual(data["manifests"], [{"path": "demo.nimble", "ecosystem": "Nimble"}, {"path": "packages/library/library.NIMBLE", "ecosystem": "Nimble"}, {"path": "pyproject.toml", "ecosystem": "Python"}])
+        self.assertEqual(data["lockfiles"], [{"path": "nimble.lock", "ecosystem": "Nimble"}, {"path": "packages/library/nimble.lock", "ecosystem": "Nimble"}])
+        section = markdown.split("## Manifests and lockfiles", 1)[1].split("## Entry candidates", 1)[0]
+        self.assertEqual([line for line in section.splitlines() if line.startswith("|")], ["| Path | Kind | Ecosystem |", "| --- | --- | --- |", "| demo.nimble | manifest | Nimble |", "| packages/library/library.NIMBLE | manifest | Nimble |", "| pyproject.toml | manifest | Python |", "| nimble.lock | lockfile | Nimble |", "| packages/library/nimble.lock | lockfile | Nimble |"])
     def test_elm_json_manifests_are_dependency_evidence(self):
         with tempfile.TemporaryDirectory() as temporary_directory:
             root = Path(temporary_directory)
@@ -5455,6 +6050,91 @@ class InventoryBoundaryTests(unittest.TestCase):
         for path in backups:
             self.assertNotIn(f"| {path} | file |", tests_section)
 
+    def test_editor_swap_and_tilde_backups_are_not_test_filename_evidence(self):
+        files = [
+            ("src/.cart.test.ts.swp", 11),
+            ("api/.user.spec.js.swo", 13),
+            ("src/test_auth.py~", 17),
+            ("src/.extra.test.TS.SWP", 19),
+            ("src/test_misc.py.SWO", 23),
+            ("src/cart.test.ts", 29),
+            ("api/user.spec.js", 31),
+            ("src/test_auth.py", 37),
+            ("pytest.ini", 41),
+            ("tests/readme.py", 43),
+            ("tests/test_current.py~", 47),
+            ("src/test_swo_valid.swo.ts", 53),
+        ]
+        rendered_json, markdown = assert_inventory_order_independent(self, files)
+        data = json.loads(rendered_json)
+        pattern = "test filename pattern"
+        expected_tests = [
+            ("api/user.spec.js", "file", pattern),
+            ("pytest.ini", "file", "test framework configuration"),
+            ("src/cart.test.ts", "file", pattern),
+            ("src/test_auth.py", "file", pattern),
+            ("src/test_swo_valid.swo.ts", "file", pattern),
+            ("tests", "directory", "test directory name"),
+            ("tests/readme.py", "file", "file under test directory"),
+            # Existing test-directory evidence is intentionally unchanged.
+            ("tests/test_current.py~", "file", "file under test directory"),
+        ]
+        self.assertEqual(
+            data["tests"],
+            [
+                {"path": path, "type": kind, "evidence": reason}
+                for path, kind, reason in expected_tests
+            ],
+        )
+        tests_section = markdown.split("## Tests\n", 1)[1].split("\n## ", 1)[0]
+        self.assertEqual(
+            tests_section.strip().splitlines(),
+            ["| Path | Type | Evidence |", "| --- | --- | --- |"]
+            + [f"| {path} | {kind} | {reason} |" for path, kind, reason in expected_tests],
+        )
+
+        # Backups remain part of the file scan, but are not recognized languages.
+        self.assertEqual(
+            data["summary"],
+            {
+                "files_scanned": 12,
+                "directories_scanned": 3,
+                "ignored_directories": 0,
+                "unreadable_directories": 0,
+                "complete": True,
+            },
+        )
+        self.assertEqual(
+            data["top_level_structure"],
+            [
+                {"path": "api", "type": "directory", "files": 2, "bytes": 44},
+                {"path": "pytest.ini", "type": "file", "files": 1, "bytes": 41},
+                {"path": "src", "type": "directory", "files": 7, "bytes": 189},
+                {"path": "tests", "type": "directory", "files": 2, "bytes": 90},
+            ],
+        )
+        self.assertEqual(
+            data["language_distribution"],
+            [
+                {"language": "TypeScript", "files": 2, "bytes": 82, "share_percent": 40.0},
+                {"language": "Python", "files": 2, "bytes": 80, "share_percent": 40.0},
+                {"language": "JavaScript", "files": 1, "bytes": 31, "share_percent": 20.0},
+            ],
+        )
+        self.assertIn("- Files scanned: 12", markdown)
+        self.assertIn("- Directories scanned: 3", markdown)
+        languages_section = markdown.split("## Language distribution\n", 1)[1].split("\n## ", 1)[0]
+        self.assertEqual(
+            [line for line in languages_section.splitlines() if line.startswith("|")],
+            [
+                "| Language | Files | Bytes | Share of recognized files |",
+                "| --- | --- | --- | --- |",
+                "| TypeScript | 2 | 82 | 40.0% |",
+                "| Python | 2 | 80 | 40.0% |",
+                "| JavaScript | 1 | 31 | 20.0% |",
+            ],
+        )
+
     def test_karma_config_files_are_explicit_test_framework_configuration(self):
         config = "test framework configuration"
         under_tests = "file under test directory"
@@ -5558,6 +6238,186 @@ class InventoryBoundaryTests(unittest.TestCase):
         ]
         self.assertEqual(by_language["PHP"]["files"], len(counted_php))
         self.assertEqual(by_language["PHP"]["bytes"], 16 * len(counted_php))
+
+    def test_named_mlir_files_in_language_distribution(self):
+        files = [
+            ("module.mlir", 10),
+            ("src/passes/lower.MLIR", 20),
+            ("driver.py", 90),
+            (".mlir", 5),
+            ("src/module.mlirbc", 6),
+            ("module.mlir.bak", 7),
+            ("node_modules/pkg/dep.mlir", 8),
+            (".git/cache.mlir", 9),
+        ]
+        rendered_json, markdown = assert_inventory_order_independent(self, files)
+        self.assertEqual(
+            json.loads(rendered_json)["language_distribution"],
+            [
+                {"language": "MLIR", "files": 2, "bytes": 30, "share_percent": 66.7},
+                {"language": "Python", "files": 1, "bytes": 90, "share_percent": 33.3},
+            ],
+        )
+        section = markdown.split("## Language distribution\n", 1)[1].split("\n## ", 1)[0]
+        self.assertEqual(
+            [line for line in section.splitlines() if line.startswith("|")],
+            [
+                "| Language | Files | Bytes | Share of recognized files |",
+                "| --- | --- | --- | --- |",
+                "| MLIR | 2 | 30 | 66.7% |",
+                "| Python | 1 | 90 | 33.3% |",
+            ],
+        )
+
+    def test_named_emacs_lisp_source_files_in_language_distribution(self):
+        files = [
+            ("init.el", 10),
+            ("lisp/mode.el", 20),
+            ("LISP/UPPER.EL", 30),
+            ("app.py", 40),
+            (".el", 5),
+            ("lisp/mode.elc", 12),
+            ("lisp/mode.eln", 14),
+            ("lisp/mode.el~", 8),
+            ("lisp/mode.el.bak", 9),
+            ("node_modules/pkg/dep.el", 11),
+            (".git/hooks/check.el", 13),
+        ]
+        rendered_json, markdown = assert_inventory_order_independent(self, files)
+        data = json.loads(rendered_json)
+        self.assertEqual(
+            data["language_distribution"],
+            [
+                {"language": "Emacs Lisp", "files": 3, "bytes": 60, "share_percent": 75.0},
+                {"language": "Python", "files": 1, "bytes": 40, "share_percent": 25.0},
+            ],
+        )
+        section = markdown.split("## Language distribution\n", 1)[1].split("\n## ", 1)[0]
+        self.assertEqual(
+            [line for line in section.splitlines() if line.startswith("|")],
+            [
+                "| Language | Files | Bytes | Share of recognized files |",
+                "| --- | --- | --- | --- |",
+                "| Emacs Lisp | 3 | 60 | 75.0% |",
+                "| Python | 1 | 40 | 25.0% |",
+            ],
+        )
+
+    def test_docusaurus_generated_directories_are_excluded(self):
+        baseline_files = [
+            ("docusaurus.config.js", 20),
+            ("website/docusaurus.config.ts", 30),
+            ("docs/intro.md", 40),
+            (".docusaurus-notes/note.md", 10),
+            ("src/main.js", 50),
+        ]
+        with_generated = baseline_files + [
+            (".docusaurus/routes.js", 200),
+            (".docusaurus/globalData.json", 300),
+            ("website/.docusaurus/routes.js", 400),
+            ("website/.docusaurus/globalData.json", 500),
+        ]
+        base_json, _ = assert_inventory_order_independent(self, baseline_files)
+        generated_json, _ = assert_inventory_order_independent(self, with_generated)
+        base_data = json.loads(base_json)
+        generated_data = json.loads(generated_json)
+
+        self.assertEqual(
+            generated_data["ignored_directories"],
+            [".docusaurus", "website/.docusaurus"],
+        )
+        self.assertEqual(
+            base_data["summary"],
+            {
+                "files_scanned": 5,
+                "directories_scanned": 4,
+                "ignored_directories": 0,
+                "unreadable_directories": 0,
+                "complete": True,
+            },
+        )
+        self.assertEqual(
+            generated_data["summary"],
+            {**base_data["summary"], "ignored_directories": 2},
+        )
+        self.assertEqual(
+            generated_data["language_distribution"],
+            [
+                {"language": "JavaScript", "files": 2, "bytes": 70, "share_percent": 40.0},
+                {"language": "Markdown", "files": 2, "bytes": 50, "share_percent": 40.0},
+                {"language": "TypeScript", "files": 1, "bytes": 30, "share_percent": 20.0},
+            ],
+        )
+        for key in ("language_distribution", "documentation", "entry_candidates"):
+            self.assertEqual(generated_data[key], base_data[key], key)
+        self.assertTrue(
+            {
+                "docusaurus.config.js",
+                "website/docusaurus.config.ts",
+                "docs/intro.md",
+                ".docusaurus-notes/note.md",
+            }.issubset(evidence_paths(generated_data, "documentation"))
+        )
+        self.assertEqual(
+            evidence_paths(generated_data, "entry_candidates"), {"src/main.js"}
+        )
+
+    def test_svelte_kit_generated_directories_are_excluded(self):
+        baseline_files = [
+            ("src/routes/+page.svelte", 30),
+            ("docs/svelte-kit/example.ts", 25),
+            (".svelte-kit-notes/note.md", 20),
+            ("apps/web/src/index.js", 35),
+        ]
+        with_generated = baseline_files + [
+            (".svelte-kit/output/client/app.js", 200),
+            ("apps/web/.svelte-kit/generated/root.ts", 150),
+        ]
+        base_json, _ = assert_inventory_order_independent(self, baseline_files)
+        gen_json, _ = assert_inventory_order_independent(self, with_generated)
+        base_data = json.loads(base_json)
+        gen_data = json.loads(gen_json)
+
+        self.assertEqual(gen_data["summary"]["files_scanned"], base_data["summary"]["files_scanned"])
+        self.assertEqual(gen_data["summary"]["directories_scanned"], base_data["summary"]["directories_scanned"])
+        self.assertEqual(gen_data["summary"]["ignored_directories"], 2)
+        self.assertEqual(gen_data["language_distribution"], base_data["language_distribution"])
+        self.assertEqual(gen_data["entry_candidates"], base_data["entry_candidates"])
+        self.assertIn(".svelte-kit", gen_data["ignored_directories"])
+        self.assertIn("apps/web/.svelte-kit", gen_data["ignored_directories"])
+        self.assertNotIn(".svelte-kit-notes", gen_data["ignored_directories"])
+        self.assertNotIn("docs/svelte-kit", gen_data["ignored_directories"])
+
+    def test_nuxt_generated_directories_are_excluded(self):
+        baseline_files = [
+            ("pages/index.vue", 30),
+            ("nuxt.config.ts", 25),
+            ("docs/nuxt/guide.vue", 28),
+            (".nuxt-notes/demo.vue", 20),
+            ("apps/web/pages/app.vue", 35),
+        ]
+        with_generated = baseline_files + [
+            (".nuxt/nuxt.d.ts", 200),
+            (".nuxt/types/tsconfig.json", 180),
+            (".nuxt/dist/server/entry.js", 220),
+            ("apps/web/.nuxt/app.config.mjs", 150),
+            ("apps/web/.nuxt/types/routes.d.ts", 140),
+        ]
+        base_json, _ = assert_inventory_order_independent(self, baseline_files)
+        gen_json, _ = assert_inventory_order_independent(self, with_generated)
+        base_data = json.loads(base_json)
+        gen_data = json.loads(gen_json)
+
+        self.assertEqual(gen_data["summary"]["files_scanned"], base_data["summary"]["files_scanned"])
+        self.assertEqual(gen_data["summary"]["directories_scanned"], base_data["summary"]["directories_scanned"])
+        self.assertEqual(gen_data["summary"]["ignored_directories"], 2)
+        self.assertEqual(gen_data["language_distribution"], base_data["language_distribution"])
+        self.assertEqual(gen_data["entry_candidates"], base_data["entry_candidates"])
+        self.assertIn(".nuxt", gen_data["ignored_directories"])
+        self.assertIn("apps/web/.nuxt", gen_data["ignored_directories"])
+        self.assertNotIn(".nuxt-notes", gen_data["ignored_directories"])
+        self.assertNotIn("docs/nuxt", gen_data["ignored_directories"])
+
 
 if __name__ == "__main__":
     unittest.main()

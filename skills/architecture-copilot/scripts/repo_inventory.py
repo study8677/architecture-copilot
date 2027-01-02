@@ -27,12 +27,16 @@ JSONDict = dict[str, Any]
 
 IGNORED_DIRECTORY_NAMES: set[str] = {
     ".cache",
+    ".docusaurus",
     ".git",
+    ".gradle",
     ".mypy_cache",
     ".next",
+    ".nuxt",
     ".playwright-cli",
     ".pytest_cache",
     ".ruff_cache",
+    ".svelte-kit",
     ".turbo",
     ".venv",
     "__pycache__",
@@ -78,6 +82,7 @@ LANGUAGE_EXTENSIONS: Mapping[str, str] = {
     ".dart": "Dart",
     ".eex": "Elixir",
     ".ejs": "EJS",
+    ".el": "Emacs Lisp",
     ".elm": "Elm",
     ".erb": "ERB",
     ".erl": "Erlang",
@@ -99,7 +104,11 @@ LANGUAGE_EXTENSIONS: Mapping[str, str] = {
     ".graphql": "GraphQL",
     ".graphqls": "GraphQL",
     ".groovy": "Groovy",
+    ".gsh": "Groovy",
+    ".gvy": "Groovy",
+    ".gy": "Groovy",
     ".h": "C/C++ Header",
+    ".haml": "Haml",
     ".handlebars": "Handlebars",
     ".hbs": "Handlebars",
     ".hcl": "HCL",
@@ -116,21 +125,26 @@ LANGUAGE_EXTENSIONS: Mapping[str, str] = {
     ".js": "JavaScript",
     ".json": "JSON",
     ".jsonc": "JSONC",
+    ".jsonl": "JSON Lines",
     ".jsx": "JavaScript",
     ".ksh": "Shell",
     ".kt": "Kotlin",
     ".kts": "Kotlin",
+    ".lean": "Lean",
     ".less": "Less",
     ".lhs": "Haskell",
     ".lua": "Lua",
     ".markdown": "Markdown",
     ".md": "Markdown",
     ".mjs": "JavaScript",
+    ".mlir": "MLIR",
     ".mm": "Objective-C++",
     ".m": "Objective-C",
     ".mts": "TypeScript",
+    ".ndjson": "JSON Lines",
     ".nix": "Nix",
     ".njk": "Nunjucks",
+    ".odin": "Odin",
     ".php": "PHP",
     ".pl": "Perl",
     ".pm": "Perl",
@@ -138,6 +152,8 @@ LANGUAGE_EXTENSIONS: Mapping[str, str] = {
     ".ps1": "PowerShell",
     ".psm1": "PowerShell",
     ".pug": "Pug",
+    ".pu": "PlantUML",
+    ".puml": "PlantUML",
     ".py": "Python",
     ".pyi": "Python",
     ".r": "R",
@@ -160,6 +176,7 @@ LANGUAGE_EXTENSIONS: Mapping[str, str] = {
     ".ts": "TypeScript",
     ".tsx": "TypeScript",
     ".twig": "Twig",
+    ".typ": "Typst",
     ".vb": "Visual Basic",
     ".vue": "Vue",
     ".xml": "XML",
@@ -185,6 +202,7 @@ MANIFEST_FILES: Mapping[str, str] = {
     "deps.edn": "Clojure",
     "directory.packages.props": ".NET",
     "dotnet-tools.json": ".NET",
+    "dune-project": "Dune",
     "elm.json": "Elm",
     "environment.yml": "Python",
     "environment.yaml": "Python",
@@ -204,6 +222,7 @@ MANIFEST_FILES: Mapping[str, str] = {
     "pnpm-workspace.yaml": "pnpm",
     "podfile": "CocoaPods",
     "pom.xml": "Maven",
+    "project.clj": "Clojure",
     "pubspec.yaml": "Dart",
     "pyproject.toml": "Python",
     "settings.gradle": "Gradle",
@@ -220,6 +239,7 @@ LOCK_FILES: Mapping[str, str] = {
     "bun.lockb": "Bun",
     "cargo.lock": "Rust",
     "composer.lock": "PHP",
+    "conda-lock.yml": "Conda",
     "buf.lock": "Buf",
     "conan.lock": "Conan",
     "deno.lock": "Deno",
@@ -231,6 +251,7 @@ LOCK_FILES: Mapping[str, str] = {
     "gradle.lockfile": "Gradle",
     "mix.lock": "Elixir",
     "module.bazel.lock": "Bazel",
+    "nimble.lock": "Nimble",
     "npm-shrinkwrap.json": "npm",
     "package-lock.json": "npm",
     "package.resolved": "Swift",
@@ -273,7 +294,11 @@ ENTRY_FILE_REASONS: Mapping[str, str] = {
     "manage.py": "framework management entry point",
     "program.cs": ".NET application entry filename",
     "program.fs": ".NET application entry filename",
+    "server.cjs": "common server entry filename",
+    "server.cts": "common server entry filename",
     "server.js": "common server entry filename",
+    "server.mjs": "common server entry filename",
+    "server.mts": "common server entry filename",
     "server.py": "common server entry filename",
     "server.ts": "common server entry filename",
     "wsgi.py": "WSGI application entry point",
@@ -590,6 +615,8 @@ def _language_for_path(path: Path) -> str | None:
         return "Dockerfile"
     if name == ".terraform.lock.hcl":
         return None
+    if name in {"justfile", ".justfile"}:
+        return "Just"
     if name == "rakefile" or (suffix == ".rake" and name != ".rake"):
         return "Ruby"
     return LANGUAGE_EXTENSIONS.get(suffix)
@@ -656,6 +683,8 @@ def _manifest_kind(path: Path, relative_path: str) -> tuple[str, str] | None:
     if _is_gradle_version_catalog(relative_path):
         return "manifest", "Gradle"
     suffix = path.suffix.casefold()
+    if suffix == ".nimble" and name != ".nimble":
+        return "manifest", "Nimble"
     if suffix == ".cabal":
         return "manifest", "Haskell Cabal"
     if suffix == ".rockspec":
@@ -936,8 +965,14 @@ def _deployment_and_ci(scan: RepositoryScan) -> list[JSONDict]:
             item = {"path": relative, "category": "ci", "evidence": "GitHub Actions workflow"}
         elif parts in {(".circleci", "config.yml"), (".circleci", "config.yaml")}:
             item = {"path": relative, "category": "ci", "evidence": "CircleCI configuration"}
+        elif relative == ".travis.yml":
+            item = {"path": relative, "category": "ci", "evidence": "Travis CI configuration filename"}
+        elif relative in {".woodpecker.yml", ".woodpecker.yaml"}:
+            item = {"path": relative, "category": "ci", "evidence": "Woodpecker CI configuration"}
         elif parts in BUILDKITE_DEFAULT_PIPELINE_PATHS:
             item = {"path": relative, "category": "ci", "evidence": "Buildkite pipeline configuration"}
+        elif relative == ".cirrus.yml":
+            item = {"path": relative, "category": "ci", "evidence": "Cirrus CI configuration"}
         elif name in {
             ".gitlab-ci.yml",
             ".gitlab-ci.yaml",
@@ -1004,7 +1039,7 @@ def _deployment_and_ci(scan: RepositoryScan) -> list[JSONDict]:
 
 def _is_test_filename(name: str) -> bool:
     lower = name.casefold()
-    if lower.endswith((".bak", ".orig")):
+    if lower.endswith((".bak", ".orig", ".swp", ".swo", "~")):
         return False
     raw_stem = Path(name).stem
     stem = raw_stem.casefold()
