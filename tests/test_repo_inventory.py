@@ -2102,6 +2102,45 @@ class RepositoryInventoryTests(unittest.TestCase):
         ])
         self.assertIn("| YAML | 6 | 22 | 100.0% |", markdown)
 
+    def test_only_root_woodpecker_files_are_ci_evidence(self):
+        paths = (
+            ".woodpecker.yml", ".woodpecker.yaml",
+            "examples/.woodpecker.yml", "examples/.woodpecker.yaml",
+            "woodpecker.yml", "woodpecker.yaml",
+            ".woodpecker.yml.bak", ".woodpecker.yaml.bak",
+            "node_modules/pkg/.woodpecker.yml", "vendor/.woodpecker.yaml",
+            ".github/workflows/check.yml", "infra/main.tf",
+        )
+        expected_rows = [
+            (".github/workflows/check.yml", "ci", "GitHub Actions workflow"),
+            (".woodpecker.yaml", "ci", "Woodpecker CI configuration"),
+            (".woodpecker.yml", "ci", "Woodpecker CI configuration"),
+            ("infra", "deployment", "infrastructure or deployment directory name"),
+            ("infra/main.tf", "deployment", "Terraform configuration"),
+        ]
+        for order in (paths, paths[::-1]):
+            with self.subTest(first=order[0]), tempfile.TemporaryDirectory() as directory:
+                root = Path(directory)
+                for path in order:
+                    write_file(root, path, "x")
+
+                inventory = repo_inventory.build_inventory(root)
+                data = json.loads(repo_inventory.render_json(inventory))
+                self.assertEqual(data["language_distribution"], [
+                    {"language": "YAML", "files": 7, "bytes": 7, "share_percent": 87.5},
+                    {"language": "Terraform", "files": 1, "bytes": 1, "share_percent": 12.5},
+                ])
+                self.assertEqual(data["deployment_and_ci"], [
+                    {"path": path, "category": category, "evidence": evidence}
+                    for path, category, evidence in expected_rows
+                ])
+                markdown = repo_inventory.render_markdown(inventory)
+                section = markdown.split("## Deployment and CI\n", 1)[1].split("\n## Tests", 1)[0]
+                self.assertEqual(section.strip().splitlines(), [
+                    "| Path | Category | Evidence |", "| --- | --- | --- |",
+                    *(f"| {path} | {category} | {evidence} |" for path, category, evidence in expected_rows),
+                ])
+
     def test_buildkite_default_pipeline_paths_are_ci_evidence(self):
         default_paths = {
             stem + suffix
