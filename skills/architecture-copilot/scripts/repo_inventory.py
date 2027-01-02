@@ -27,16 +27,24 @@ JSONDict = dict[str, Any]
 
 IGNORED_DIRECTORY_NAMES: set[str] = {
     ".cache",
+    ".docusaurus",
+    ".expo",
     ".git",
+    ".gradle",
     ".mypy_cache",
     ".next",
+    ".nuxt",
+    ".parcel-cache",
     ".playwright-cli",
     ".pytest_cache",
     ".ruff_cache",
+    ".serverless",
+    ".svelte-kit",
     ".turbo",
     ".venv",
     "__pycache__",
     "build",
+    "cmakefiles",
     "coverage",
     "dist",
     "htmlcov",
@@ -78,6 +86,7 @@ LANGUAGE_EXTENSIONS: Mapping[str, str] = {
     ".dart": "Dart",
     ".eex": "Elixir",
     ".ejs": "EJS",
+    ".el": "Emacs Lisp",
     ".elm": "Elm",
     ".erb": "ERB",
     ".erl": "Erlang",
@@ -99,6 +108,9 @@ LANGUAGE_EXTENSIONS: Mapping[str, str] = {
     ".graphql": "GraphQL",
     ".graphqls": "GraphQL",
     ".groovy": "Groovy",
+    ".gsh": "Groovy",
+    ".gvy": "Groovy",
+    ".gy": "Groovy",
     ".h": "C/C++ Header",
     ".haml": "Haml",
     ".handlebars": "Handlebars",
@@ -117,20 +129,28 @@ LANGUAGE_EXTENSIONS: Mapping[str, str] = {
     ".js": "JavaScript",
     ".json": "JSON",
     ".jsonc": "JSONC",
+    ".jsonl": "JSON Lines",
     ".jsx": "JavaScript",
     ".ksh": "Shell",
     ".kt": "Kotlin",
     ".kts": "Kotlin",
+    ".lean": "Lean",
     ".less": "Less",
     ".lhs": "Haskell",
     ".lua": "Lua",
     ".markdown": "Markdown",
     ".md": "Markdown",
     ".mjs": "JavaScript",
+    ".ml": "OCaml",
+    ".mli": "OCaml",
+    ".mlir": "MLIR",
     ".mm": "Objective-C++",
     ".m": "Objective-C",
     ".mts": "TypeScript",
+    ".ndjson": "JSON Lines",
     ".nix": "Nix",
+    ".njk": "Nunjucks",
+    ".odin": "Odin",
     ".php": "PHP",
     ".pl": "Perl",
     ".pm": "Perl",
@@ -138,8 +158,13 @@ LANGUAGE_EXTENSIONS: Mapping[str, str] = {
     ".ps1": "PowerShell",
     ".psm1": "PowerShell",
     ".pug": "Pug",
+    ".pu": "PlantUML",
+    ".puml": "PlantUML",
+    ".pxd": "Cython",
+    ".pxi": "Cython",
     ".py": "Python",
     ".pyi": "Python",
+    ".pyx": "Cython",
     ".r": "R",
     ".razor": "Razor",
     ".rb": "Ruby",
@@ -163,6 +188,7 @@ LANGUAGE_EXTENSIONS: Mapping[str, str] = {
     ".twig": "Twig",
     ".typ": "Typst",
     ".vb": "Visual Basic",
+    ".vhdl": "VHDL",
     ".vue": "Vue",
     ".xml": "XML",
     ".yaml": "YAML",
@@ -207,6 +233,7 @@ MANIFEST_FILES: Mapping[str, str] = {
     "pnpm-workspace.yaml": "pnpm",
     "podfile": "CocoaPods",
     "pom.xml": "Maven",
+    "project.clj": "Clojure",
     "pubspec.yaml": "Dart",
     "pyproject.toml": "Python",
     "settings.gradle": "Gradle",
@@ -223,6 +250,7 @@ LOCK_FILES: Mapping[str, str] = {
     "bun.lockb": "Bun",
     "cargo.lock": "Rust",
     "composer.lock": "PHP",
+    "conda-lock.yml": "Conda",
     "buf.lock": "Buf",
     "conan.lock": "Conan",
     "deno.lock": "Deno",
@@ -277,7 +305,11 @@ ENTRY_FILE_REASONS: Mapping[str, str] = {
     "manage.py": "framework management entry point",
     "program.cs": ".NET application entry filename",
     "program.fs": ".NET application entry filename",
+    "server.cjs": "common server entry filename",
+    "server.cts": "common server entry filename",
     "server.js": "common server entry filename",
+    "server.mjs": "common server entry filename",
+    "server.mts": "common server entry filename",
     "server.py": "common server entry filename",
     "server.ts": "common server entry filename",
     "wsgi.py": "WSGI application entry point",
@@ -492,7 +524,20 @@ def scan_repository(root: str | Path) -> RepositoryScan:
             except OSError:
                 unreadable.add(relative)
                 continue
-            if name.casefold() in IGNORED_DIRECTORY_NAMES or _is_python_virtualenv(candidate):
+            if (
+                name.casefold() in IGNORED_DIRECTORY_NAMES
+                or (
+                    name == "cache"
+                    and current_path != root_path
+                    and current_path.name == ".vitepress"
+                )
+                or (
+                    name == "tmp"
+                    and current_path != root_path
+                    and current_path.name == ".wrangler"
+                )
+                or _is_python_virtualenv(candidate)
+            ):
                 ignored.add(relative)
                 continue
             kept_directories.append(name)
@@ -944,8 +989,14 @@ def _deployment_and_ci(scan: RepositoryScan) -> list[JSONDict]:
             item = {"path": relative, "category": "ci", "evidence": "GitHub Actions workflow"}
         elif parts in {(".circleci", "config.yml"), (".circleci", "config.yaml")}:
             item = {"path": relative, "category": "ci", "evidence": "CircleCI configuration"}
+        elif relative == ".travis.yml":
+            item = {"path": relative, "category": "ci", "evidence": "Travis CI configuration filename"}
+        elif relative in {".woodpecker.yml", ".woodpecker.yaml"}:
+            item = {"path": relative, "category": "ci", "evidence": "Woodpecker CI configuration"}
         elif parts in BUILDKITE_DEFAULT_PIPELINE_PATHS:
             item = {"path": relative, "category": "ci", "evidence": "Buildkite pipeline configuration"}
+        elif relative == ".cirrus.yml":
+            item = {"path": relative, "category": "ci", "evidence": "Cirrus CI configuration"}
         elif name in {
             ".gitlab-ci.yml",
             ".gitlab-ci.yaml",
@@ -1012,7 +1063,7 @@ def _deployment_and_ci(scan: RepositoryScan) -> list[JSONDict]:
 
 def _is_test_filename(name: str) -> bool:
     lower = name.casefold()
-    if lower.endswith((".bak", ".orig")):
+    if lower.endswith((".bak", ".orig", ".swp", ".swo", "~")):
         return False
     raw_stem = Path(name).stem
     stem = raw_stem.casefold()
