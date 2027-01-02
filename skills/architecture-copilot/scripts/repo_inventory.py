@@ -246,6 +246,7 @@ MANIFEST_FILES: Mapping[str, str] = {
     "setup.cfg": "Python",
     "setup.py": "Python",
     "shard.yml": "Crystal Shards",
+    "spago.yaml": "Spago",
     "vcpkg.json": "vcpkg",
 }
 
@@ -280,6 +281,7 @@ LOCK_FILES: Mapping[str, str] = {
     "pylock.toml": "Python",
     "renv.lock": "R",
     "shard.lock": "Crystal Shards",
+    "spago.lock": "Spago",
     "stack.yaml.lock": "Haskell Stack",
     "uv.lock": "Python",
     "yarn.lock": "Yarn",
