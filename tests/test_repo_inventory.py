@@ -1317,6 +1317,68 @@ class RepositoryInventoryTests(unittest.TestCase):
         self.assertIn("- `site/.jekyll-cache`", markdown)
         self.assertNotIn("- `.jekyll-cache`", baseline_markdown)
 
+    def test_yardoc_caches_are_pruned_without_hiding_ruby_files(self):
+        project = [
+            (".yardopts", 10),
+            ("lib/app.rb", 120),
+            ("spec/app_spec.rb", 80),
+            ("gems/core/lib/core.rb", 90),
+            ("docs/.yardoc", 50),
+            (".yardoc-notes/notes.md", 60),
+        ]
+        cache = [
+            (".yardoc/checksums", 100),
+            (".yardoc/objects/root.dat", 100),
+            (".yardoc/index.html", 100),
+            ("gems/core/.yardoc/checksums", 100),
+            ("gems/core/.yardoc/helper.py", 100),
+        ]
+        baseline_json, baseline_markdown = assert_inventory_order_independent(
+            self, project
+        )
+        inventory_json, markdown = assert_inventory_order_independent(
+            self, project + cache
+        )
+        baseline = json.loads(baseline_json)
+        inventory = json.loads(inventory_json)
+
+        self.assertEqual(inventory["summary"]["files_scanned"], len(project))
+        self.assertEqual(
+            inventory["ignored_directories"], [".yardoc", "gems/core/.yardoc"]
+        )
+        self.assertEqual(inventory["summary"]["ignored_directories"], 2)
+        for key, value in baseline["summary"].items():
+            if key != "ignored_directories":
+                with self.subTest(summary=key):
+                    self.assertEqual(inventory["summary"][key], value)
+        for field in (
+            "top_level_structure",
+            "language_distribution",
+            "manifests",
+            "lockfiles",
+            "entry_candidates",
+            "tests",
+            "documentation",
+        ):
+            with self.subTest(field=field):
+                self.assertEqual(inventory[field], baseline[field])
+        languages = {
+            entry["language"]: entry["files"]
+            for entry in inventory["language_distribution"]
+        }
+        self.assertEqual(languages.get("Ruby"), 3)
+        self.assertIn("spec/app_spec.rb", evidence_paths(inventory, "tests"))
+        self.assertIn("docs/.yardoc", inventory_json)
+        self.assertIn(".yardopts", inventory_json)
+        self.assertIn(".yardoc-notes", inventory_json)
+        self.assertIn(f"- Files scanned: {len(project)}", markdown)
+        for relative_path, _size in cache:
+            self.assertNotIn(relative_path, inventory_json)
+            self.assertNotIn(relative_path, markdown)
+        self.assertIn("- `.yardoc`", markdown)
+        self.assertIn("- `gems/core/.yardoc`", markdown)
+        self.assertNotIn("- `.yardoc`", baseline_markdown)
+
     def test_gradle_settings_manifests_in_json_and_markdown(self):
         manifests = [
             "app/build.gradle.kts",
