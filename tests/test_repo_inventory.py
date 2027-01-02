@@ -4544,7 +4544,7 @@ class RepositoryInventoryTests(unittest.TestCase):
             self.assertIn(f"| {generic} | file | file under test directory |", markdown)
             for path in excluded:
                 self.assertNotIn(path, evidence)
-                self.assertNotIn(f"| {path} | deployment |", markdown)
+                self.assertNotIn(path, markdown)
             self.assertEqual(inventory["tests"], repo_inventory.build_inventory(root)["tests"])
 
     def test_top_level_bin_index_files_keep_bin_evidence(self):
