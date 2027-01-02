@@ -2069,6 +2069,52 @@ class RepositoryInventoryTests(unittest.TestCase):
             )
             self.assertEqual(evidence_paths(inventory, "deployment_and_ci"), build_files)
 
+    def test_kustomize_configurations_are_deployment_evidence(self):
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            root = Path(temporary_directory)
+            exact_paths = {
+                "kustomization.yaml",
+                "overlays/dev/kustomization.yml",
+                "k8s/Kustomization",
+            }
+            ignored_paths = {
+                "kustomization.yaml.bak",
+                "kustomization.yaml.example",
+                "Kustomization.bak",
+                "overlays/dev/kustomization",
+                "overlays/dev/Kustomization.yaml",
+            }
+            for path in exact_paths | ignored_paths | {"k8s/service.yaml"}:
+                write_file(root, path, "apiVersion: v1\n")
+
+            inventory = repo_inventory.build_inventory(root)
+            by_path = {item["path"]: item for item in inventory["deployment_and_ci"]}
+            rendered_json = json.loads(repo_inventory.render_json(inventory))
+            json_by_path = {item["path"]: item for item in rendered_json["deployment_and_ci"]}
+            markdown = repo_inventory.render_markdown(inventory)
+
+            for path in exact_paths:
+                expected = {
+                    "path": path,
+                    "category": "deployment",
+                    "evidence": "Kustomize configuration",
+                }
+                self.assertEqual(by_path[path], expected)
+                self.assertEqual(json_by_path[path], expected)
+                self.assertIn(f"| {path} | deployment | Kustomize configuration |", markdown)
+
+            self.assertEqual(
+                by_path["k8s/service.yaml"]["evidence"],
+                "configuration under infrastructure directory",
+            )
+            self.assertEqual(
+                by_path["k8s"]["evidence"],
+                "infrastructure or deployment directory name",
+            )
+            for path in ignored_paths:
+                self.assertNotIn(path, by_path)
+                self.assertNotIn(f"| {path} | deployment | Kustomize configuration |", markdown)
+
     def test_only_direct_workflow_yaml_files_are_ci_evidence(self):
         with tempfile.TemporaryDirectory() as temporary_directory:
             root = Path(temporary_directory)
