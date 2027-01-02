@@ -6650,6 +6650,31 @@ class InventoryBoundaryTests(unittest.TestCase):
             _markdown_evidence_sections(gen_markdown),
         )
 
+    def test_wrangler_named_scan_root_keeps_ordinary_tmp(self):
+        with tempfile.TemporaryDirectory() as tmpdir:
+            root = Path(tmpdir) / ".wrangler"
+            files = {
+                "tmp/helper.js": b"export const ok = true;\n",
+                "src/index.js": b"console.log('hi');\n",
+                ".wrangler/tmp/bundle.js": b"/* generated */\n",
+                "apps/edge/.wrangler/tmp/worker.js": b"/* generated */\n",
+            }
+            for rel, content in files.items():
+                target = root / rel
+                target.parent.mkdir(parents=True, exist_ok=True)
+                target.write_bytes(content)
+
+            inventory = repo_inventory.build_inventory(root)
+
+        self.assertEqual(inventory["summary"]["files_scanned"], 2)
+        self.assertEqual(
+            sorted(inventory["ignored_directories"]),
+            [".wrangler/tmp", "apps/edge/.wrangler/tmp"],
+        )
+        top_level = {entry["path"]: entry["files"] for entry in inventory["top_level_structure"]}
+        self.assertEqual(top_level["tmp"], 1)
+        self.assertEqual(top_level["src"], 1)
+
 
     def test_cmake_generated_directories_are_excluded(self):
         baseline_files = [
