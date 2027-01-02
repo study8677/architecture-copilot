@@ -1014,6 +1014,7 @@ def _deployment_and_ci(scan: RepositoryScan) -> list[JSONDict]:
             "app.yaml",
             "cloudbuild.yaml",
             "cloudbuild.yml",
+            "firebase.json",
             "fly.toml",
             "netlify.toml",
             "nixpacks.toml",

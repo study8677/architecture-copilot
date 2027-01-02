@@ -6738,3 +6738,41 @@ def _markdown_evidence_sections(markdown):
 
 if __name__ == "__main__":
     unittest.main()
+
+    def test_firebase_json_is_deployment_platform_evidence(self):
+        firebase = {"firebase.json", "apps/web/Firebase.JSON", "infra/firebase.json"}
+        ordinary = {
+            "firebase.json.bak", "firebase.example.json", "firebase.jsonc", "my-firebase.json",
+            "docs/firebase.json.md", "node_modules/pkg/firebase.json", ".git/firebase.json",
+        }
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            for path in firebase:
+                write_file(root, path, "{}\n")
+            for path in ordinary:
+                write_file(root, path)
+            write_file(root, "package.json", "{}\n")
+
+            inventory = repo_inventory.build_inventory(root)
+            reason = "deployment platform configuration"
+            evidence = {
+                item["path"]: (item["category"], item["evidence"])
+                for item in inventory["deployment_and_ci"]
+            }
+            self.assertEqual(evidence, {path: ("deployment", reason) for path in firebase})
+
+            data = json.loads(repo_inventory.render_json(inventory))
+            self.assertEqual(
+                data["deployment_and_ci"],
+                [{"path": path, "category": "deployment", "evidence": reason} for path in sorted(firebase)],
+            )
+            self.assertEqual(
+                {row["language"]: row["files"] for row in data["language_distribution"]}["JSON"], 4
+            )
+            markdown = repo_inventory.render_markdown(inventory)
+            section = markdown.split("## Deployment and CI\n", 1)[1].split("\n## Tests", 1)[0]
+            for path in firebase:
+                self.assertIn(f"| {path} | deployment | {reason} |", section)
+            for path in ordinary:
+                self.assertNotIn(f"| {path} |", section)
+            self.assertEqual(markdown, repo_inventory.render_markdown(repo_inventory.build_inventory(root)))
