@@ -6715,6 +6715,44 @@ class InventoryBoundaryTests(unittest.TestCase):
         )
 
 
+    def test_named_json5_files_in_language_distribution(self):
+        files = [
+            ("config.json5", 10),
+            ("nested/SETTINGS.JSON5", 15),
+            ("elm.json5", 20),
+            ("data.json", 30),
+            ("settings.jsonc", 40),
+            # A bare suffix, a backup and an ignored directory are not sources.
+            (".json5", 4),
+            ("config.json5.bak", 5),
+            ("node_modules/pkg/dep.json5", 10),
+        ]
+        rendered_json, markdown = assert_inventory_order_independent(self, files)
+        data = json.loads(rendered_json)
+
+        self.assertEqual(
+            data["language_distribution"],
+            [
+                {"language": "JSON5", "files": 3, "bytes": 45, "share_percent": 60.0},
+                {"language": "JSONC", "files": 1, "bytes": 40, "share_percent": 20.0},
+                {"language": "JSON", "files": 1, "bytes": 30, "share_percent": 20.0},
+            ],
+        )
+        # elm.json5 is a JSON5 configuration file, not the Elm manifest (elm.json).
+        self.assertEqual(data["manifests"], [])
+        section = markdown.split("## Language distribution\n", 1)[1].split("\n## ", 1)[0]
+        self.assertEqual(
+            [line for line in section.splitlines() if line.startswith("|")],
+            [
+                "| Language | Files | Bytes | Share of recognized files |",
+                "| --- | --- | --- | --- |",
+                "| JSON5 | 3 | 45 | 60.0% |",
+                "| JSONC | 1 | 40 | 20.0% |",
+                "| JSON | 1 | 30 | 20.0% |",
+            ],
+        )
+
+
 def _markdown_evidence_sections(markdown):
     """Return the Markdown report without per-scan counts or ignored paths."""
     lines = []
