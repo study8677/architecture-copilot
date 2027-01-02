@@ -86,6 +86,8 @@ LANGUAGE_EXTENSIONS: Mapping[str, str] = {
     ".cuh": "CUDA",
     ".cxx": "C++",
     ".dart": "Dart",
+    ".dts": "Devicetree",
+    ".dtsi": "Devicetree",
     ".eex": "Elixir",
     ".ejs": "EJS",
     ".el": "Emacs Lisp",
