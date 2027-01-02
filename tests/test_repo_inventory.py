@@ -6161,5 +6161,31 @@ class InventoryBoundaryTests(unittest.TestCase):
             ],
         )
 
+    def test_svelte_kit_generated_directories_are_excluded(self):
+        baseline_files = [
+            ("src/routes/+page.svelte", 30),
+            ("docs/svelte-kit/example.ts", 25),
+            (".svelte-kit-notes/note.md", 20),
+            ("apps/web/src/index.js", 35),
+        ]
+        with_generated = baseline_files + [
+            (".svelte-kit/output/client/app.js", 200),
+            ("apps/web/.svelte-kit/generated/root.ts", 150),
+        ]
+        base_json, _ = assert_inventory_order_independent(self, baseline_files)
+        gen_json, _ = assert_inventory_order_independent(self, with_generated)
+        base_data = json.loads(base_json)
+        gen_data = json.loads(gen_json)
+
+        self.assertEqual(gen_data["summary"]["files_scanned"], base_data["summary"]["files_scanned"])
+        self.assertEqual(gen_data["summary"]["directories_scanned"], base_data["summary"]["directories_scanned"])
+        self.assertEqual(gen_data["summary"]["ignored_directories"], 2)
+        self.assertEqual(gen_data["language_distribution"], base_data["language_distribution"])
+        self.assertEqual(gen_data["entry_candidates"], base_data["entry_candidates"])
+        self.assertIn(".svelte-kit", gen_data["ignored_directories"])
+        self.assertIn("apps/web/.svelte-kit", gen_data["ignored_directories"])
+        self.assertNotIn(".svelte-kit-notes", gen_data["ignored_directories"])
+        self.assertNotIn("docs/svelte-kit", gen_data["ignored_directories"])
+
 if __name__ == "__main__":
     unittest.main()
