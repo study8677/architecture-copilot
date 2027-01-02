@@ -5022,6 +5022,39 @@ print(json.dumps({
 
 
 
+    def test_docfx_config_evidence(self):
+        files = [
+            ("docfx.json", 2),
+            ("site/DocFX.JSON", 2),
+            ("docs/docfx.json", 2),
+            ("mkdocs.yml", 2),
+            ("mydocfx.json", 2),
+            ("docfx.json.bak", 2),
+            ("site/docfx.json.example", 2),
+            ("node_modules/pkg/docfx.json", 2),
+        ]
+        rendered_json, markdown = assert_inventory_order_independent(self, files)
+        expected = [
+            ("docfx.json", "file", "documentation site configuration"),
+            ("docs", "directory", "documentation or architecture directory name"),
+            ("docs/docfx.json", "file", "file under documentation or architecture directory"),
+            ("mkdocs.yml", "file", "documentation site configuration"),
+            ("site/DocFX.JSON", "file", "documentation site configuration"),
+        ]
+        self.assertEqual(
+            json.loads(rendered_json)["documentation"],
+            [
+                {"path": path, "type": kind, "evidence": reason}
+                for path, kind, reason in expected
+            ],
+        )
+        section = markdown.split("## Documentation\n", 1)[1].split("\n## ", 1)[0]
+        self.assertEqual(
+            section.strip().splitlines(),
+            ["| Path | Type | Evidence |", "| --- | --- | --- |"]
+            + [f"| {path} | {kind} | {reason} |" for path, kind, reason in expected],
+        )
+
     def test_readable_paths_differing_only_by_case_keep_a_stable_order(self):
         # Simulate reversed filesystem enumeration order without requiring a
         # case-sensitive filesystem so case-only ties produce identical JSON and
