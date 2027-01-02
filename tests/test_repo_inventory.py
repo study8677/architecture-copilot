@@ -7052,6 +7052,37 @@ class InventoryBoundaryTests(unittest.TestCase):
             self.assertNotIn(path, generated_json)
             self.assertNotIn(path, markdown)
 
+    def test_excludes_dart_tool_directories_without_affecting_inventory(self):
+        baseline_files = [
+            ("lib/main.dart", 30),
+            ("docs/dart_tool/example.dart", 20),
+            (".dart_tool-notes/a.json", 10),
+        ]
+        with_dart_tool = [
+            *baseline_files,
+            (".dart_tool/package_config.json", 200),
+            (".dart_tool/generated.dart", 150),
+            ("packages/mobile/.dart_tool/package_config.json", 180),
+            ("packages/mobile/.dart_tool/generated.dart", 120),
+        ]
+
+        baseline_json, _ = assert_inventory_order_independent(self, baseline_files)
+        with_ignored_json, _ = assert_inventory_order_independent(self, with_dart_tool)
+
+        base_data = json.loads(baseline_json)
+        data = json.loads(with_ignored_json)
+
+        self.assertEqual(data["language_distribution"], base_data["language_distribution"])
+        self.assertEqual(data["entry_candidates"], base_data["entry_candidates"])
+        self.assertEqual(data["summary"]["files_scanned"], base_data["summary"]["files_scanned"])
+        self.assertEqual(data["summary"]["ignored_directories"], 2)
+
+        ignored = set(data["ignored_directories"])
+        self.assertIn(".dart_tool", ignored)
+        self.assertIn("packages/mobile/.dart_tool", ignored)
+        self.assertNotIn("docs/dart_tool", ignored)
+        self.assertNotIn(".dart_tool-notes", ignored)
+
 
 def _markdown_evidence_sections(markdown):
     """Return the Markdown report without per-scan counts or ignored paths."""
