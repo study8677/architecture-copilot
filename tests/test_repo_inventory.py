@@ -6577,6 +6577,78 @@ class InventoryBoundaryTests(unittest.TestCase):
             _markdown_evidence_sections(gen_markdown),
         )
 
+    def test_astro_generated_directories_are_excluded(self):
+        baseline_files = [
+            ("astro.config.mjs", 30),
+            ("src/pages/index.astro", 40),
+            ("src/layouts/Base.astro", 25),
+            ("docs/astro/page.md", 15),
+            (".astro-notes/page.ts", 20),
+            ("apps/x/astro.config.mjs", 20),
+            ("package.json", 30),
+        ]
+        with_generated = baseline_files + [
+            (".astro/types.d.ts", 200),
+            (".astro/content.d.ts", 180),
+            ("apps/x/.astro/types.d.ts", 150),
+            ("apps/x/.astro/content.d.ts", 140),
+        ]
+        base_json, base_markdown = assert_inventory_order_independent(self, baseline_files)
+        gen_json, gen_markdown = assert_inventory_order_independent(self, with_generated)
+        base_data = json.loads(base_json)
+        gen_data = json.loads(gen_json)
+
+        self.assertEqual(gen_data["ignored_directories"], [".astro", "apps/x/.astro"])
+        self.assertEqual(
+            gen_data["summary"],
+            {**base_data["summary"], "ignored_directories": 2},
+        )
+        for key in (
+            "language_distribution",
+            "manifests",
+            "lockfiles",
+            "entry_candidates",
+            "documentation",
+            "tests",
+            "data_and_migrations",
+            "deployment_and_ci",
+        ):
+            self.assertEqual(gen_data[key], base_data[key], key)
+        # Astro templates are source files, so they are still counted as Astro.
+        self.assertEqual(
+            {
+                item["language"]: item["files"]
+                for item in gen_data["language_distribution"]
+            },
+            {
+                "Astro": 2,
+                "JavaScript": 2,
+                "JSON": 1,
+                "TypeScript": 1,
+                "Markdown": 1,
+            },
+        )
+
+        # The Markdown report carries the same evidence and reports only the
+        # generated directories, never their files, as ignored.
+        for evidence in (
+            "astro.config.mjs",
+            "docs/astro/page.md",
+            ".astro-notes",
+            "| Astro | 2 |",
+        ):
+            self.assertIn(evidence, gen_markdown)
+        for path in (".astro/types.d.ts", "apps/x/.astro/content.d.ts"):
+            self.assertNotIn(path, gen_markdown)
+        self.assertIn("- `.astro`", gen_markdown)
+        self.assertIn("- `apps/x/.astro`", gen_markdown)
+        self.assertNotIn("- `.astro-notes`", gen_markdown)
+        self.assertNotIn("- `docs/astro`", gen_markdown)
+        self.assertEqual(
+            _markdown_evidence_sections(base_markdown),
+            _markdown_evidence_sections(gen_markdown),
+        )
+
 
 def _markdown_evidence_sections(markdown):
     """Return the Markdown report without per-scan counts or ignored paths."""
