@@ -158,6 +158,8 @@ LANGUAGE_EXTENSIONS: Mapping[str, str] = {
     ".tf": "Terraform",
     ".thrift": "Thrift",
     ".toml": "TOML",
+    ".vhd": "VHDL",
+    ".vhdl": "VHDL",
     ".ts": "TypeScript",
     ".tsx": "TypeScript",
     ".twig": "Twig",
