@@ -28,6 +28,7 @@ JSONDict = dict[str, Any]
 IGNORED_DIRECTORY_NAMES: set[str] = {
     ".cache",
     ".git",
+    ".gradle",
     ".mypy_cache",
     ".next",
     ".playwright-cli",

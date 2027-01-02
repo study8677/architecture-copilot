@@ -1231,6 +1231,33 @@ class RepositoryInventoryTests(unittest.TestCase):
                 self.assertNotIn(f"| {path} | manifest |", markdown)
                 self.assertNotIn(f"| {path} | lockfile |", markdown)
 
+    def test_gradle_caches_are_pruned_without_hiding_project_files(self):
+        project = [
+            ("build.gradle", 10),
+            ("app/settings.gradle.kts", 20),
+            ("gradle/libs.versions.toml", 30),
+            ("gradle/wrapper/gradle-wrapper.properties", 40),
+            ("gradle/wrapper/gradle-wrapper.jar", 50),
+            (".gradle-notes/main.py", 60),
+            ("app/src/Main.java", 70),
+        ]
+        cache = [
+            (".gradle/Main.java", 100),
+            (".gradle/build.gradle", 100),
+            ("app/.gradle/main.py", 100),
+            ("app/.gradle/gradle.lockfile", 100),
+        ]
+        baseline = json.loads(assert_inventory_order_independent(self, project)[0])
+        inventory = json.loads(assert_inventory_order_independent(self, project + cache)[0])
+
+        self.assertEqual(inventory["summary"]["files_scanned"], len(project))
+        self.assertEqual(inventory["ignored_directories"], [".gradle", "app/.gradle"])
+        self.assertEqual(inventory["summary"]["ignored_directories"], 2)
+        for field in ("top_level_structure", "language_distribution", "manifests",
+                      "lockfiles", "entry_candidates"):
+            with self.subTest(field=field):
+                self.assertEqual(inventory[field], baseline[field])
+
     def test_gradle_settings_manifests_in_json_and_markdown(self):
         manifests = [
             "app/build.gradle.kts",
