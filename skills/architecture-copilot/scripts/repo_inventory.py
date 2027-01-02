@@ -129,6 +129,7 @@ LANGUAGE_EXTENSIONS: Mapping[str, str] = {
     ".hs": "Haskell",
     ".htm": "HTML",
     ".html": "HTML",
+    ".idr": "Idris",
     ".ipynb": "Jupyter Notebook",
     ".java": "Java",
     ".jl": "Julia",
