@@ -6709,6 +6709,48 @@ class InventoryBoundaryTests(unittest.TestCase):
             [".vitepress/cache", "docs/.vitepress/cache"],
         )
 
+    def test_vercel_build_output_directories_are_excluded(self):
+        baseline_files = [
+            (".vercel/project.json", 20),
+            ("vercel.json", 25),
+            ("output/report.json", 30),
+            (".vercel/output-notes/readme.md", 15),
+            ("apps/web/.vercel/project.json", 18),
+            ("src/index.ts", 40),
+        ]
+        with_generated = baseline_files + [
+            (".vercel/output/config.json", 200),
+            (".vercel/output/functions/api.func/index.js", 180),
+            ("apps/web/.vercel/output/static/app.js", 150),
+        ]
+        base_json, base_markdown = assert_inventory_order_independent(self, baseline_files)
+        gen_json, gen_markdown = assert_inventory_order_independent(self, with_generated)
+        base_data = json.loads(base_json)
+        gen_data = json.loads(gen_json)
+
+        # Only build output: the `.vercel` directory itself, an ordinary
+        # `output/` directory and a `.vercel/output-notes` lookalike stay counted.
+        self.assertEqual(gen_data["summary"]["files_scanned"], len(baseline_files))
+        self.assertEqual(gen_data["language_distribution"], base_data["language_distribution"])
+        self.assertEqual(gen_data["manifests"], base_data["manifests"])
+        self.assertEqual(gen_data["entry_candidates"], base_data["entry_candidates"])
+        self.assertEqual(
+            sorted(gen_data["ignored_directories"]),
+            [".vercel/output", "apps/web/.vercel/output"],
+        )
+        top_level = {entry["path"]: entry["files"] for entry in gen_data["top_level_structure"]}
+        self.assertEqual(top_level["output"], 1)
+        self.assertEqual(top_level[".vercel"], 2)
+        for kept in (".vercel/output-notes/readme.md",):
+            self.assertIn(kept, gen_markdown)
+        for excluded in (
+            ".vercel/output/config.json",
+            "apps/web/.vercel/output/static/app.js",
+        ):
+            self.assertNotIn(excluded, gen_markdown)
+        self.assertIn("- `.vercel/output`", gen_markdown)
+        self.assertIn("- `apps/web/.vercel/output`", gen_markdown)
+
     def test_wrangler_tmp_directories_are_excluded(self):
         baseline_files = [
             ("wrangler.toml", 40),
