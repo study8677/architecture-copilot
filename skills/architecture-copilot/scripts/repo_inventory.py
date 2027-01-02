@@ -27,17 +27,29 @@ JSONDict = dict[str, Any]
 
 IGNORED_DIRECTORY_NAMES: set[str] = {
     ".cache",
+    ".dart_tool",
+    ".docusaurus",
+    ".expo",
     ".git",
+    ".gradle",
     ".ipynb_checkpoints",
+    ".jekyll-cache",
     ".mypy_cache",
     ".next",
+    ".nuxt",
+    ".parcel-cache",
     ".playwright-cli",
     ".pytest_cache",
+    ".quarto",
     ".ruff_cache",
+    ".serverless",
+    ".svelte-kit",
     ".turbo",
     ".venv",
+    ".yardoc",
     "__pycache__",
     "build",
+    "cmakefiles",
     "coverage",
     "dist",
     "htmlcov",
@@ -61,63 +73,104 @@ LANGUAGE_EXTENSIONS: Mapping[str, str] = {
     ".asciidoc": "AsciiDoc",
     ".astro": "Astro",
     ".bash": "Shell",
+    ".bicep": "Bicep",
     ".c": "C",
     ".cc": "C++",
     ".cjs": "JavaScript",
     ".clj": "Clojure",
     ".cljs": "Clojure",
     ".cpp": "C++",
+    ".cr": "Crystal",
     ".cs": "C#",
     ".cshtml": "Razor",
     ".css": "CSS",
     ".cts": "TypeScript",
+    ".cu": "CUDA",
+    ".cuh": "CUDA",
     ".cxx": "C++",
     ".dart": "Dart",
     ".eex": "Elixir",
+    ".ejs": "EJS",
+    ".el": "Emacs Lisp",
+    ".elm": "Elm",
     ".erb": "ERB",
     ".erl": "Erlang",
     ".ex": "Elixir",
     ".exs": "Elixir",
+    ".f03": "Fortran",
+    ".f08": "Fortran",
+    ".f90": "Fortran",
+    ".f95": "Fortran",
     ".fish": "Shell",
     ".fs": "F#",
     ".fsi": "F#",
     ".fsx": "F#",
+    ".gleam": "Gleam",
     ".go": "Go",
     ".gql": "GraphQL",
+    ".gqls": "GraphQL",
     ".gradle": "Groovy",
     ".graphql": "GraphQL",
+    ".graphqls": "GraphQL",
     ".groovy": "Groovy",
+    ".gsh": "Groovy",
+    ".gvy": "Groovy",
+    ".gy": "Groovy",
     ".h": "C/C++ Header",
+    ".haml": "Haml",
+    ".handlebars": "Handlebars",
+    ".hbs": "Handlebars",
+    ".hcl": "HCL",
     ".heex": "Elixir",
     ".hh": "C/C++ Header",
     ".hpp": "C/C++ Header",
     ".hxx": "C/C++ Header",
     ".hrl": "Erlang",
+    ".hs": "Haskell",
+    ".htm": "HTML",
     ".html": "HTML",
     ".ipynb": "Jupyter Notebook",
     ".java": "Java",
     ".jl": "Julia",
     ".js": "JavaScript",
     ".json": "JSON",
+    ".jsonc": "JSONC",
+    ".jsonl": "JSON Lines",
     ".jsx": "JavaScript",
+    ".ksh": "Shell",
     ".kt": "Kotlin",
     ".kts": "Kotlin",
+    ".lean": "Lean",
     ".less": "Less",
+    ".lhs": "Haskell",
     ".lua": "Lua",
     ".markdown": "Markdown",
     ".md": "Markdown",
     ".mjs": "JavaScript",
+    ".ml": "OCaml",
+    ".mli": "OCaml",
+    ".mlir": "MLIR",
     ".mm": "Objective-C++",
     ".m": "Objective-C",
     ".mts": "TypeScript",
+    ".ndjson": "JSON Lines",
+    ".nix": "Nix",
+    ".njk": "Nunjucks",
+    ".odin": "Odin",
     ".php": "PHP",
     ".pl": "Perl",
     ".pm": "Perl",
     ".proto": "Protocol Buffers",
     ".ps1": "PowerShell",
     ".psm1": "PowerShell",
+    ".pug": "Pug",
+    ".pu": "PlantUML",
+    ".puml": "PlantUML",
+    ".pxd": "Cython",
+    ".pxi": "Cython",
     ".py": "Python",
     ".pyi": "Python",
+    ".pyx": "Cython",
     ".r": "R",
     ".razor": "Razor",
     ".rb": "Ruby",
@@ -129,13 +182,18 @@ LANGUAGE_EXTENSIONS: Mapping[str, str] = {
     ".sh": "Shell",
     ".sol": "Solidity",
     ".sql": "SQL",
+    ".styl": "Stylus",
     ".svelte": "Svelte",
     ".swift": "Swift",
     ".tf": "Terraform",
+    ".thrift": "Thrift",
     ".toml": "TOML",
     ".ts": "TypeScript",
     ".tsx": "TypeScript",
+    ".twig": "Twig",
+    ".typ": "Typst",
     ".vb": "Visual Basic",
+    ".vhdl": "VHDL",
     ".vue": "Vue",
     ".xml": "XML",
     ".yaml": "YAML",
@@ -152,15 +210,21 @@ MANIFEST_FILES: Mapping[str, str] = {
     "cargo.toml": "Rust",
     "cmakelists.txt": "C/C++",
     "composer.json": "PHP",
+    "buf.yaml": "Buf",
     "conanfile.py": "Conan",
     "conanfile.txt": "Conan",
     "deno.json": "Deno",
     "deno.jsonc": "Deno",
     "deps.edn": "Clojure",
+    "directory.packages.props": ".NET",
+    "dotnet-tools.json": ".NET",
+    "dune-project": "Dune",
+    "elm.json": "Elm",
     "environment.yml": "Python",
     "environment.yaml": "Python",
     "flake.nix": "Nix",
     "gemfile": "Ruby",
+    "gems.rb": "Ruby",
     "go.mod": "Go",
     "go.work": "Go",
     "meson.build": "Meson",
@@ -168,17 +232,20 @@ MANIFEST_FILES: Mapping[str, str] = {
     "module.bazel": "Bazel",
     "package.json": "Node.js",
     "package.swift": "Swift",
+    "xmake.lua": "Xmake",
     "packages.config": ".NET",
     "pipfile": "Python",
     "pnpm-workspace.yaml": "pnpm",
     "podfile": "CocoaPods",
     "pom.xml": "Maven",
+    "project.clj": "Clojure",
     "pubspec.yaml": "Dart",
     "pyproject.toml": "Python",
     "settings.gradle": "Gradle",
     "settings.gradle.kts": "Gradle",
     "setup.cfg": "Python",
     "setup.py": "Python",
+    "shard.yml": "Crystal Shards",
     "vcpkg.json": "vcpkg",
 }
 
@@ -188,15 +255,19 @@ LOCK_FILES: Mapping[str, str] = {
     "bun.lockb": "Bun",
     "cargo.lock": "Rust",
     "composer.lock": "PHP",
+    "conda-lock.yml": "Conda",
+    "buf.lock": "Buf",
     "conan.lock": "Conan",
     "deno.lock": "Deno",
     "flake.lock": "Nix",
     "gemfile.lock": "Ruby",
+    "gems.locked": "Ruby",
     "go.sum": "Go",
     "go.work.sum": "Go",
     "gradle.lockfile": "Gradle",
     "mix.lock": "Elixir",
     "module.bazel.lock": "Bazel",
+    "nimble.lock": "Nimble",
     "npm-shrinkwrap.json": "npm",
     "package-lock.json": "npm",
     "package.resolved": "Swift",
@@ -208,6 +279,7 @@ LOCK_FILES: Mapping[str, str] = {
     "pubspec.lock": "Dart",
     "pylock.toml": "Python",
     "renv.lock": "R",
+    "shard.lock": "Crystal Shards",
     "stack.yaml.lock": "Haskell Stack",
     "uv.lock": "Python",
     "yarn.lock": "Yarn",
@@ -237,7 +309,12 @@ ENTRY_FILE_REASONS: Mapping[str, str] = {
     "main.tsx": "common React entry filename",
     "manage.py": "framework management entry point",
     "program.cs": ".NET application entry filename",
+    "program.fs": ".NET application entry filename",
+    "server.cjs": "common server entry filename",
+    "server.cts": "common server entry filename",
     "server.js": "common server entry filename",
+    "server.mjs": "common server entry filename",
+    "server.mts": "common server entry filename",
     "server.py": "common server entry filename",
     "server.ts": "common server entry filename",
     "wsgi.py": "WSGI application entry point",
@@ -301,6 +378,8 @@ TEST_CONFIG_NAMES: set[str] = {
     ".mocharc.yml",
     ".pytest.ini",
     ".pytest.toml",
+    "codeception.dist.yml",
+    "codeception.yml",
     "conftest.py",
     "cypress.config.cjs",
     "cypress.config.cts",
@@ -315,6 +394,11 @@ TEST_CONFIG_NAMES: set[str] = {
     "jest.config.mjs",
     "jest.config.mts",
     "jest.config.ts",
+    "karma.conf.coffee",
+    "karma.conf.js",
+    "karma.conf.ts",
+    "phpunit.xml",
+    "phpunit.xml.dist",
     "playwright.config.cjs",
     "playwright.config.cts",
     "playwright.config.js",
@@ -355,7 +439,7 @@ STANDALONE_DOCUMENT_NAMES: set[str] = {"changelog", "contributing", "readme"}
 DOCUMENTATION_MARKUP_SUFFIXES: set[str] = {".adoc", ".md", ".rst"}
 # These formats can also be documentation when the filename identifies its purpose.
 NAMED_DOCUMENT_SUFFIXES = DOCUMENTATION_MARKUP_SUFFIXES | {
-    ".asciidoc", ".markdown", ".mdc", ".mdx", ".org", ".pdf", ".rdoc", ".textile", ".txt",
+    ".asciidoc", ".markdown", ".mdc", ".mdx", ".org", ".pdf", ".qmd", ".rdoc", ".rmd", ".textile", ".txt",
 }
 
 
@@ -445,7 +529,20 @@ def scan_repository(root: str | Path) -> RepositoryScan:
             except OSError:
                 unreadable.add(relative)
                 continue
-            if name.casefold() in IGNORED_DIRECTORY_NAMES or _is_python_virtualenv(candidate):
+            if (
+                name.casefold() in IGNORED_DIRECTORY_NAMES
+                or (
+                    name == "cache"
+                    and current_path != root_path
+                    and current_path.name == ".vitepress"
+                )
+                or (
+                    name == "tmp"
+                    and current_path != root_path
+                    and current_path.name == ".wrangler"
+                )
+                or _is_python_virtualenv(candidate)
+            ):
                 ignored.add(relative)
                 continue
             kept_directories.append(name)
@@ -539,10 +636,18 @@ def _is_dockerfile_path(name: str, suffix: str) -> bool:
 def _language_for_path(path: Path) -> str | None:
     name = path.name.casefold()
     suffix = path.suffix.casefold()
-    if name in {"makefile", "gnumakefile"} or name.startswith("makefile."):
+    if name in {"makefile", "gnumakefile"} or (
+        name.startswith("makefile.") and suffix not in DOCUMENTATION_MARKUP_SUFFIXES
+    ):
         return "Makefile"
     if _is_dockerfile_path(name, suffix):
         return "Dockerfile"
+    if name == ".terraform.lock.hcl":
+        return None
+    if name in {"justfile", ".justfile"}:
+        return "Just"
+    if name == "rakefile" or (suffix == ".rake" and name != ".rake"):
+        return "Ruby"
     return LANGUAGE_EXTENSIONS.get(suffix)
 
 
@@ -580,7 +685,21 @@ _PYTHON_REQUIREMENTS_NAME = re.compile(r"^requirements\d*(?:[-_.].*)?\.(?:in|txt
 _PYTHON_PYLOCK_NAME = re.compile(r"^pylock\.[^.]+\.toml\Z")
 
 
-def _manifest_kind(path: Path) -> tuple[str, str] | None:
+def _is_gradle_version_catalog(relative_path: str) -> bool:
+    """The default Gradle version catalog: gradle/libs.versions.toml in a build.
+
+    The path is relative to the repository root, so the name of the directory
+    the repository is checked out into cannot supply the ``gradle`` part.
+    """
+    parts = relative_path.split("/")
+    return (
+        len(parts) >= 2
+        and parts[-1].casefold() == "libs.versions.toml"
+        and parts[-2].casefold() == "gradle"
+    )
+
+
+def _manifest_kind(path: Path, relative_path: str) -> tuple[str, str] | None:
     name = path.name.casefold()
     if name in MANIFEST_FILES:
         return "manifest", MANIFEST_FILES[name]
@@ -590,7 +709,16 @@ def _manifest_kind(path: Path) -> tuple[str, str] | None:
         return "lockfile", "Python"
     if _PYTHON_REQUIREMENTS_NAME.match(name):
         return "manifest", "Python"
-    if path.suffix.casefold() in {".csproj", ".fsproj", ".sln", ".slnx", ".vbproj"}:
+    if _is_gradle_version_catalog(relative_path):
+        return "manifest", "Gradle"
+    suffix = path.suffix.casefold()
+    if suffix == ".nimble" and name != ".nimble":
+        return "manifest", "Nimble"
+    if suffix == ".cabal":
+        return "manifest", "Haskell Cabal"
+    if suffix == ".rockspec":
+        return "manifest", "LuaRocks"
+    if suffix in {".csproj", ".fsproj", ".sln", ".slnx", ".vbproj"}:
         return "manifest", ".NET"
     return None
 
@@ -599,10 +727,11 @@ def _dependency_evidence(scan: RepositoryScan) -> tuple[list[JSONDict], list[JSO
     manifests: list[JSONDict] = []
     lockfiles: list[JSONDict] = []
     for path in scan.files:
-        kind = _manifest_kind(path)
+        relative_path = _relative(path, scan.root)
+        kind = _manifest_kind(path, relative_path)
         if kind is None:
             continue
-        item = {"path": _relative(path, scan.root), "ecosystem": kind[1]}
+        item = {"path": relative_path, "ecosystem": kind[1]}
         if kind[0] == "manifest":
             manifests.append(item)
         else:
@@ -819,7 +948,7 @@ def _data_and_migrations(scan: RepositoryScan) -> list[JSONDict]:
         relative = _relative(path, scan.root)
         name = path.name.casefold()
         reason = DATA_FILE_NAMES.get(name)
-        if reason is None and path.suffix.casefold() in {".db", ".dbml", ".prisma", ".sql", ".sqlite", ".sqlite3"}:
+        if reason is None and path.suffix.casefold() in {".db", ".dbml", ".duckdb", ".prisma", ".sql", ".sqlite", ".sqlite3"}:
             reason = "database, schema, or migration file extension"
         if reason is not None:
             evidence[relative] = {"path": relative, "type": "file", "evidence": reason}
@@ -865,8 +994,14 @@ def _deployment_and_ci(scan: RepositoryScan) -> list[JSONDict]:
             item = {"path": relative, "category": "ci", "evidence": "GitHub Actions workflow"}
         elif parts in {(".circleci", "config.yml"), (".circleci", "config.yaml")}:
             item = {"path": relative, "category": "ci", "evidence": "CircleCI configuration"}
+        elif relative == ".travis.yml":
+            item = {"path": relative, "category": "ci", "evidence": "Travis CI configuration filename"}
+        elif relative in {".woodpecker.yml", ".woodpecker.yaml"}:
+            item = {"path": relative, "category": "ci", "evidence": "Woodpecker CI configuration"}
         elif parts in BUILDKITE_DEFAULT_PIPELINE_PATHS:
             item = {"path": relative, "category": "ci", "evidence": "Buildkite pipeline configuration"}
+        elif relative == ".cirrus.yml":
+            item = {"path": relative, "category": "ci", "evidence": "Cirrus CI configuration"}
         elif name in {
             ".gitlab-ci.yml",
             ".gitlab-ci.yaml",
@@ -933,6 +1068,8 @@ def _deployment_and_ci(scan: RepositoryScan) -> list[JSONDict]:
 
 def _is_test_filename(name: str) -> bool:
     lower = name.casefold()
+    if lower.endswith((".bak", ".orig", ".swp", ".swo", "~")):
+        return False
     raw_stem = Path(name).stem
     stem = raw_stem.casefold()
     return (
@@ -940,7 +1077,7 @@ def _is_test_filename(name: str) -> bool:
         or stem.endswith("_test")
         or ".test." in lower
         or ".spec." in lower
-        or lower.endswith((".cy.js", ".cy.jsx", ".cy.ts", ".cy.tsx", "_spec.rb"))
+        or lower.endswith((".bats", ".cy.js", ".cy.jsx", ".cy.ts", ".cy.tsx", "_spec.rb"))
         or (
             lower.endswith(".java")
             and (
@@ -966,7 +1103,12 @@ def _test_evidence(scan: RepositoryScan) -> list[JSONDict]:
     for path in scan.files:
         relative = _relative(path, scan.root)
         parts = tuple(part.casefold() for part in path.relative_to(scan.root).parts[:-1])
-        if path.name.casefold() in TEST_CONFIG_NAMES:
+        is_pest_config = (
+            path.name.casefold() == "pest.php"
+            and bool(parts)
+            and parts[-1] == "tests"
+        )
+        if path.name.casefold() in TEST_CONFIG_NAMES or is_pest_config:
             reason = "test framework configuration"
         elif any(part in TEST_DIRECTORY_NAMES for part in parts):
             reason = "file under test directory"
@@ -1000,14 +1142,21 @@ def _documentation_evidence(scan: RepositoryScan) -> list[JSONDict]:
         if any(part in DOCUMENTATION_DIRECTORY_NAMES for part in parent_parts):
             reason = "file under documentation or architecture directory"
         elif (
-            suffix in {"", ".html"} and path.stem.casefold() in STANDALONE_DOCUMENT_NAMES
+            suffix in {"", ".htm", ".html"} and path.stem.casefold() in STANDALONE_DOCUMENT_NAMES
         ) or (
             suffix in NAMED_DOCUMENT_SUFFIXES and lower_name.startswith(DOCUMENTATION_FILE_PREFIXES)
         ):
             reason = "well-known project documentation filename"
         elif suffix in DOCUMENTATION_MARKUP_SUFFIXES:
             reason = "documentation markup file"
-        elif lower_name in {"docusaurus.config.js", "docusaurus.config.ts", "mkdocs.yml", "mkdocs.yaml"}:
+        elif lower_name in {
+            "antora-playbook.yml",
+            "antora-playbook.yaml",
+            "docusaurus.config.js",
+            "docusaurus.config.ts",
+            "mkdocs.yml",
+            "mkdocs.yaml",
+        }:
             reason = "documentation site configuration"
         if reason is not None:
             evidence[relative] = {"path": relative, "type": "file", "evidence": reason}
