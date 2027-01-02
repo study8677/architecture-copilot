@@ -43,6 +43,7 @@ IGNORED_DIRECTORY_NAMES: set[str] = {
     ".svelte-kit",
     ".turbo",
     ".venv",
+    ".yardoc",
     "__pycache__",
     "build",
     "cmakefiles",
