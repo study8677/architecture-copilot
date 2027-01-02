@@ -3144,6 +3144,14 @@ class RepositoryInventoryTests(unittest.TestCase):
             {"language": "Ruby", "files": 1, "bytes": 10, "share_percent": 25.0},
             {"language": "R", "files": 1, "bytes": 6, "share_percent": 25.0},
         ])
+        section = markdown.split("## Language distribution\n", 1)[1].split("\n## ", 1)[0]
+        self.assertEqual([line for line in section.splitlines() if line.startswith("|")], [
+            "| Language | Files | Bytes | Share of recognized files |",
+            "| --- | --- | --- | --- |",
+            "| Racket | 2 | 12 | 50.0% |",
+            "| Ruby | 1 | 10 | 25.0% |",
+            "| R | 1 | 6 | 25.0% |",
+        ])
 
     def test_language_distribution_counts_named_lean_files(self):
         files = [
