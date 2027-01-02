@@ -44,6 +44,7 @@ IGNORED_DIRECTORY_NAMES: set[str] = {
     ".venv",
     "__pycache__",
     "build",
+    "cmakefiles",
     "coverage",
     "dist",
     "htmlcov",
