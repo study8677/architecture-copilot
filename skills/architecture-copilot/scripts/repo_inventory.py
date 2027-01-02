@@ -547,15 +547,31 @@ def _safe_size(path: Path) -> int:
         return 0
 
 
-def _top_level_structure(scan: RepositoryScan) -> list[JSONDict]:
-    file_counts: Counter[str] = Counter()
-    byte_counts: Counter[str] = Counter()
+def _file_statistics(scan: RepositoryScan) -> tuple[list[JSONDict], list[JSONDict]]:
+    """Use the same size for both totals even if a file changes during reporting."""
+    top_files: Counter[str] = Counter()
+    top_bytes: Counter[str] = Counter()
+    language_files: Counter[str] = Counter()
+    language_bytes: Counter[str] = Counter()
     for path in scan.files:
-        relative = path.relative_to(scan.root)
-        top_name = relative.parts[0]
-        file_counts[top_name] += 1
-        byte_counts[top_name] += _safe_size(path)
+        size = _safe_size(path)
+        top_name = path.relative_to(scan.root).parts[0]
+        top_files[top_name] += 1
+        top_bytes[top_name] += size
+        language = _language_for_path(path)
+        if language is not None:
+            language_files[language] += 1
+            language_bytes[language] += size
 
+    return (
+        _top_level_structure(scan, top_files, top_bytes),
+        _language_distribution(language_files, language_bytes),
+    )
+
+
+def _top_level_structure(
+    scan: RepositoryScan, file_counts: Counter[str], byte_counts: Counter[str]
+) -> list[JSONDict]:
     entries: list[JSONDict] = []
     try:
         children = {child.name for child in scan.root.iterdir()}
@@ -621,17 +637,9 @@ def _language_for_path(path: Path) -> str | None:
     return LANGUAGE_EXTENSIONS.get(suffix)
 
 
-def _language_distribution(scan: RepositoryScan) -> list[JSONDict]:
-    file_counts: Counter[str] = Counter()
-    byte_counts: Counter[str] = Counter()
-
-    for path in scan.files:
-        language = _language_for_path(path)
-        if language is None:
-            continue
-        file_counts[language] += 1
-        byte_counts[language] += _safe_size(path)
-
+def _language_distribution(
+    file_counts: Counter[str], byte_counts: Counter[str]
+) -> list[JSONDict]:
     total = sum(file_counts.values())
     distribution = [
         {
@@ -1132,6 +1140,7 @@ def build_inventory(root: str | Path) -> JSONDict:
 
     scan = scan_repository(root)
     manifests, lockfiles = _dependency_evidence(scan)
+    top_level, languages = _file_statistics(scan)
     return {
         "schema_version": 1,
         "root": str(scan.root),
@@ -1142,8 +1151,8 @@ def build_inventory(root: str | Path) -> JSONDict:
             "unreadable_directories": len(scan.unreadable_directories),
             "complete": not scan.unreadable_directories,
         },
-        "top_level_structure": _top_level_structure(scan),
-        "language_distribution": _language_distribution(scan),
+        "top_level_structure": top_level,
+        "language_distribution": languages,
         "manifests": manifests,
         "lockfiles": lockfiles,
         "entry_candidates": _entry_candidates(scan),
