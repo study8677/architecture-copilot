@@ -26,6 +26,7 @@ from typing import Any
 JSONDict = dict[str, Any]
 
 IGNORED_DIRECTORY_NAMES: set[str] = {
+    ".astro",
     ".cache",
     ".dart_tool",
     ".docusaurus",
