@@ -7358,6 +7358,64 @@ class InventoryBoundaryTests(unittest.TestCase):
             self.assertNotIn(path, generated_json)
             self.assertNotIn(path, markdown)
 
+    def test_python_egg_info_generated_directories_are_excluded(self):
+        baseline_files = [
+            ("pyproject.toml", 40),
+            ("src/demo/__init__.py", 30),
+            ("src/demo/cli.py", 50),
+            ("packages/sub/pyproject.toml", 35),
+            ("packages/sub/sub.py", 45),
+            ("egg-info/notes.md", 20),
+            (".egg-info/keep.py", 20),
+            ("notes.egg-info-old/keep.py", 25),
+            ("docs/marker.egg-info", 15),
+        ]
+        generated_files = [
+            ("demo.egg-info/PKG-INFO", 180),
+            ("demo.egg-info/SOURCES.txt", 140),
+            ("packages/sub/Sub_Pkg.EGG-INFO/PKG-INFO", 160),
+        ]
+        base_json, base_markdown = assert_inventory_order_independent(self, baseline_files)
+        gen_json, gen_markdown = assert_inventory_order_independent(
+            self, baseline_files + generated_files
+        )
+        base_data = json.loads(base_json)
+        gen_data = json.loads(gen_json)
+
+        self.assertEqual(
+            gen_data["ignored_directories"],
+            ["demo.egg-info", "packages/sub/Sub_Pkg.EGG-INFO"],
+        )
+        self.assertEqual(
+            gen_data["summary"],
+            {**base_data["summary"], "ignored_directories": 2},
+        )
+        self.assertEqual(gen_data["top_level_structure"], base_data["top_level_structure"])
+        for key in (
+            "language_distribution",
+            "manifests",
+            "lockfiles",
+            "entry_candidates",
+            "documentation",
+            "tests",
+            "data_and_migrations",
+            "deployment_and_ci",
+        ):
+            self.assertEqual(gen_data[key], base_data[key], key)
+
+        self.assertIn("- `demo.egg-info`", gen_markdown)
+        self.assertIn("- `packages/sub/Sub_Pkg.EGG-INFO`", gen_markdown)
+        self.assertNotIn("- `egg-info`", gen_markdown)
+        self.assertNotIn("- `.egg-info`", gen_markdown)
+        self.assertNotIn("- `notes.egg-info-old`", gen_markdown)
+        for path, _ in generated_files:
+            self.assertNotIn(path, gen_json)
+            self.assertNotIn(path, gen_markdown)
+        self.assertEqual(
+            _markdown_evidence_sections(base_markdown),
+            _markdown_evidence_sections(gen_markdown),
+        )
+
     def test_excludes_dart_tool_directories_without_affecting_inventory(self):
         baseline_files = [
             ("lib/main.dart", 30),
