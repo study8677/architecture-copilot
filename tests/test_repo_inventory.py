@@ -1778,6 +1778,77 @@ class RepositoryInventoryTests(unittest.TestCase):
                     "| node_modules/pkg/.terraform.lock.hcl | lockfile |", markdown
                 )
 
+    def test_pdm_lockfile_is_python_lockfile_evidence(self):
+        lockfiles = {
+            "PDM.LOCK": "Python",
+            "packages/api/pdm.lock": "Python",
+            "poetry.lock": "Python",
+            "uv.lock": "Python",
+        }
+        manifests = {"pyproject.toml": "Python"}
+        excluded = {
+            "pdm.lock.bak",
+            "pdm.lock.txt",
+            "pdm.lockfile",
+            "my-pdm.lock",
+        }
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            root = Path(temporary_directory)
+            for path in set(lockfiles) | set(manifests) | excluded:
+                write_file(root, path)
+            write_file(root, "node_modules/pdm.lock")
+
+            json_stdout = io.StringIO()
+            with redirect_stdout(json_stdout):
+                self.assertEqual(repo_inventory.main([str(root), "--format", "json"]), 0)
+            inventory = json.loads(json_stdout.getvalue())
+
+            self.assertEqual(
+                inventory["summary"]["files_scanned"],
+                len(lockfiles) + len(manifests) + len(excluded),
+            )
+            self.assertEqual(
+                {item["path"]: item["ecosystem"] for item in inventory["manifests"]},
+                manifests,
+            )
+            self.assertEqual(
+                {item["path"]: item["ecosystem"] for item in inventory["lockfiles"]},
+                lockfiles,
+            )
+            self.assertEqual(
+                [item["path"] for item in inventory["lockfiles"]],
+                [
+                    "packages/api/pdm.lock",
+                    "PDM.LOCK",
+                    "poetry.lock",
+                    "uv.lock",
+                ],
+            )
+
+            markdown_stdout = io.StringIO()
+            with redirect_stdout(markdown_stdout):
+                self.assertEqual(
+                    repo_inventory.main([str(root), "--format", "markdown"]), 0
+                )
+            markdown = markdown_stdout.getvalue()
+            section = markdown.split("## Manifests and lockfiles\n", 1)[1]
+            section = section.split("\n## Entry candidates", 1)[0]
+            table_lines = [line for line in section.splitlines() if line.startswith("|")]
+            self.assertEqual(
+                table_lines,
+                [
+                    "| Path | Kind | Ecosystem |",
+                    "| --- | --- | --- |",
+                    "| pyproject.toml | manifest | Python |",
+                    "| packages/api/pdm.lock | lockfile | Python |",
+                    "| PDM.LOCK | lockfile | Python |",
+                    "| poetry.lock | lockfile | Python |",
+                    "| uv.lock | lockfile | Python |",
+                ],
+            )
+            for path in excluded:
+                self.assertNotIn(path, section)
+
     def test_pep751_pylock_files_are_python_lockfile_evidence(self):
         lockfiles = {
             "app/PYLOCK.TEST.TOML": "Python",
