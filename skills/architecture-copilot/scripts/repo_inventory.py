@@ -965,6 +965,8 @@ def _deployment_and_ci(scan: RepositoryScan) -> list[JSONDict]:
             item = {"path": relative, "category": "deployment", "evidence": "Terraform configuration"}
         elif suffix == ".bicep":
             item = {"path": relative, "category": "deployment", "evidence": "Azure Bicep template"}
+        elif name == "samconfig.toml":
+            item = {"path": relative, "category": "deployment", "evidence": "AWS SAM CLI configuration"}
         elif suffix == ".bicepparam":
             item = {"path": relative, "category": "deployment", "evidence": "Azure Bicep parameter file"}
         elif path.name == "Chart.yaml":
