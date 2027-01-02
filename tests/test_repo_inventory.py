@@ -7273,6 +7273,55 @@ class InventoryBoundaryTests(unittest.TestCase):
         self.assertNotIn("docs/dart_tool", ignored)
         self.assertNotIn(".dart_tool-notes", ignored)
 
+    def test_generated_python_egg_info_directories_are_ignored(self):
+        baseline_files = [
+            ("pyproject.toml", 40),
+            ("packages/core/mod.py", 30),
+            ("src/app.py", 50),
+            ("egg-info/notes.txt", 20),
+            ("notes.egg-info-old/info.txt", 25),
+            (".egg-info/empty.txt", 15),
+            ("docs/pkg.egg-info", 18),
+        ]
+        with_generated = baseline_files + [
+            ("demo.egg-info/PKG-INFO", 200),
+            ("demo.egg-info/SOURCES.txt", 150),
+            ("packages/core/Core.EGG-INFO/PKG-INFO", 180),
+        ]
+        base_json, base_markdown = assert_inventory_order_independent(self, baseline_files)
+        gen_json, gen_markdown = assert_inventory_order_independent(self, with_generated)
+        base_data = json.loads(base_json)
+        gen_data = json.loads(gen_json)
+
+        self.assertEqual(
+            gen_data["ignored_directories"],
+            ["demo.egg-info", "packages/core/Core.EGG-INFO"],
+        )
+        self.assertEqual(
+            gen_data["summary"],
+            {**base_data["summary"], "ignored_directories": 2},
+        )
+        for key in (
+            "language_distribution",
+            "manifests",
+            "lockfiles",
+            "entry_candidates",
+            "documentation",
+            "tests",
+            "data_and_migrations",
+            "deployment_and_ci",
+        ):
+            self.assertEqual(gen_data[key], base_data[key], key)
+
+        for path in ("demo.egg-info/PKG-INFO", "demo.egg-info/SOURCES.txt", "packages/core/Core.EGG-INFO/PKG-INFO"):
+            self.assertNotIn(path, gen_markdown)
+        self.assertIn("- `demo.egg-info`", gen_markdown)
+        self.assertIn("- `packages/core/Core.EGG-INFO`", gen_markdown)
+        self.assertEqual(
+            _markdown_evidence_sections(base_markdown),
+            _markdown_evidence_sections(gen_markdown),
+        )
+
 
 def _markdown_evidence_sections(markdown):
     """Return the Markdown report without per-scan counts or ignored paths."""

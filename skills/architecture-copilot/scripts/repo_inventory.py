@@ -60,6 +60,7 @@ IGNORED_DIRECTORY_NAMES: set[str] = {
 }
 
 PYTHON_VIRTUALENV_MARKER = "pyvenv.cfg"
+PYTHON_EGG_INFO_SUFFIX = ".egg-info"
 
 # The locations `buildkite-agent pipeline upload` looks in when no file is given.
 BUILDKITE_DEFAULT_PIPELINE_PATHS: set[tuple[str, ...]] = {
@@ -486,6 +487,11 @@ def _is_python_virtualenv(directory: Path) -> bool:
         return False
 
 
+def _is_python_egg_info_directory(name: str) -> bool:
+    folded = name.casefold()
+    return folded.endswith(PYTHON_EGG_INFO_SUFFIX) and len(folded) > len(PYTHON_EGG_INFO_SUFFIX)
+
+
 def scan_repository(root: str | Path) -> RepositoryScan:
     """Walk *root* without following symlinks or entering generated trees.
 
@@ -542,6 +548,7 @@ def scan_repository(root: str | Path) -> RepositoryScan:
                     and current_path != root_path
                     and current_path.name == ".wrangler"
                 )
+                or _is_python_egg_info_directory(name)
                 or _is_python_virtualenv(candidate)
             ):
                 ignored.add(relative)
