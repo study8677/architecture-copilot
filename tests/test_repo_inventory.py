@@ -6867,5 +6867,40 @@ def _markdown_evidence_sections(markdown):
     return "\n".join(lines)
 
 
+
+class TerragruntCacheTests(unittest.TestCase):
+    def test_generated_directories_do_not_change_evidence(self):
+        baseline_files = [
+            ("main.tf", 30),
+            ("terragrunt.hcl", 25),
+            (".terraform.lock.hcl", 20),
+            ("live/app/main.tf", 40),
+            (".terragrunt-cache-notes/readme.md", 15),
+            ("file/.terragrunt-cache", 10),
+        ]
+        with_generated = baseline_files + [
+            (".terragrunt-cache/module/main.tf", 50),
+            ("live/app/.terragrunt-cache/module/.terraform.lock.hcl", 30),
+            ("live/app/.terragrunt-cache/module/main.py", 40),
+        ]
+        base_json, base_markdown = assert_inventory_order_independent(self, baseline_files)
+        gen_json, gen_markdown = assert_inventory_order_independent(self, with_generated)
+        base_data = json.loads(base_json)
+        gen_data = json.loads(gen_json)
+        self.assertEqual(
+            gen_data["ignored_directories"],
+            [".terragrunt-cache", "live/app/.terragrunt-cache"],
+        )
+        for key in ("language_distribution", "deployment_and_ci", "lockfiles"):
+            self.assertEqual(gen_data[key], base_data[key], key)
+        self.assertEqual(
+            _markdown_evidence_sections(base_markdown),
+            _markdown_evidence_sections(gen_markdown),
+        )
+        for path in (".terragrunt-cache/module/main.tf",
+                     "live/app/.terragrunt-cache/module/main.py"):
+            self.assertNotIn(path, gen_markdown)
+
+
 if __name__ == "__main__":
     unittest.main()
