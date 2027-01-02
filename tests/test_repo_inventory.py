@@ -6055,5 +6055,39 @@ class InventoryBoundaryTests(unittest.TestCase):
         self.assertEqual(by_language["PHP"]["files"], len(counted_php))
         self.assertEqual(by_language["PHP"]["bytes"], 16 * len(counted_php))
 
+    def test_named_emacs_lisp_source_files_in_language_distribution(self):
+        files = [
+            ("init.el", 10),
+            ("lisp/mode.el", 20),
+            ("LISP/UPPER.EL", 30),
+            ("app.py", 40),
+            (".el", 5),
+            ("lisp/mode.elc", 12),
+            ("lisp/mode.eln", 14),
+            ("lisp/mode.el~", 8),
+            ("lisp/mode.el.bak", 9),
+            ("node_modules/pkg/dep.el", 11),
+            (".git/hooks/check.el", 13),
+        ]
+        rendered_json, markdown = assert_inventory_order_independent(self, files)
+        data = json.loads(rendered_json)
+        self.assertEqual(
+            data["language_distribution"],
+            [
+                {"language": "Emacs Lisp", "files": 3, "bytes": 60, "share_percent": 75.0},
+                {"language": "Python", "files": 1, "bytes": 40, "share_percent": 25.0},
+            ],
+        )
+        section = markdown.split("## Language distribution\n", 1)[1].split("\n## ", 1)[0]
+        self.assertEqual(
+            [line for line in section.splitlines() if line.startswith("|")],
+            [
+                "| Language | Files | Bytes | Share of recognized files |",
+                "| --- | --- | --- | --- |",
+                "| Emacs Lisp | 3 | 60 | 75.0% |",
+                "| Python | 1 | 40 | 25.0% |",
+            ],
+        )
+
 if __name__ == "__main__":
     unittest.main()
