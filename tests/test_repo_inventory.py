@@ -6701,6 +6701,38 @@ class InventoryBoundaryTests(unittest.TestCase):
             ],
         )
 
+    def test_named_coffeescript_files_in_language_distribution(self):
+        files = [
+            ("src/main.coffee", 10),
+            ("docs/demo.LITCOFFEE", 20),
+            ("main.js", 90),
+            # A bare extension, a backup and an ignored directory are not sources.
+            (".coffee", 5),
+            (".litcoffee", 6),
+            ("src/main.coffee.bak", 7),
+            ("docs/demo.litcoffee~", 9),
+            ("node_modules/pkg/dep.coffee", 8),
+            (".git/cache.litcoffee", 10),
+        ]
+        rendered_json, markdown = assert_inventory_order_independent(self, files)
+        self.assertEqual(
+            json.loads(rendered_json)["language_distribution"],
+            [
+                {"language": "CoffeeScript", "files": 2, "bytes": 30, "share_percent": 66.7},
+                {"language": "JavaScript", "files": 1, "bytes": 90, "share_percent": 33.3},
+            ],
+        )
+        section = markdown.split("## Language distribution\n", 1)[1].split("\n## ", 1)[0]
+        self.assertEqual(
+            [line for line in section.splitlines() if line.startswith("|")],
+            [
+                "| Language | Files | Bytes | Share of recognized files |",
+                "| --- | --- | --- | --- |",
+                "| CoffeeScript | 2 | 30 | 66.7% |",
+                "| JavaScript | 1 | 90 | 33.3% |",
+            ],
+        )
+
     def test_named_purescript_files_in_language_distribution(self):
         files = [
             ("src/Main.purs", 10),
