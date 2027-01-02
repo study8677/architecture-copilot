@@ -959,7 +959,7 @@ def _deployment_and_ci(scan: RepositoryScan) -> list[JSONDict]:
             item = {"path": relative, "category": "ci", "evidence": "GitHub Actions workflow"}
         elif parts in {(".circleci", "config.yml"), (".circleci", "config.yaml")}:
             item = {"path": relative, "category": "ci", "evidence": "CircleCI configuration"}
-        elif parts == (".travis.yml",):
+        elif relative == ".travis.yml":
             item = {"path": relative, "category": "ci", "evidence": "Travis CI configuration filename"}
         elif relative in {".woodpecker.yml", ".woodpecker.yaml"}:
             item = {"path": relative, "category": "ci", "evidence": "Woodpecker CI configuration"}

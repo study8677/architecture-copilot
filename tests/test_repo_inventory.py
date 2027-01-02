@@ -2106,6 +2106,13 @@ class RepositoryInventoryTests(unittest.TestCase):
             [f"| {path} | {category} | {evidence} |" for path, category, evidence in expected],
         )
 
+    def test_travis_root_filename_is_case_sensitive(self):
+        for name in (".Travis.yml", ".travis.YML"):
+            with self.subTest(name=name), tempfile.TemporaryDirectory() as directory:
+                root = Path(directory)
+                write_file(root, name)
+                self.assertEqual(repo_inventory.build_inventory(root)["deployment_and_ci"], [])
+
     def test_cirrus_ci_configuration_only_at_root(self):
         files = [
             (".cirrus.yml", 1), (".github/workflows/.cirrus.yml", 2),
