@@ -38,6 +38,7 @@ IGNORED_DIRECTORY_NAMES: set[str] = {
     ".parcel-cache",
     ".playwright-cli",
     ".pytest_cache",
+    ".quarto",
     ".ruff_cache",
     ".serverless",
     ".svelte-kit",

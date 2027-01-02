@@ -6957,6 +6957,39 @@ class InventoryBoundaryTests(unittest.TestCase):
             _markdown_evidence_sections(gen_markdown),
         )
 
+    def test_quarto_generated_directories_are_excluded(self):
+        project = [
+            ("_quarto.yml", 10),
+            ("README.qmd", 20),
+            ("site/CONTRIBUTING.qmd", 30),
+            ("docs/.quarto", 40),
+            (".quarto-notes/README.qmd", 50),
+        ]
+        cache = [
+            (".quarto/README.qmd", 100),
+            (".quarto/metadata.json", 200),
+            ("site/.quarto/CONTRIBUTING.qmd", 300),
+        ]
+        base_json, base_markdown = assert_inventory_order_independent(self, project)
+        generated_json, markdown = assert_inventory_order_independent(self, project + cache)
+        baseline = json.loads(base_json)
+        inventory = json.loads(generated_json)
+        self.assertEqual(inventory["ignored_directories"], [".quarto", "site/.quarto"])
+        self.assertEqual(inventory["summary"], {**baseline["summary"], "ignored_directories": 2})
+        self.assertEqual(inventory["summary"]["files_scanned"], len(project))
+        self.assertEqual(inventory["documentation"], baseline["documentation"])
+        self.assertEqual(inventory["language_distribution"], baseline["language_distribution"])
+        self.assertEqual(inventory["top_level_structure"], baseline["top_level_structure"])
+        self.assertIn("- `.quarto`", markdown)
+        self.assertIn("- `site/.quarto`", markdown)
+        self.assertEqual(
+            _markdown_evidence_sections(base_markdown),
+            _markdown_evidence_sections(markdown),
+        )
+        for path, _ in cache:
+            self.assertNotIn(path, generated_json)
+            self.assertNotIn(path, markdown)
+
 
 def _markdown_evidence_sections(markdown):
     """Return the Markdown report without per-scan counts or ignored paths."""
