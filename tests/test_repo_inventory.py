@@ -5816,6 +5816,33 @@ print(json.dumps({
             self.assertEqual(markdown, repo_inventory.render_markdown(repeated))
 
 
+    def test_alire_manifests_in_json_and_markdown(self):
+        files = [
+            ("alire.toml", 10),
+            ("pkg/ALIRE.TOML", 10),
+            ("Cargo.toml", 10),
+            ("myalire.toml", 10),
+            ("alire.toml.bak", 10),
+            ("pkg/alire.toml.example", 10),
+            ("node_modules/alire.toml", 10),
+            ("vendor/ALIRE.TOML", 10),
+        ]
+        rendered_json, markdown = assert_inventory_order_independent(self, files)
+        expected = [
+            {"path": "alire.toml", "ecosystem": "Alire"},
+            {"path": "Cargo.toml", "ecosystem": "Rust"},
+            {"path": "pkg/ALIRE.TOML", "ecosystem": "Alire"},
+        ]
+        data = json.loads(rendered_json)
+        self.assertEqual(data["manifests"], expected)
+        self.assertEqual(data["lockfiles"], [])
+        section = markdown.split("## Manifests and lockfiles", 1)[1].split("## Entry candidates", 1)[0]
+        self.assertEqual(
+            [line for line in section.splitlines() if line.startswith("|")],
+            ["| Path | Kind | Ecosystem |", "| --- | --- | --- |"]
+            + [f"| {item['path']} | manifest | {item['ecosystem']} |" for item in expected],
+        )
+
     def test_dune_project_manifests_in_json_and_markdown(self):
         files = [
             ('dune-project', 10),

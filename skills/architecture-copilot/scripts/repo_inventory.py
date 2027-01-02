@@ -209,6 +209,7 @@ LANGUAGE_EXTENSIONS: Mapping[str, str] = {
 }
 
 MANIFEST_FILES: Mapping[str, str] = {
+    "alire.toml": "Alire",
     "build.gradle": "Gradle",
     "build.gradle.kts": "Gradle",
     "build.sbt": "sbt",
