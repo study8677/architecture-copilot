@@ -2072,6 +2072,36 @@ class RepositoryInventoryTests(unittest.TestCase):
                     self.assertNotIn(path, section)
                 self.assertIn(".circleci/README.md", evidence_paths(inventory, "documentation"))
 
+    def test_cirrus_ci_configuration_only_at_root(self):
+        files = [
+            (".cirrus.yml", 1), (".github/workflows/.cirrus.yml", 2),
+            ("infra/.cirrus.yml", 3), ("docs/.cirrus.yml", 4),
+            ("cirrus.yml", 5), (".cirrus.yml.bak", 6), (".cirrus.yaml", 7),
+            ("node_modules/.cirrus.yml", 99),
+        ]
+        rendered_json, markdown = assert_inventory_order_independent(self, files)
+        data = json.loads(rendered_json)
+        expected = [
+            (".cirrus.yml", "ci", "Cirrus CI configuration"),
+            (".github/workflows/.cirrus.yml", "ci", "GitHub Actions workflow"),
+            ("infra", "deployment", "infrastructure or deployment directory name"),
+            ("infra/.cirrus.yml", "deployment", "configuration under infrastructure directory"),
+        ]
+        self.assertEqual(data["deployment_and_ci"], [
+            {"path": path, "category": category, "evidence": evidence}
+            for path, category, evidence in expected
+        ])
+        section = markdown.split("## Deployment and CI\n", 1)[1].split("\n## ", 1)[0]
+        self.assertEqual(section.strip().splitlines(), [
+            "| Path | Category | Evidence |",
+            "| --- | --- | --- |",
+            *(f"| {path} | {category} | {evidence} |" for path, category, evidence in expected),
+        ])
+        self.assertEqual(data["language_distribution"], [
+            {"language": "YAML", "files": 6, "bytes": 22, "share_percent": 100.0},
+        ])
+        self.assertIn("| YAML | 6 | 22 | 100.0% |", markdown)
+
     def test_buildkite_default_pipeline_paths_are_ci_evidence(self):
         default_paths = {
             stem + suffix
