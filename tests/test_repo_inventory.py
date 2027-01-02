@@ -1049,6 +1049,43 @@ class RepositoryInventoryTests(unittest.TestCase):
                 self.assertNotIn(f"| {path} | manifest |", markdown)
                 self.assertNotIn(f"| {path} | lockfile |", markdown)
 
+    def test_leiningen_project_clj_manifests_in_json_and_markdown(self):
+        fixtures = [
+            ("project.clj", 12),
+            ("lib/PROJECT.CLJ", 12),
+            ("apps/worker/project.clj", 12),
+            ("deps.edn", 12),
+            ("lib/DEPS.EDN", 12),
+            ("src/core.clj", 12),
+            ("project.clj.bak", 12),
+            ("myproject.clj", 12),
+            ("apps/worker/project.clj~", 12),
+            ("vendor/project.clj", 12),
+            ("node_modules/demo/project.clj", 12),
+        ]
+        rendered_json, markdown = assert_inventory_order_independent(self, fixtures)
+        inventory = json.loads(rendered_json)
+        self.assertEqual(
+            {item["path"]: item["ecosystem"] for item in inventory["manifests"]},
+            {
+                "project.clj": "Clojure",
+                "lib/PROJECT.CLJ": "Clojure",
+                "apps/worker/project.clj": "Clojure",
+                "deps.edn": "Clojure",
+                "lib/DEPS.EDN": "Clojure",
+            },
+        )
+        self.assertEqual(inventory["lockfiles"], [])
+        clojure = next(
+            row for row in inventory["language_distribution"] if row["language"] == "Clojure"
+        )
+        self.assertEqual(clojure["files"], 5)
+        for path in ("project.clj", "lib/PROJECT.CLJ", "apps/worker/project.clj"):
+            self.assertIn(f"| {path} | manifest | Clojure |", markdown)
+        for path in ("project.clj.bak", "myproject.clj", "apps/worker/project.clj~", "vendor/project.clj", "node_modules/demo/project.clj"):
+            self.assertNotIn(f"| {path} | manifest |", markdown)
+            self.assertNotIn(f"| {path} | lockfile |", markdown)
+
     def test_named_cabal_manifests_in_json_and_markdown(self):
         paths = [
             "demo.cabal", "lib/Utils.CABAL", "stack.yaml.lock", "src/Main.hs",
@@ -2778,6 +2815,41 @@ class RepositoryInventoryTests(unittest.TestCase):
             "| --- | --- | --- | --- |",
             "| Typst | 2 | 18 | 66.7% |",
             "| Python | 1 | 13 | 33.3% |",
+        ])
+
+    def test_language_distribution_counts_json_lines_files(self):
+        files = [
+            ("logs/events.jsonl", 11),
+            ("data/export.NDJSON", 7),
+            ("data/samples.JsonL", 9),
+            ("config.json", 5),
+            ("config.jsonc", 4),
+            ("deno.jsonc", 3),
+            (".jsonl", 3),
+            (".ndjson", 3),
+            ("events.jsonl.bak", 5),
+            ("events.jsonl.gz", 5),
+            ("vendor/generated.jsonl", 29),
+            ("node_modules/pkg/demo.NDJSON", 31),
+        ]
+        rendered_json, markdown = assert_inventory_order_independent(self, files)
+        data = json.loads(rendered_json)
+        self.assertEqual(data["summary"]["files_scanned"], 10)
+        self.assertEqual(data["ignored_directories"], ["node_modules", "vendor"])
+        self.assertEqual(data["language_distribution"], [
+            {"language": "JSON Lines", "files": 3, "bytes": 27, "share_percent": 50.0},
+            {"language": "JSONC", "files": 2, "bytes": 7, "share_percent": 33.3},
+            {"language": "JSON", "files": 1, "bytes": 5, "share_percent": 16.7},
+        ])
+        # JSON/JSONC counts stay, and deno.jsonc is still a Deno manifest.
+        self.assertEqual(data["manifests"], [{"path": "deno.jsonc", "ecosystem": "Deno"}])
+        section = markdown.split("## Language distribution\n", 1)[1].split("\n## ", 1)[0]
+        self.assertEqual([line for line in section.splitlines() if line.startswith("|")], [
+            "| Language | Files | Bytes | Share of recognized files |",
+            "| --- | --- | --- | --- |",
+            "| JSON Lines | 3 | 27 | 50.0% |",
+            "| JSONC | 2 | 7 | 33.3% |",
+            "| JSON | 1 | 5 | 16.7% |",
         ])
 
     def test_language_distribution_counts_justfile_recipes(self):
