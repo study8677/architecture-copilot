@@ -6601,6 +6601,57 @@ class InventoryBoundaryTests(unittest.TestCase):
             _markdown_evidence_sections(gen_markdown),
         )
 
+    def test_expo_generated_directories_are_excluded(self):
+        baseline_files = [
+            ("package.json", 40),
+            ("expo/app.ts", 50),
+            ("docs/.expo-notes/a.md", 30),
+            ("src/a.d.ts", 35),
+            ("apps/mobile/App.tsx", 45),
+            ("services/.expo", 15),
+        ]
+        with_generated = baseline_files + [
+            (".expo/types/router.d.ts", 200),
+            (".expo/settings.json", 120),
+            ("apps/mobile/.expo/types/router.d.ts", 180),
+        ]
+        base_json, base_markdown = assert_inventory_order_independent(self, baseline_files)
+        gen_json, gen_markdown = assert_inventory_order_independent(self, with_generated)
+        base_data = json.loads(base_json)
+        gen_data = json.loads(gen_json)
+
+        self.assertEqual(
+            gen_data["ignored_directories"],
+            [".expo", "apps/mobile/.expo"],
+        )
+        self.assertEqual(
+            gen_data["summary"],
+            {**base_data["summary"], "ignored_directories": 2},
+        )
+        for key in (
+            "language_distribution",
+            "manifests",
+            "lockfiles",
+            "entry_candidates",
+            "documentation",
+            "tests",
+            "data_and_migrations",
+            "deployment_and_ci",
+        ):
+            self.assertEqual(gen_data[key], base_data[key], key)
+
+        for path in ("package.json", "expo", "docs", "src", "apps"):
+            self.assertIn(path, gen_markdown)
+        for path in (".expo/types/router.d.ts", ".expo/settings.json", "apps/mobile/.expo/types/router.d.ts"):
+            self.assertNotIn(path, gen_markdown)
+        self.assertIn("- `.expo`", gen_markdown)
+        self.assertIn("- `apps/mobile/.expo`", gen_markdown)
+        self.assertNotIn("- `docs/.expo-notes`", gen_markdown)
+        self.assertEqual(
+            _markdown_evidence_sections(base_markdown),
+            _markdown_evidence_sections(gen_markdown),
+        )
+
 
 def _markdown_evidence_sections(markdown):
     """Return the Markdown report without per-scan counts or ignored paths."""
