@@ -64,6 +64,48 @@ def assert_inventory_order_independent(test_case, files):
     return outputs[0]
 
 
+def assert_markdown_tests_table(test_case, markdown, expected_rows):
+    """Assert that the Markdown ``## Tests`` section matches ``expected_rows`` exactly.
+
+    ``expected_rows`` is an ordered sequence of ``(path, type, evidence)`` tuples.
+    """
+    lines = markdown.splitlines()
+    try:
+        heading_index = lines.index("## Tests")
+    except ValueError:
+        test_case.fail("Markdown report is missing a '## Tests' section")
+
+    section_lines = []
+    for line in lines[heading_index + 1 :]:
+        if line.startswith("## "):
+            break
+        if line.strip():
+            section_lines.append(line)
+
+    expected_list = list(expected_rows)
+    if not expected_list:
+        test_case.assertEqual(section_lines, ["_None detected._"])
+        return
+
+    test_case.assertGreaterEqual(
+        len(section_lines),
+        2,
+        "Markdown '## Tests' section is missing its table header",
+    )
+    test_case.assertEqual(
+        section_lines[:2],
+        ["| Path | Type | Evidence |", "| --- | --- | --- |"],
+    )
+    actual_rows = section_lines[2:]
+    formatted_expected = [
+        f"| {repo_inventory._markdown_escape(path)} "
+        f"| {repo_inventory._markdown_escape(kind)} "
+        f"| {repo_inventory._markdown_escape(evidence)} |"
+        for path, kind, evidence in expected_list
+    ]
+    test_case.assertEqual(actual_rows, formatted_expected)
+
+
 class RepositoryInventoryTests(unittest.TestCase):
     def test_detects_repository_architecture_evidence(self):
         with tempfile.TemporaryDirectory() as temporary_directory:
@@ -4123,43 +4165,105 @@ class RepositoryInventoryTests(unittest.TestCase):
             {"path": path, "type": kind, "evidence": reason}
             for path, kind, reason in expected
         ])
-        section = markdown.split("## Tests\n", 1)[1].split("\n## ", 1)[0]
-        self.assertEqual(section.strip().splitlines()[2:], [
-            f"| {path} | {kind} | {reason} |" for path, kind, reason in expected
-        ])
+        assert_markdown_tests_table(self, markdown, expected)
         yaml = next(row for row in data["language_distribution"] if row["language"] == "YAML")
         self.assertEqual(yaml, {"language": "YAML", "files": 6, "bytes": 21, "share_percent": 75.0})
         self.assertIn("| YAML | 6 | 21 | 75.0% |", markdown.splitlines())
 
     def test_phpunit_configs_in_json_and_markdown(self):
-        with tempfile.TemporaryDirectory() as directory:
-            root = Path(directory)
-            configs = {
-                f"{prefix}{name}"
-                for prefix in ("", "packages/api/")
-                for name in ("phpunit.xml", "phpunit.xml.dist")
-            }
-            configs.add("tests/PHPUnit.XML.DIST")
-            ordinary = {"phpunit.xml.bak", "packages/api/phpunit.xml.dist.example"}
-            backup = "tests/phpunit.xml.bak"
-            for path in configs | ordinary | {backup}:
-                write_file(root, path)
+        configs = [
+            f"{prefix}{name}"
+            for prefix in ("", "packages/api/")
+            for name in ("phpunit.xml", "phpunit.xml.dist")
+        ]
+        configs.append("tests/PHPUnit.XML.DIST")
+        ordinary = ["phpunit.xml.bak", "packages/api/phpunit.xml.dist.example"]
+        backup = "tests/phpunit.xml.bak"
+        files = [(path, 0) for path in configs + ordinary + [backup]]
 
-            output = io.StringIO()
-            with redirect_stdout(output):
-                self.assertEqual(repo_inventory.main([str(root), "--format", "json"]), 0)
-            inventory = json.loads(output.getvalue())
-            expected = {path: "test framework configuration" for path in configs}
-            expected[backup] = "file under test directory"
-            self.assertEqual(
-                {item["path"]: item["evidence"] for item in inventory["tests"] if item["type"] == "file"},
-                expected,
-            )
-            section = repo_inventory.render_markdown(inventory).split("## Tests\n", 1)[1].split("\n## ", 1)[0]
-            for path, reason in expected.items():
-                self.assertIn(f"| {path} | file | {reason} |", section)
-            for path in ordinary:
-                self.assertNotIn(f"| {path} |", section)
+        rendered_json, markdown = assert_inventory_order_independent(self, files)
+        inventory = json.loads(rendered_json)
+        config = "test framework configuration"
+        expected = [
+            ("packages/api/phpunit.xml", "file", config),
+            ("packages/api/phpunit.xml.dist", "file", config),
+            ("phpunit.xml", "file", config),
+            ("phpunit.xml.dist", "file", config),
+            ("tests", "directory", "test directory name"),
+            ("tests/phpunit.xml.bak", "file", "file under test directory"),
+            ("tests/PHPUnit.XML.DIST", "file", config),
+        ]
+        self.assertEqual(
+            inventory["tests"],
+            [
+                {"path": path, "type": kind, "evidence": reason}
+                for path, kind, reason in expected
+            ],
+        )
+        assert_markdown_tests_table(self, markdown, expected)
+
+    def test_assert_markdown_tests_table_rejects_mismatched_sections(self):
+        expected = [
+            ("phpunit.xml", "file", "test framework configuration"),
+            ("tests", "directory", "test directory name"),
+        ]
+        valid_report = "\n".join([
+            "# Repository inventory",
+            "",
+            "## Tests",
+            "",
+            "| Path | Type | Evidence |",
+            "| --- | --- | --- |",
+            "| phpunit.xml | file | test framework configuration |",
+            "| tests | directory | test directory name |",
+            "",
+            "## Documentation",
+            "",
+            "_None detected._",
+        ])
+        assert_markdown_tests_table(self, valid_report, expected)
+
+        missing_row = valid_report.replace("| tests | directory | test directory name |\n", "")
+        with self.assertRaises(AssertionError):
+            assert_markdown_tests_table(self, missing_row, expected)
+
+        duplicate_row = valid_report.replace(
+            "| tests | directory | test directory name |",
+            "| tests | directory | test directory name |\n| tests | directory | test directory name |",
+        )
+        with self.assertRaises(AssertionError):
+            assert_markdown_tests_table(self, duplicate_row, expected)
+
+        extra_row = valid_report.replace(
+            "| tests | directory | test directory name |",
+            "| tests | directory | test directory name |\n| extra.spec.js | file | test filename pattern |",
+        )
+        with self.assertRaises(AssertionError):
+            assert_markdown_tests_table(self, extra_row, expected)
+
+        wrong_evidence = valid_report.replace(
+            "| phpunit.xml | file | test framework configuration |",
+            "| phpunit.xml | file | file under test directory |",
+        )
+        with self.assertRaises(AssertionError):
+            assert_markdown_tests_table(self, wrong_evidence, expected)
+
+        row_outside_tests_section = "\n".join([
+            "# Repository inventory",
+            "",
+            "## Tests",
+            "",
+            "_None detected._",
+            "",
+            "## Documentation",
+            "",
+            "| Path | Type | Evidence |",
+            "| --- | --- | --- |",
+            "| phpunit.xml | file | test framework configuration |",
+            "| tests | directory | test directory name |",
+        ])
+        with self.assertRaises(AssertionError):
+            assert_markdown_tests_table(self, row_outside_tests_section, expected)
 
     def test_jest_config_filenames_are_test_framework_evidence(self):
         with tempfile.TemporaryDirectory() as directory:
