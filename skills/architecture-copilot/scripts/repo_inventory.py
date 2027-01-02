@@ -78,6 +78,7 @@ LANGUAGE_EXTENSIONS: Mapping[str, str] = {
     ".dart": "Dart",
     ".eex": "Elixir",
     ".ejs": "EJS",
+    ".el": "Emacs Lisp",
     ".elm": "Elm",
     ".erb": "ERB",
     ".erl": "Erlang",
