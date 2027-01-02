@@ -2933,6 +2933,42 @@ class RepositoryInventoryTests(unittest.TestCase):
             self.assertEqual(report, repo_inventory.render_json(repeated))
             self.assertEqual(markdown, repo_inventory.render_markdown(repeated))
 
+    def test_language_distribution_counts_named_csx_csharp_scripts(self):
+        files = [
+            ("src/Program.cs", 20),
+            ("scripts/build.csx", 15),
+            ("tools/Deploy.CSX", 25),
+            ("Views/Home.cshtml", 30),
+            (".csx", 5),
+            ("scripts/.csx", 6),
+            ("scripts/build.csx.bak", 10),
+            ("tools/Deploy.CSX.example", 10),
+            ("scripts/build.csx~", 8),
+            ("vendor/pkg/gen.csx", 40),
+            ("node_modules/pkg/gen.CSX", 45),
+        ]
+        rendered_json, markdown = assert_inventory_order_independent(self, files)
+        data = json.loads(rendered_json)
+        self.assertEqual(data["ignored_directories"], ["node_modules", "vendor"])
+        self.assertEqual(data["summary"]["files_scanned"], 9)
+        self.assertEqual(
+            data["language_distribution"],
+            [
+                {"language": "C#", "files": 3, "bytes": 60, "share_percent": 75.0},
+                {"language": "Razor", "files": 1, "bytes": 30, "share_percent": 25.0},
+            ],
+        )
+        section = markdown.split("## Language distribution\n", 1)[1].split("\n## ", 1)[0]
+        self.assertEqual(
+            [line for line in section.splitlines() if line.startswith("|")],
+            [
+                "| Language | Files | Bytes | Share of recognized files |",
+                "| --- | --- | --- | --- |",
+                "| C# | 3 | 60 | 75.0% |",
+                "| Razor | 1 | 30 | 25.0% |",
+            ],
+        )
+
     def test_language_distribution_counts_heex_templates(self):
         with tempfile.TemporaryDirectory() as temporary_directory:
             root = Path(temporary_directory)

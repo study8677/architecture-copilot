@@ -82,6 +82,7 @@ LANGUAGE_EXTENSIONS: Mapping[str, str] = {
     ".cr": "Crystal",
     ".cs": "C#",
     ".cshtml": "Razor",
+    ".csx": "C#",
     ".css": "CSS",
     ".cts": "TypeScript",
     ".cu": "CUDA",
