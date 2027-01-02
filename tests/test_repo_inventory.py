@@ -6388,6 +6388,66 @@ class InventoryBoundaryTests(unittest.TestCase):
         self.assertNotIn(".svelte-kit-notes", gen_data["ignored_directories"])
         self.assertNotIn("docs/svelte-kit", gen_data["ignored_directories"])
 
+    def test_nyc_output_generated_directories_are_excluded(self):
+        baseline_files = [
+            ("package.json", '{"name":"fixture"}'),
+            ("package-lock.json", '{"lockfileVersion":3}'),
+            ("docs/nyc_output/guide.md", "# Coverage guide"),
+            (".nyc_output-notes/a.js", "export const keep = true;"),
+            ("apps/web/index.js", 'console.log("fixture");'),
+        ]
+        with_generated = baseline_files + [
+            (".nyc_output/coverage.json", '{"src/a.js":{"path":"src/a.js","s":{"0":1}}}'),
+            (".nyc_output/processinfo/index.json", '{"processes":{},"files":{}}'),
+            ("apps/web/.nyc_output/coverage.json", '{"src/b.js":{"path":"src/b.js","s":{"0":2}}}'),
+            ("apps/web/.nyc_output/processinfo/index.json", '{"processes":{},"files":{}}'),
+        ]
+
+        def inventory_for_orders(files):
+            outputs = []
+            for order in (files, reversed(files)):
+                with tempfile.TemporaryDirectory() as directory:
+                    root = Path(directory)
+                    for path, content in order:
+                        write_file(root, path, content)
+                    outputs.append(normalized_inventory_outputs(root))
+            self.assertEqual(outputs[0], outputs[1])
+            return outputs[0]
+
+        base_json, _ = inventory_for_orders(baseline_files)
+        generated_json, generated_markdown = inventory_for_orders(with_generated)
+        base = json.loads(base_json)
+        generated = json.loads(generated_json)
+
+        self.assertEqual(
+            base["summary"],
+            {
+                "files_scanned": 5,
+                "directories_scanned": 5,
+                "ignored_directories": 0,
+                "unreadable_directories": 0,
+                "complete": True,
+            },
+        )
+        self.assertEqual(
+            base["language_distribution"],
+            [
+                {"language": "JavaScript", "files": 2, "bytes": 48, "share_percent": 40.0},
+                {"language": "JSON", "files": 2, "bytes": 39, "share_percent": 40.0},
+                {"language": "Markdown", "files": 1, "bytes": 16, "share_percent": 20.0},
+            ],
+        )
+        self.assertEqual(evidence_paths(base, "manifests"), {"package.json"})
+        self.assertEqual(evidence_paths(base, "lockfiles"), {"package-lock.json"})
+        self.assertIn("docs/nyc_output/guide.md", evidence_paths(base, "documentation"))
+        expected = {
+            **base,
+            "summary": {**base["summary"], "ignored_directories": 2},
+            "ignored_directories": [".nyc_output", "apps/web/.nyc_output"],
+        }
+        self.assertEqual(generated, expected)
+        self.assertEqual(generated_markdown, repo_inventory.render_markdown(expected))
+
     def test_nuxt_generated_directories_are_excluded(self):
         baseline_files = [
             ("pages/index.vue", 30),
