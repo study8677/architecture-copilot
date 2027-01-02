@@ -526,6 +526,11 @@ def scan_repository(root: str | Path) -> RepositoryScan:
             if (
                 name.casefold() in IGNORED_DIRECTORY_NAMES
                 or (name == "cache" and current_path.name == ".vitepress")
+                or (
+                    name == "tmp"
+                    and current_path != root_path
+                    and current_path.name == ".wrangler"
+                )
                 or _is_python_virtualenv(candidate)
             ):
                 ignored.add(relative)

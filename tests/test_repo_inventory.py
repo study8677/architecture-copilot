@@ -6597,6 +6597,84 @@ class InventoryBoundaryTests(unittest.TestCase):
             [".vitepress/cache", "docs/.vitepress/cache"],
         )
 
+    def test_wrangler_tmp_directories_are_excluded(self):
+        baseline_files = [
+            ("wrangler.toml", 40),
+            ("package.json", 50),
+            (".wrangler/state/data.json", 20),
+            (".wrangler/tmp-notes/note.js", 15),
+            ("tmp/helper.js", 25),
+            ("apps/worker/wrangler.jsonc", 35),
+            ("apps/worker/.wrangler/tmp", 12),
+            ("apps/worker/src/index.js", 30),
+        ]
+        with_generated = baseline_files + [
+            (".wrangler/tmp/bundle-abc/index.js", 200),
+            (".wrangler/tmp/bundle-abc/index.js.map", 180),
+            ("apps/edge/.wrangler/tmp/bundle-xyz/worker.js", 160),
+            ("apps/edge/.wrangler/tmp/bundle-xyz/package.json", 90),
+        ]
+        base_json, base_markdown = assert_inventory_order_independent(self, baseline_files)
+        gen_json, gen_markdown = assert_inventory_order_independent(self, with_generated)
+        base_data = json.loads(base_json)
+        gen_data = json.loads(gen_json)
+
+        self.assertEqual(gen_data["summary"]["files_scanned"], base_data["summary"]["files_scanned"])
+        self.assertEqual(gen_data["summary"]["files_scanned"], len(baseline_files))
+        self.assertEqual(gen_data["language_distribution"], base_data["language_distribution"])
+        self.assertEqual(gen_data["manifests"], base_data["manifests"])
+        self.assertEqual(gen_data["entry_candidates"], base_data["entry_candidates"])
+        self.assertEqual(gen_data["deployment_and_ci"], base_data["deployment_and_ci"])
+        self.assertEqual(
+            sorted(gen_data["ignored_directories"]),
+            [".wrangler/tmp", "apps/edge/.wrangler/tmp"],
+        )
+        # Confirm regular files named `tmp`, ordinary `tmp/`, and `.wrangler/tmp-notes/` remain counted.
+        top_level = {entry["path"]: entry["files"] for entry in gen_data["top_level_structure"]}
+        self.assertEqual(top_level[".wrangler"], 2)
+        self.assertEqual(top_level["tmp"], 1)
+        self.assertEqual(top_level["apps"], 3)
+        for kept in ("wrangler.toml", "apps/worker/wrangler.jsonc"):
+            self.assertIn(kept, gen_markdown)
+        for excluded in (
+            ".wrangler/tmp/bundle-abc/index.js",
+            "apps/edge/.wrangler/tmp/bundle-xyz/worker.js",
+        ):
+            self.assertNotIn(excluded, gen_markdown)
+        self.assertIn("- `.wrangler/tmp`", gen_markdown)
+        self.assertIn("- `apps/edge/.wrangler/tmp`", gen_markdown)
+        self.assertNotIn("- `tmp`", gen_markdown)
+        self.assertNotIn("- `.wrangler/tmp-notes`", gen_markdown)
+        self.assertEqual(
+            _markdown_evidence_sections(base_markdown),
+            _markdown_evidence_sections(gen_markdown),
+        )
+
+    def test_wrangler_named_scan_root_keeps_ordinary_tmp(self):
+        with tempfile.TemporaryDirectory() as tmpdir:
+            root = Path(tmpdir) / ".wrangler"
+            files = {
+                "tmp/helper.js": b"export const ok = true;\n",
+                "src/index.js": b"console.log('hi');\n",
+                ".wrangler/tmp/bundle.js": b"/* generated */\n",
+                "apps/edge/.wrangler/tmp/worker.js": b"/* generated */\n",
+            }
+            for rel, content in files.items():
+                target = root / rel
+                target.parent.mkdir(parents=True, exist_ok=True)
+                target.write_bytes(content)
+
+            inventory = repo_inventory.build_inventory(root)
+
+        self.assertEqual(inventory["summary"]["files_scanned"], 2)
+        self.assertEqual(
+            sorted(inventory["ignored_directories"]),
+            [".wrangler/tmp", "apps/edge/.wrangler/tmp"],
+        )
+        top_level = {entry["path"]: entry["files"] for entry in inventory["top_level_structure"]}
+        self.assertEqual(top_level["tmp"], 1)
+        self.assertEqual(top_level["src"], 1)
+
 
     def test_cmake_generated_directories_are_excluded(self):
         baseline_files = [
