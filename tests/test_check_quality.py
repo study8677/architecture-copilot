@@ -325,5 +325,50 @@ class QualityGateTests(unittest.TestCase):
                 self.assertFalse(CHECK_QUALITY._valid_cwd("outside/missing", self.root, mode))
 
 
+class NestedTestCheckTests(unittest.TestCase):
+    def test_accepts_direct_testcase_methods_and_nested_helpers(self) -> None:
+        source = (
+            "import unittest\n\n"
+            "def module_helper():\n"
+            "    def inner_helper():\n"
+            "        return 1\n"
+            "    return inner_helper()\n\n"
+            "class SampleTests(unittest.TestCase):\n"
+            "    def test_ok(self):\n"
+            "        def build():\n"
+            "            return 2\n"
+            "        self.assertEqual(build(), 2)\n"
+        )
+        self.assertEqual(CHECK_QUALITY.find_nested_test_defs("tests/sample.py", source), [])
+
+    def test_reports_test_nested_inside_module_helper_after_return(self) -> None:
+        source = (
+            "def module_helper():\n"
+            "    return 1\n\n"
+            "    def test_skipped():\n"
+            "        assert True\n"
+        )
+        errors = CHECK_QUALITY.find_nested_test_defs("tests/test_repo_inventory.py", source)
+        self.assertEqual(
+            errors,
+            ["nested test definition test_skipped in tests/test_repo_inventory.py:4"],
+        )
+
+    def test_reports_test_nested_inside_method_without_executing_source(self) -> None:
+        source = (
+            "import unittest\n\n"
+            "raise RuntimeError('must not execute')\n\n"
+            "class SampleTests(unittest.TestCase):\n"
+            "    def test_outer(self):\n"
+            "        def test_inner():\n"
+            "            pass\n"
+        )
+        errors = CHECK_QUALITY.find_nested_test_defs("tests/sample.py", source)
+        self.assertEqual(
+            errors,
+            ["nested test definition test_inner in tests/sample.py:7"],
+        )
+
+
 if __name__ == "__main__":
     unittest.main()

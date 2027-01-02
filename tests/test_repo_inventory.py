@@ -6388,6 +6388,66 @@ class InventoryBoundaryTests(unittest.TestCase):
         self.assertNotIn(".svelte-kit-notes", gen_data["ignored_directories"])
         self.assertNotIn("docs/svelte-kit", gen_data["ignored_directories"])
 
+    def test_nyc_output_generated_directories_are_excluded(self):
+        baseline_files = [
+            ("package.json", '{"name":"fixture"}'),
+            ("package-lock.json", '{"lockfileVersion":3}'),
+            ("docs/nyc_output/guide.md", "# Coverage guide"),
+            (".nyc_output-notes/a.js", "export const keep = true;"),
+            ("apps/web/index.js", 'console.log("fixture");'),
+        ]
+        with_generated = baseline_files + [
+            (".nyc_output/coverage.json", '{"src/a.js":{"path":"src/a.js","s":{"0":1}}}'),
+            (".nyc_output/processinfo/index.json", '{"processes":{},"files":{}}'),
+            ("apps/web/.nyc_output/coverage.json", '{"src/b.js":{"path":"src/b.js","s":{"0":2}}}'),
+            ("apps/web/.nyc_output/processinfo/index.json", '{"processes":{},"files":{}}'),
+        ]
+
+        def inventory_for_orders(files):
+            outputs = []
+            for order in (files, reversed(files)):
+                with tempfile.TemporaryDirectory() as directory:
+                    root = Path(directory)
+                    for path, content in order:
+                        write_file(root, path, content)
+                    outputs.append(normalized_inventory_outputs(root))
+            self.assertEqual(outputs[0], outputs[1])
+            return outputs[0]
+
+        base_json, _ = inventory_for_orders(baseline_files)
+        generated_json, generated_markdown = inventory_for_orders(with_generated)
+        base = json.loads(base_json)
+        generated = json.loads(generated_json)
+
+        self.assertEqual(
+            base["summary"],
+            {
+                "files_scanned": 5,
+                "directories_scanned": 5,
+                "ignored_directories": 0,
+                "unreadable_directories": 0,
+                "complete": True,
+            },
+        )
+        self.assertEqual(
+            base["language_distribution"],
+            [
+                {"language": "JavaScript", "files": 2, "bytes": 48, "share_percent": 40.0},
+                {"language": "JSON", "files": 2, "bytes": 39, "share_percent": 40.0},
+                {"language": "Markdown", "files": 1, "bytes": 16, "share_percent": 20.0},
+            ],
+        )
+        self.assertEqual(evidence_paths(base, "manifests"), {"package.json"})
+        self.assertEqual(evidence_paths(base, "lockfiles"), {"package-lock.json"})
+        self.assertIn("docs/nyc_output/guide.md", evidence_paths(base, "documentation"))
+        expected = {
+            **base,
+            "summary": {**base["summary"], "ignored_directories": 2},
+            "ignored_directories": [".nyc_output", "apps/web/.nyc_output"],
+        }
+        self.assertEqual(generated, expected)
+        self.assertEqual(generated_markdown, repo_inventory.render_markdown(expected))
+
     def test_nuxt_generated_directories_are_excluded(self):
         baseline_files = [
             ("pages/index.vue", 30),
@@ -6484,6 +6544,99 @@ class InventoryBoundaryTests(unittest.TestCase):
             _markdown_evidence_sections(gen_markdown),
         )
 
+    def test_vitepress_cache_directories_are_excluded(self):
+        baseline_files = [
+            (".vitepress/config.mts", 20),
+            ("docs/.vitepress/theme/index.ts", 30),
+            ("cache/data.js", 25),
+            (".vitepress/cache-notes/note.js", 15),
+            ("docs/guide.md", 10),
+        ]
+        with_generated = baseline_files + [
+            (".vitepress/cache/deps/_metadata.json", 200),
+            (".vitepress/cache/deps/chunk.js", 180),
+            ("docs/.vitepress/cache/deps/_metadata.json", 150),
+            ("docs/.vitepress/cache/deps/chunk.js", 140),
+        ]
+        base_json, _ = assert_inventory_order_independent(self, baseline_files)
+        gen_json, _ = assert_inventory_order_independent(self, with_generated)
+        base_data = json.loads(base_json)
+        gen_data = json.loads(gen_json)
+
+        self.assertEqual(gen_data["summary"]["files_scanned"], base_data["summary"]["files_scanned"])
+        self.assertEqual(gen_data["language_distribution"], base_data["language_distribution"])
+        self.assertEqual(gen_data["entry_candidates"], base_data["entry_candidates"])
+        self.assertEqual(
+            sorted(gen_data["ignored_directories"]),
+            [".vitepress/cache", "docs/.vitepress/cache"],
+        )
+
+
+    def test_serverless_generated_directories_are_excluded(self):
+        baseline_files = [
+            ("serverless.yml", 30),
+            ("apps/foo/serverless.ts", 35),
+            (".serverless-notes/a.json", 20),
+            ("docs/serverless/b.json", 25),
+            ("src/handler.ts", 40),
+            ("package.json", 30),
+            ("package-lock.json", 25),
+        ]
+        with_generated = baseline_files + [
+            (".serverless/cloudformation-template-update-stack.json", 200),
+            (".serverless/state.json", 180),
+            ("apps/foo/.serverless/cloudformation-template-create-stack.json", 150),
+        ]
+        base_json, base_markdown = assert_inventory_order_independent(self, baseline_files)
+        gen_json, gen_markdown = assert_inventory_order_independent(self, with_generated)
+        base_data = json.loads(base_json)
+        gen_data = json.loads(gen_json)
+
+        self.assertEqual(
+            gen_data["ignored_directories"],
+            [".serverless", "apps/foo/.serverless"],
+        )
+        self.assertEqual(
+            gen_data["summary"],
+            {**base_data["summary"], "ignored_directories": 2},
+        )
+        for key in (
+            "language_distribution",
+            "manifests",
+            "lockfiles",
+            "entry_candidates",
+            "documentation",
+            "tests",
+            "data_and_migrations",
+            "deployment_and_ci",
+        ):
+            self.assertEqual(gen_data[key], base_data[key], key)
+        self.assertEqual(
+            evidence_paths(gen_data, "deployment_and_ci"),
+            {"apps/foo/serverless.ts", "serverless.yml"},
+        )
+        self.assertEqual(
+            [item["path"] for item in gen_data["manifests"]], ["package.json"]
+        )
+        self.assertEqual(
+            [item["path"] for item in gen_data["lockfiles"]], ["package-lock.json"]
+        )
+
+        # The Markdown report carries the same evidence and only reports the
+        # generated directories, never their files, as ignored.
+        for path in ("serverless.yml", "apps/foo/serverless.ts", "docs/serverless/b.json", ".serverless-notes"):
+            self.assertIn(path, gen_markdown)
+        for path in (".serverless/cloudformation-template-update-stack.json", ".serverless/state.json"):
+            self.assertNotIn(path, gen_markdown)
+        self.assertIn("- `.serverless`", gen_markdown)
+        self.assertIn("- `apps/foo/.serverless`", gen_markdown)
+        self.assertNotIn("- `.serverless-notes`", gen_markdown)
+        self.assertNotIn("- `docs/serverless`", gen_markdown)
+        self.assertEqual(
+            _markdown_evidence_sections(base_markdown),
+            _markdown_evidence_sections(gen_markdown),
+        )
+
 
 def _markdown_evidence_sections(markdown):
     """Return the Markdown report without per-scan counts or ignored paths."""
@@ -6504,67 +6657,6 @@ def _markdown_evidence_sections(markdown):
             continue
         lines.append(line)
     return "\n".join(lines)
-
-
-    def test_nyc_output_generated_directories_are_excluded(self):
-        baseline_files = [
-            ("package.json", '{"name":"fixture"}'),
-            ("package-lock.json", '{"lockfileVersion":3}'),
-            ("docs/nyc_output/guide.md", "# Coverage guide"),
-            (".nyc_output-notes/a.js", "export const keep = true;"),
-            ("apps/web/index.js", 'console.log("fixture");'),
-        ]
-        with_generated = baseline_files + [
-            (".nyc_output/coverage.json", '{"src/a.js":{"path":"src/a.js","s":{"0":1}}}'),
-            (".nyc_output/processinfo/index.json", '{"processes":{},"files":{}}'),
-            ("apps/web/.nyc_output/coverage.json", '{"src/b.js":{"path":"src/b.js","s":{"0":2}}}'),
-            ("apps/web/.nyc_output/processinfo/index.json", '{"processes":{},"files":{}}'),
-        ]
-
-        def inventory_for_orders(files):
-            outputs = []
-            for order in (files, reversed(files)):
-                with tempfile.TemporaryDirectory() as directory:
-                    root = Path(directory)
-                    for path, content in order:
-                        write_file(root, path, content)
-                    outputs.append(normalized_inventory_outputs(root))
-            self.assertEqual(outputs[0], outputs[1])
-            return outputs[0]
-
-        base_json, _ = inventory_for_orders(baseline_files)
-        generated_json, generated_markdown = inventory_for_orders(with_generated)
-        base = json.loads(base_json)
-        generated = json.loads(generated_json)
-
-        self.assertEqual(
-            base["summary"],
-            {
-                "files_scanned": 5,
-                "directories_scanned": 5,
-                "ignored_directories": 0,
-                "unreadable_directories": 0,
-                "complete": True,
-            },
-        )
-        self.assertEqual(
-            base["language_distribution"],
-            [
-                {"language": "JavaScript", "files": 2, "bytes": 48, "share_percent": 40.0},
-                {"language": "JSON", "files": 2, "bytes": 39, "share_percent": 40.0},
-                {"language": "Markdown", "files": 1, "bytes": 16, "share_percent": 20.0},
-            ],
-        )
-        self.assertEqual(evidence_paths(base, "manifests"), {"package.json"})
-        self.assertEqual(evidence_paths(base, "lockfiles"), {"package-lock.json"})
-        self.assertIn("docs/nyc_output/guide.md", evidence_paths(base, "documentation"))
-        expected = {
-            **base,
-            "summary": {**base["summary"], "ignored_directories": 2},
-            "ignored_directories": [".nyc_output", "apps/web/.nyc_output"],
-        }
-        self.assertEqual(generated, expected)
-        self.assertEqual(generated_markdown, repo_inventory.render_markdown(expected))
 
 
 if __name__ == "__main__":

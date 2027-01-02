@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+import ast
 import json
 import ntpath
 import re
@@ -25,6 +26,30 @@ REQUIRED_FIXTURE_MODES = {
     "repository-audit-inspect-first": "read-only",
     "nontrigger-nextjs-config-fix": "disposable-write",
 }
+
+
+def find_nested_test_defs(path: str, source: str) -> list[str]:
+    """Report test_* defs nested inside another function or method without executing code."""
+    try:
+        tree = ast.parse(source, filename=path)
+    except SyntaxError as exc:
+        return [f"{path}:{exc.lineno or 1}: cannot parse Python test file: {exc.msg}"]
+
+    errors: list[str] = []
+
+    def visit(node: ast.AST, inside_def: bool) -> None:
+        for child in ast.iter_child_nodes(node):
+            if isinstance(child, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                if inside_def and child.name.startswith("test_"):
+                    errors.append(
+                        f"nested test definition {child.name} in {path}:{child.lineno}"
+                    )
+                visit(child, True)
+            else:
+                visit(child, inside_def)
+
+    visit(tree, False)
+    return errors
 
 
 def _validate_list(value: object, label: str, field: str) -> list[str]:
@@ -363,6 +388,10 @@ def run_checks(root: Path = ROOT) -> tuple[list[str], dict[str, int]]:
     for label, pattern in stale_patterns.items():
         if re.search(pattern, readmes, re.IGNORECASE):
             errors.append(f"user-facing docs contain {label}; use upstream-relative wording")
+
+    inventory_test = "tests/test_repo_inventory.py"
+    if (root / inventory_test).exists():
+        errors.extend(find_nested_test_defs(inventory_test, read(inventory_test)))
 
     return errors, {"catalog": len(catalog), "cases": case_count, "anchors": len(shared_anchors)}
 
