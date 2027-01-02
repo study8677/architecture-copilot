@@ -6293,6 +6293,37 @@ class InventoryBoundaryTests(unittest.TestCase):
             ],
         )
 
+    def test_named_vhdl_files_in_language_distribution(self):
+        files = [
+            ("rtl/top.vhdl", 10),
+            ("sim/TB.VHDL", 20),
+            ("main.py", 90),
+            # A bare extension, a backup and an ignored directory are not sources.
+            (".vhdl", 5),
+            ("rtl/top.vhdl.bak", 7),
+            ("node_modules/pkg/dep.vhdl", 8),
+            # `.vhd` can be a virtual hard disk, so it stays unrecognized.
+            ("rtl/legacy.vhd", 9),
+        ]
+        rendered_json, markdown = assert_inventory_order_independent(self, files)
+        self.assertEqual(
+            json.loads(rendered_json)["language_distribution"],
+            [
+                {"language": "VHDL", "files": 2, "bytes": 30, "share_percent": 66.7},
+                {"language": "Python", "files": 1, "bytes": 90, "share_percent": 33.3},
+            ],
+        )
+        section = markdown.split("## Language distribution\n", 1)[1].split("\n## ", 1)[0]
+        self.assertEqual(
+            [line for line in section.splitlines() if line.startswith("|")],
+            [
+                "| Language | Files | Bytes | Share of recognized files |",
+                "| --- | --- | --- | --- |",
+                "| VHDL | 2 | 30 | 66.7% |",
+                "| Python | 1 | 90 | 33.3% |",
+            ],
+        )
+
     def test_named_emacs_lisp_source_files_in_language_distribution(self):
         files = [
             ("init.el", 10),

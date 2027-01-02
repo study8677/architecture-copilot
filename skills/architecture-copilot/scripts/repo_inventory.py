@@ -183,6 +183,7 @@ LANGUAGE_EXTENSIONS: Mapping[str, str] = {
     ".twig": "Twig",
     ".typ": "Typst",
     ".vb": "Visual Basic",
+    ".vhdl": "VHDL",
     ".vue": "Vue",
     ".xml": "XML",
     ".yaml": "YAML",
