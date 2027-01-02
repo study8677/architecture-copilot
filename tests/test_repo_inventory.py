@@ -3204,6 +3204,41 @@ class RepositoryInventoryTests(unittest.TestCase):
             "| Shell | 1 | 4 | 25.0% |",
         ])
 
+    def test_language_distribution_counts_named_rbs_files(self):
+        files = [
+            ("sig/user.rbs", 12),
+            ("api/Public.RBS", 18),
+            ("app/user.rb", 90),
+            (".rbs", 5),
+            ("sig/.rbs", 6),
+            ("sig/user.rbs.bak", 10),
+            ("api/Public.RBS.example", 10),
+            ("sig/user.rbs~", 8),
+            ("vendor/gem/types.rbs", 40),
+            ("node_modules/pkg/types.RBS", 45),
+        ]
+        rendered_json, markdown = assert_inventory_order_independent(self, files)
+        data = json.loads(rendered_json)
+        self.assertEqual(data["ignored_directories"], ["node_modules", "vendor"])
+        self.assertEqual(data["summary"]["files_scanned"], 8)
+        self.assertEqual(
+            data["language_distribution"],
+            [
+                {"language": "RBS", "files": 2, "bytes": 30, "share_percent": 66.7},
+                {"language": "Ruby", "files": 1, "bytes": 90, "share_percent": 33.3},
+            ],
+        )
+        section = markdown.split("## Language distribution\n", 1)[1].split("\n## ", 1)[0]
+        self.assertEqual(
+            [line for line in section.splitlines() if line.startswith("|")],
+            [
+                "| Language | Files | Bytes | Share of recognized files |",
+                "| --- | --- | --- | --- |",
+                "| RBS | 2 | 30 | 66.7% |",
+                "| Ruby | 1 | 90 | 33.3% |",
+            ],
+        )
+
     def test_language_distribution_counts_named_typst_files(self):
         files = [
             ("paper.typ", 11),
