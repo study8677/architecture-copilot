@@ -3106,6 +3106,27 @@ class RepositoryInventoryTests(unittest.TestCase):
                     markdown,
                 )
 
+    def test_language_distribution_counts_named_mermaid_sources(self):
+        files = [
+            ("plan.mmd", 10), ("nested/b.MERMAID", 11),
+            ("nested/a.MmD", 12), ("flow.mermaid", 13), ("guide.md", 7),
+            (".mermaid", 2), (".mmd", 3), ("plan.mmd.bak", 4),
+            ("flow.mermaid.svg", 5), ("node_modules/copy.mmd", 99),
+        ]
+        rendered_json, markdown = assert_inventory_order_independent(self, files)
+        data = json.loads(rendered_json)
+        self.assertEqual(data["language_distribution"], [
+            {"language": "Mermaid", "files": 4, "bytes": 46, "share_percent": 80.0},
+            {"language": "Markdown", "files": 1, "bytes": 7, "share_percent": 20.0},
+        ])
+        section = markdown.split("## Language distribution\n", 1)[1].split("\n## ", 1)[0]
+        self.assertEqual([row for row in section.splitlines() if row.startswith("|")], [
+            "| Language | Files | Bytes | Share of recognized files |",
+            "| --- | --- | --- | --- |",
+            "| Mermaid | 4 | 46 | 80.0% |",
+            "| Markdown | 1 | 7 | 20.0% |",
+        ])
+
     def test_language_distribution_counts_named_groovy_aliases(self):
         files = [
             ("job.gvy", 2), ("src/Tasks.GY", 3), ("tools/shell.GSH", 5),
