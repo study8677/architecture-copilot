@@ -2279,6 +2279,37 @@ class RepositoryInventoryTests(unittest.TestCase):
         expected[nested_filename] = "CI configuration filename"
         self.assertEqual(ci_evidence, expected)
 
+    def test_bower_manifests_and_generated_dependencies(self):
+        kept = ["bower.json", "web/bower.json", ".bowerrc", "bower.json.bak",
+                "bower_components-notes/main.py", "tests/test_app.py"]
+        generated = ["bower_components/pkg/bower.json", "bower_components/pkg/main.py",
+                     "web/bower_components/pkg/tests/test_vendor.py"]
+        outputs = []
+        for paths in (kept + generated, (kept + generated)[::-1]):
+            with tempfile.TemporaryDirectory() as directory:
+                root = Path(directory)
+                for name in paths:
+                    write_file(root, name)
+                raw, markdown = normalized_inventory_outputs(root)
+                data = json.loads(raw)
+                self.assertEqual(data["summary"]["files_scanned"], len(kept))
+                self.assertEqual(
+                    [(item["path"], item["ecosystem"]) for item in data["manifests"]],
+                    [("bower.json", "Bower"), ("web/bower.json", "Bower")],
+                )
+                counts = {item["language"]: item["files"] for item in data["language_distribution"]}
+                self.assertEqual(counts["Python"], 2)
+                self.assertEqual(counts["JSON"], 2)
+                self.assertIn("bower_components-notes/main.py", evidence_paths(data, "entry_candidates"))
+                self.assertIn("tests/test_app.py", evidence_paths(data, "tests"))
+                for name in kept[:2]:
+                    self.assertIn(f"| {name} | manifest | Bower |", markdown)
+                for name in generated:
+                    self.assertNotIn(name, raw)
+                    self.assertNotIn(name, markdown)
+                outputs.append((raw, markdown))
+        self.assertEqual(*outputs)
+
     def test_ignored_directories_are_pruned_from_all_evidence(self):
         with tempfile.TemporaryDirectory() as temporary_directory:
             root = Path(temporary_directory)
