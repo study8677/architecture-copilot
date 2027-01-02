@@ -64,6 +64,21 @@ def assert_inventory_order_independent(test_case, files):
     return outputs[0]
 
 
+def assert_named_root_order_independent(test_case, root_name, files):
+    """Like ``assert_inventory_order_independent`` for a scan root with a given name."""
+    outputs = []
+    for order in (list(files), list(reversed(list(files)))):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory) / root_name
+            root.mkdir()
+            for relative_path, size in order:
+                write_file(root, relative_path, "x" * size)
+            outputs.append(normalized_inventory_outputs(root))
+
+    test_case.assertEqual(outputs[0], outputs[1])
+    return outputs[0]
+
+
 def assert_entry_candidates(test_case, outputs, expected):
     """Assert the exact, ordered entry candidates in both reports.
 
@@ -6565,6 +6580,59 @@ class InventoryBoundaryTests(unittest.TestCase):
         self.assertIn("- `apps/web/.parcel-cache`", gen_markdown)
         self.assertNotIn("- `parcel-cache`", gen_markdown)
         self.assertNotIn("- `.parcel-cache-notes`", gen_markdown)
+        self.assertEqual(
+            _markdown_evidence_sections(base_markdown),
+            _markdown_evidence_sections(gen_markdown),
+        )
+
+    def test_a_scan_root_named_vitepress_keeps_an_ordinary_cache(self):
+        files = [
+            ("cache/helper.js", 20),
+            ("src/index.js", 30),
+            (".vitepress/config.mts", 15),
+            ("docs/.vitepress/theme/index.ts", 25),
+        ]
+        base_json, base_markdown = assert_named_root_order_independent(self, ".vitepress", files)
+        with_cache = files + [
+            (".vitepress/cache/deps/chunk.js", 200),
+            ("docs/.vitepress/cache/deps/chunk.js", 150),
+        ]
+        gen_json, gen_markdown = assert_named_root_order_independent(
+            self, ".vitepress", with_cache
+        )
+        base_data = json.loads(base_json)
+        gen_data = json.loads(gen_json)
+
+        # The root's own name does not make `cache/` generated output.
+        self.assertEqual(
+            gen_data["language_distribution"],
+            [
+                {"language": "JavaScript", "files": 2, "bytes": 50, "share_percent": 50.0},
+                {"language": "TypeScript", "files": 2, "bytes": 40, "share_percent": 50.0},
+            ],
+        )
+        self.assertEqual(gen_data["language_distribution"], base_data["language_distribution"])
+        self.assertEqual(
+            gen_data["summary"],
+            {**base_data["summary"], "ignored_directories": 2},
+        )
+        for key in (
+            "manifests",
+            "lockfiles",
+            "entry_candidates",
+            "data_and_migrations",
+            "deployment_and_ci",
+            "tests",
+            "documentation",
+        ):
+            self.assertEqual(gen_data[key], base_data[key], key)
+        self.assertEqual(
+            sorted(gen_data["ignored_directories"]),
+            [".vitepress/cache", "docs/.vitepress/cache"],
+        )
+        self.assertIn("- `.vitepress/cache`", gen_markdown)
+        self.assertIn("- `docs/.vitepress/cache`", gen_markdown)
+        self.assertNotIn("chunk.js", gen_markdown)
         self.assertEqual(
             _markdown_evidence_sections(base_markdown),
             _markdown_evidence_sections(gen_markdown),

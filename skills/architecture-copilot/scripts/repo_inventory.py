@@ -525,7 +525,11 @@ def scan_repository(root: str | Path) -> RepositoryScan:
                 continue
             if (
                 name.casefold() in IGNORED_DIRECTORY_NAMES
-                or (name == "cache" and current_path.name == ".vitepress")
+                or (
+                    name == "cache"
+                    and current_path != root_path
+                    and current_path.name == ".vitepress"
+                )
                 or (
                     name == "tmp"
                     and current_path != root_path
