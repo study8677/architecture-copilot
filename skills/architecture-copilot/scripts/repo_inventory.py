@@ -33,6 +33,7 @@ IGNORED_DIRECTORY_NAMES: set[str] = {
     ".playwright-cli",
     ".pytest_cache",
     ".ruff_cache",
+    ".svelte-kit",
     ".turbo",
     ".venv",
     "__pycache__",
