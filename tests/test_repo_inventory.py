@@ -5857,10 +5857,10 @@ class InventoryBoundaryTests(unittest.TestCase):
 
     def test_utf8_safe_renderers_and_strict_json(self):
         result = repo_inventory.build_inventory(self.root)
-        result["root"] = "中文/caf\udce9.py"
+        result["root"] = "ن¸­و–‡/caf\udce9.py"
         text = repo_inventory.render_json(result)
         decoded = json.loads(text.encode("utf-8"))
-        self.assertIn("中文", decoded["root"])
+        self.assertIn("ن¸­و–‡", decoded["root"])
         decoded["root"].encode("utf-8")
         repo_inventory.render_markdown(result).encode("utf-8")
         for number in (float("nan"), float("inf"), -float("inf")):
@@ -5868,7 +5868,7 @@ class InventoryBoundaryTests(unittest.TestCase):
                 repo_inventory.render_json({"value": number})
 
     def test_cli_writes_utf8_to_legacy_encoded_pipes(self):
-        name = "架构.md"
+        name = "و‍¶و‍„.md"
         write_file(self.root, name)
         for fmt in ("json", "markdown"):
             with self.subTest(fmt=fmt):
@@ -6791,3 +6791,30 @@ def _markdown_evidence_sections(markdown):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TerragruntCacheTests(unittest.TestCase):
+    def test_generated_directories_do_not_change_evidence(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            for path in ("main.tf", "terragrunt.hcl", ".terraform.lock.hcl",
+                         "live/app/main.tf", ".terragrunt-cache-notes/readme.md",
+                         "file/.terragrunt-cache"):
+                write_file(root, path, "example")
+            before = repo_inventory.build_inventory(root)
+            before_json = json.loads(repo_inventory.render_json(before))
+            before_md = repo_inventory.render_markdown(before)
+            for path in (".terragrunt-cache/module/main.tf",
+                         "live/app/.terragrunt-cache/module/.terraform.lock.hcl",
+                         "live/app/.terragrunt-cache/module/main.py"):
+                write_file(root, path, "generated")
+            after = repo_inventory.build_inventory(root)
+            after_json = json.loads(repo_inventory.render_json(after))
+            after_md = repo_inventory.render_markdown(after)
+            for key in ("language_distribution", "deployment_and_ci", "lockfiles"):
+                self.assertEqual(before_json[key], after_json[key])
+            self.assertEqual(after_json["ignored_directories"],
+                             [".terragrunt-cache", "live/app/.terragrunt-cache"])
+            for text in (before_md, after_md):
+                self.assertIn("terragrunt.hcl", text)
+                self.assertIn("main.tf", text)
