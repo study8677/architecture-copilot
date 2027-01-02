@@ -223,6 +223,7 @@ MANIFEST_FILES: Mapping[str, str] = {
     "flake.nix": "Nix",
     "gemfile": "Ruby",
     "gems.rb": "Ruby",
+    "gleam.toml": "Gleam",
     "go.mod": "Go",
     "go.work": "Go",
     "meson.build": "Meson",

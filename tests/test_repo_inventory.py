@@ -5787,6 +5787,49 @@ print(json.dumps({
             )
             self.assertEqual(markdown, repo_inventory.render_markdown(repeated))
 
+    def test_gleam_toml_manifests_are_dependency_evidence(self):
+        orders = (
+            ("gleam.toml", "packages/app/Gleam.TOML", "Cargo.toml"),
+            ("Cargo.toml", "packages/app/Gleam.TOML", "gleam.toml"),
+        )
+        for order in orders:
+            with self.subTest(order=order), tempfile.TemporaryDirectory() as temporary_directory:
+                root = Path(temporary_directory)
+                for rel in order:
+                    write_file(root, rel, 'name = "fixture"\n')
+                write_file(root, "src/main.gleam", "pub fn main() { Nil }\n")
+                # Negative controls: generic name, backups, near-matches, ignored dirs.
+                write_file(root, "manifest.toml", 'name = "other"\n')
+                write_file(root, "gleam.toml.bak", 'name = "backup"\n')
+                write_file(root, "my-gleam.toml", 'name = "near"\n')
+                write_file(root, ".git/gleam.toml", 'name = "ignored"\n')
+                write_file(root, "node_modules/gleam.toml", 'name = "ignored"\n')
+
+                inventory = repo_inventory.build_inventory(root)
+                manifests = [(item["path"], item["ecosystem"]) for item in inventory["manifests"]]
+                self.assertEqual(
+                    manifests,
+                    [
+                        ("Cargo.toml", "Rust"),
+                        ("gleam.toml", "Gleam"),
+                        ("packages/app/Gleam.TOML", "Gleam"),
+                    ],
+                )
+                languages = {item["language"]: item for item in inventory["language_distribution"]}
+                self.assertEqual(languages["Gleam"]["files"], 1)
+                self.assertEqual(inventory, json.loads(repo_inventory.render_json(inventory)))
+
+                markdown = repo_inventory.render_markdown(inventory)
+                rows = [line for line in markdown.splitlines() if " | manifest | " in line]
+                self.assertEqual(
+                    rows,
+                    [
+                        "| Cargo.toml | manifest | Rust |",
+                        "| gleam.toml | manifest | Gleam |",
+                        "| packages/app/Gleam.TOML | manifest | Gleam |",
+                    ],
+                )
+
 
 class InventoryBoundaryTests(unittest.TestCase):
     def setUp(self):
