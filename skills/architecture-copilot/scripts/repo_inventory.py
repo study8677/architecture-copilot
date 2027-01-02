@@ -34,6 +34,7 @@ IGNORED_DIRECTORY_NAMES: set[str] = {
     ".next",
     ".nuxt",
     ".nyc_output",
+    ".parcel-cache",
     ".playwright-cli",
     ".pytest_cache",
     ".ruff_cache",
@@ -144,6 +145,7 @@ LANGUAGE_EXTENSIONS: Mapping[str, str] = {
     ".mts": "TypeScript",
     ".ndjson": "JSON Lines",
     ".nix": "Nix",
+    ".njk": "Nunjucks",
     ".odin": "Odin",
     ".php": "PHP",
     ".pl": "Perl",
@@ -1039,7 +1041,7 @@ def _deployment_and_ci(scan: RepositoryScan) -> list[JSONDict]:
 
 def _is_test_filename(name: str) -> bool:
     lower = name.casefold()
-    if lower.endswith((".bak", ".orig")):
+    if lower.endswith((".bak", ".orig", ".swp", ".swo", "~")):
         return False
     raw_stem = Path(name).stem
     stem = raw_stem.casefold()
