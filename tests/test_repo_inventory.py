@@ -6651,6 +6651,66 @@ class InventoryBoundaryTests(unittest.TestCase):
         )
 
 
+    def test_pypackages_local_dependency_directories_are_excluded(self):
+        baseline_files = [
+            ("pyproject.toml", 30),
+            ("pdm.lock", 40),
+            ("src/app.py", 50),
+            ("tools/helper.py", 25),
+            ("docs/__pypackages__", 12),
+            ("__pypackages__-notes/readme.md", 20),
+            ("sub/notes.md", 10),
+        ]
+        with_probes = baseline_files + [
+            ("__pypackages__/pyproject.toml", 200),
+            ("__pypackages__/pdm.lock", 190),
+            ("__pypackages__/lib/main.py", 180),
+            ("__pypackages__/lib/__main__.py", 160),
+            ("sub/__pypackages__/app.py", 150),
+            ("sub/__pypackages__/pdm.lock", 140),
+        ]
+        base_json, base_markdown = assert_inventory_order_independent(self, baseline_files)
+        gen_json, gen_markdown = assert_inventory_order_independent(self, with_probes)
+        base_data = json.loads(base_json)
+        gen_data = json.loads(gen_json)
+
+        self.assertEqual(
+            gen_data["summary"],
+            {**base_data["summary"], "ignored_directories": 2},
+        )
+        for key in (
+            "top_level_structure",
+            "language_distribution",
+            "manifests",
+            "lockfiles",
+            "entry_candidates",
+            "data_and_migrations",
+            "deployment_and_ci",
+            "tests",
+            "documentation",
+        ):
+            self.assertEqual(gen_data[key], base_data[key], key)
+        self.assertEqual(
+            sorted(gen_data["ignored_directories"]),
+            ["__pypackages__", "sub/__pypackages__"],
+        )
+        # The dependency copies are gone; the regular file and the lookalike folder stay.
+        self.assertIn("- `__pypackages__`", gen_markdown)
+        self.assertIn("- `sub/__pypackages__`", gen_markdown)
+        self.assertIn("docs/__pypackages__", base_markdown)
+        self.assertIn("__pypackages__-notes/readme.md", base_markdown)
+        for probe in (
+            "__pypackages__/pyproject.toml",
+            "__pypackages__/lib/main.py",
+            "__pypackages__/lib/__main__.py",
+            "sub/__pypackages__/app.py",
+        ):
+            self.assertNotIn(probe, gen_markdown)
+        self.assertEqual(
+            _markdown_evidence_sections(base_markdown),
+            _markdown_evidence_sections(gen_markdown),
+        )
+
     def test_serverless_generated_directories_are_excluded(self):
         baseline_files = [
             ("serverless.yml", 30),
