@@ -169,6 +169,7 @@ LANGUAGE_EXTENSIONS: Mapping[str, str] = {
     ".r": "R",
     ".razor": "Razor",
     ".rb": "Ruby",
+    ".rkt": "Racket",
     ".rs": "Rust",
     ".rst": "reStructuredText",
     ".sass": "Sass",
