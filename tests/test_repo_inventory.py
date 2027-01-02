@@ -7130,6 +7130,7 @@ class InventoryBoundaryTests(unittest.TestCase):
             ("packages/sub/pyproject.toml", 35),
             ("packages/sub/sub.py", 45),
             ("egg-info/notes.md", 20),
+            (".egg-info/keep.py", 20),
             ("notes.egg-info-old/keep.py", 25),
             ("docs/marker.egg-info", 15),
         ]
@@ -7169,6 +7170,7 @@ class InventoryBoundaryTests(unittest.TestCase):
         self.assertIn("- `demo.egg-info`", gen_markdown)
         self.assertIn("- `packages/sub/Sub_Pkg.EGG-INFO`", gen_markdown)
         self.assertNotIn("- `egg-info`", gen_markdown)
+        self.assertNotIn("- `.egg-info`", gen_markdown)
         self.assertNotIn("- `notes.egg-info-old`", gen_markdown)
         for path, _ in generated_files:
             self.assertNotIn(path, gen_json)

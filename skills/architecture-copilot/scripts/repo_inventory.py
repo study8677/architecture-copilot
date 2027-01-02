@@ -527,8 +527,9 @@ def scan_repository(root: str | Path) -> RepositoryScan:
             except OSError:
                 unreadable.add(relative)
                 continue
+            folded = name.casefold()
             if (
-                name.casefold() in IGNORED_DIRECTORY_NAMES
+                folded in IGNORED_DIRECTORY_NAMES
                 or (
                     name == "cache"
                     and current_path != root_path
@@ -539,7 +540,8 @@ def scan_repository(root: str | Path) -> RepositoryScan:
                     and current_path != root_path
                     and current_path.name == ".wrangler"
                 )
-                or (name.casefold().endswith(".egg-info") and name.casefold() != ".egg-info")
+                # setuptools/pip emit `<dist>.egg-info` directories; keep a bare `.egg-info` directory.
+                or (folded.endswith(".egg-info") and folded != ".egg-info")
                 or _is_python_virtualenv(candidate)
             ):
                 ignored.add(relative)
