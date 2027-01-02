@@ -1152,10 +1152,12 @@ def _documentation_evidence(scan: RepositoryScan) -> list[JSONDict]:
             reason = "documentation site configuration"
         elif (
             lower_name in VITEPRESS_CONFIGURATION_NAMES
-            and path.parent.name.casefold() == VITEPRESS_DIRECTORY_NAME
+            and parent_parts[-1:] == (VITEPRESS_DIRECTORY_NAME,)
         ):
-            # Only directly inside `.vitepress`: a `config.ts` one level deeper
-            # belongs to its theme or a plugin, not to the site itself.
+            # Read from the repository-relative path, so a scan rooted in a
+            # directory called `.vitepress` does not turn its own `config.ts`
+            # into site evidence. Only directly inside `.vitepress`: a
+            # `config.ts` one level deeper belongs to its theme or a plugin.
             reason = "documentation site configuration"
         if reason is not None:
             evidence[relative] = {"path": relative, "type": "file", "evidence": reason}

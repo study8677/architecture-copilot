@@ -4797,6 +4797,41 @@ print(json.dumps({
             self.assertIn("docs-site/Docusaurus.Config.TS", doc_section)
             self.assertNotIn("docusaurus.config.ts.example", doc_section)
 
+    def test_a_scan_root_named_vitepress_is_no_site_configuration(self):
+        # A repository whose own name is `.vitepress` keeps an ordinary
+        # `config.ts` at its root: only a parent inside the repository counts,
+        # not the directory the scan started from.
+        files = [
+            ("config.ts", 40),
+            ("theme/config.ts", 30),
+            ("apps/web/.vitepress/config.ts", 20),
+            ("docs/.vitepress/config.ts", 10),
+        ]
+        json_text, markdown = assert_named_root_order_independent(self, ".vitepress", files)
+        data = json.loads(json_text)
+        evidence = data["documentation"]
+
+        self.assertEqual(
+            [row["path"] for row in evidence if row["evidence"] == "documentation site configuration"],
+            ["apps/web/.vitepress/config.ts"],
+        )
+        self.assertNotIn("config.ts", {row["path"] for row in evidence})
+        self.assertNotIn("theme/config.ts", {row["path"] for row in evidence})
+        # A file under `docs/` keeps the documentation-directory reason.
+        self.assertIn("docs/.vitepress/config.ts", {row["path"] for row in evidence})
+        section = markdown.split("## Documentation\n", 1)[1].split("\n## ", 1)[0]
+        rows = [line for line in section.splitlines() if " | file | " in line]
+        self.assertEqual(
+            rows,
+            [
+                "| apps/web/.vitepress/config.ts | file | documentation site configuration |",
+                "| docs/.vitepress/config.ts | file | file under documentation or architecture directory |",
+            ],
+        )
+        # TypeScript keeps counting the files it counted before.
+        languages = {item["language"]: item for item in data["language_distribution"]}
+        self.assertEqual(languages["TypeScript"]["files"], 4)
+
     def test_vitepress_configuration_evidence(self):
         files = [
             ".vitepress/config.ts",
