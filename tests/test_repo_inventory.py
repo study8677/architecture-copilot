@@ -6485,6 +6485,72 @@ class InventoryBoundaryTests(unittest.TestCase):
         )
 
 
+    def test_serverless_generated_directories_are_excluded(self):
+        baseline_files = [
+            ("serverless.yml", 30),
+            ("apps/foo/serverless.ts", 35),
+            (".serverless-notes/a.json", 20),
+            ("docs/serverless/b.json", 25),
+            ("src/handler.ts", 40),
+            ("package.json", 30),
+            ("package-lock.json", 25),
+        ]
+        with_generated = baseline_files + [
+            (".serverless/cloudformation-template-update-stack.json", 200),
+            (".serverless/state.json", 180),
+            ("apps/foo/.serverless/cloudformation-template-create-stack.json", 150),
+        ]
+        base_json, base_markdown = assert_inventory_order_independent(self, baseline_files)
+        gen_json, gen_markdown = assert_inventory_order_independent(self, with_generated)
+        base_data = json.loads(base_json)
+        gen_data = json.loads(gen_json)
+
+        self.assertEqual(
+            gen_data["ignored_directories"],
+            [".serverless", "apps/foo/.serverless"],
+        )
+        self.assertEqual(
+            gen_data["summary"],
+            {**base_data["summary"], "ignored_directories": 2},
+        )
+        for key in (
+            "language_distribution",
+            "manifests",
+            "lockfiles",
+            "entry_candidates",
+            "documentation",
+            "tests",
+            "data_and_migrations",
+            "deployment_and_ci",
+        ):
+            self.assertEqual(gen_data[key], base_data[key], key)
+        self.assertEqual(
+            evidence_paths(gen_data, "deployment_and_ci"),
+            {"apps/foo/serverless.ts", "serverless.yml"},
+        )
+        self.assertEqual(
+            [item["path"] for item in gen_data["manifests"]], ["package.json"]
+        )
+        self.assertEqual(
+            [item["path"] for item in gen_data["lockfiles"]], ["package-lock.json"]
+        )
+
+        # The Markdown report carries the same evidence and only reports the
+        # generated directories, never their files, as ignored.
+        for path in ("serverless.yml", "apps/foo/serverless.ts", "docs/serverless/b.json", ".serverless-notes"):
+            self.assertIn(path, gen_markdown)
+        for path in (".serverless/cloudformation-template-update-stack.json", ".serverless/state.json"):
+            self.assertNotIn(path, gen_markdown)
+        self.assertIn("- `.serverless`", gen_markdown)
+        self.assertIn("- `apps/foo/.serverless`", gen_markdown)
+        self.assertNotIn("- `.serverless-notes`", gen_markdown)
+        self.assertNotIn("- `docs/serverless`", gen_markdown)
+        self.assertEqual(
+            _markdown_evidence_sections(base_markdown),
+            _markdown_evidence_sections(gen_markdown),
+        )
+
+
 def _markdown_evidence_sections(markdown):
     """Return the Markdown report without per-scan counts or ignored paths."""
     lines = []
