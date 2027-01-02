@@ -5794,5 +5794,53 @@ class InventoryBoundaryTests(unittest.TestCase):
         self.assertEqual(by_language["PHP"]["files"], len(counted_php))
         self.assertEqual(by_language["PHP"]["bytes"], 16 * len(counted_php))
 
+    def test_terraform_tftest_files_are_test_filename_evidence(self):
+        pattern = "test filename pattern"
+        under_tests = "file under test directory"
+        positives = {
+            "smoke.tftest.hcl": pattern,
+            "qa/CHECK.TFTEST.JSON": pattern,
+            "infra/tests/smoke.tftest.hcl": under_tests,
+            "main.tf": None,
+        }
+        excluded = {
+            ".tftest.hcl", ".tftest.json", "smoke.tftest.hcl.bak",
+            "qa/CHECK.TFTEST.JSON.orig", "smoke.tftest.yaml", "smoke.tftest.json5",
+            "smoke.tf", "config.hcl", "data.json",
+            "node_modules/pkg/smoke.tftest.hcl", ".git/smoke.tftest.json",
+        }
+        files = [
+            (path, 16)
+            for path in sorted((set(positives) | excluded) - {k for k, v in positives.items() if v is None})
+        ]
+        rendered_json, markdown = assert_inventory_order_independent(self, files)
+        data = json.loads(rendered_json)
+        expected = {
+            "infra/tests": ("directory", "test directory name"),
+            **{path: ("file", reason) for path, reason in positives.items() if reason is not None},
+        }
+        evidence = {
+            item["path"]: (item["type"], item["evidence"])
+            for item in data["tests"]
+        }
+        self.assertEqual(expected, {path: evidence[path] for path in expected})
+        self.assertEqual(set(evidence), set(expected))
+        for path, (kind, reason) in expected.items():
+            self.assertIn(f"| {path} | {kind} | {reason} |", markdown)
+        for path in excluded:
+            self.assertNotIn(path, evidence)
+        deployment = {item["path"] for item in data["deployment_and_ci"]}
+        self.assertNotIn("smoke.tftest.hcl", deployment)
+        self.assertNotIn("qa/CHECK.TFTEST.JSON", deployment)
+        by_language = {row["language"]: row for row in data["language_distribution"]}
+        for language, suffixes in {"HCL": {".hcl"}, "JSON": {".json"}}.items():
+            counted = [
+                path for path, _ in files
+                if Path(path).suffix.casefold() in suffixes
+                and not any(part in repo_inventory.IGNORED_DIRECTORY_NAMES for part in Path(path).parts[:-1])
+            ]
+            self.assertEqual(by_language[language]["files"], len(counted))
+            self.assertEqual(by_language[language]["bytes"], 16 * len(counted))
+
 if __name__ == "__main__":
     unittest.main()

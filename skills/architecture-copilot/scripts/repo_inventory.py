@@ -1016,6 +1016,8 @@ def _is_test_filename(name: str) -> bool:
     lower = name.casefold()
     if lower.endswith((".bak", ".orig")):
         return False
+    if lower.startswith(".tftest."):
+        return False
     raw_stem = Path(name).stem
     stem = raw_stem.casefold()
     return (
@@ -1024,6 +1026,10 @@ def _is_test_filename(name: str) -> bool:
         or ".test." in lower
         or ".spec." in lower
         or lower.endswith((".bats", ".cy.js", ".cy.jsx", ".cy.ts", ".cy.tsx", "_spec.rb"))
+        or (
+            lower.endswith((".tftest.hcl", ".tftest.json"))
+            and Path(name).suffix.casefold() in {".hcl", ".json"}
+        )
         or (
             lower.endswith(".java")
             and (
