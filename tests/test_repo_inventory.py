@@ -6714,6 +6714,40 @@ class InventoryBoundaryTests(unittest.TestCase):
             _markdown_evidence_sections(gen_markdown),
         )
 
+    def test_named_nim_files_in_language_distribution(self):
+        files = [
+            ("app.nim", 3),
+            ("src/util.NIM", 7),
+            ("config.nims", 8),
+            ("app.py", 6),
+            ("run.sh", 6),
+            # A bare suffix, a backup, a near-match and an ignored directory are not sources.
+            (".nim", 4),
+            ("app.nim.bak", 5),
+            ("app.nimble", 9),
+            ("node_modules/pkg/dep.nim", 10),
+        ]
+        rendered_json, markdown = assert_inventory_order_independent(self, files)
+        self.assertEqual(
+            json.loads(rendered_json)["language_distribution"],
+            [
+                {"language": "Nim", "files": 3, "bytes": 18, "share_percent": 60.0},
+                {"language": "Python", "files": 1, "bytes": 6, "share_percent": 20.0},
+                {"language": "Shell", "files": 1, "bytes": 6, "share_percent": 20.0},
+            ],
+        )
+        section = markdown.split("## Language distribution\n", 1)[1].split("\n## ", 1)[0]
+        self.assertEqual(
+            [line for line in section.splitlines() if line.startswith("|")],
+            [
+                "| Language | Files | Bytes | Share of recognized files |",
+                "| --- | --- | --- | --- |",
+                "| Nim | 3 | 18 | 60.0% |",
+                "| Python | 1 | 6 | 20.0% |",
+                "| Shell | 1 | 6 | 20.0% |",
+            ],
+        )
+
 
 def _markdown_evidence_sections(markdown):
     """Return the Markdown report without per-scan counts or ignored paths."""
