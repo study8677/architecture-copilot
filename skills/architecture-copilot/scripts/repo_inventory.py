@@ -1023,6 +1023,7 @@ def _is_test_filename(name: str) -> bool:
         or ".test." in lower
         or ".spec." in lower
         or lower.endswith((".bats", ".cy.js", ".cy.jsx", ".cy.ts", ".cy.tsx", "_spec.rb"))
+        or (lower.endswith(".feature") and Path(name).suffix.casefold() == ".feature" and bool(raw_stem))
         or (
             lower.endswith(".java")
             and (
