@@ -2072,6 +2072,47 @@ class RepositoryInventoryTests(unittest.TestCase):
                     self.assertNotIn(path, section)
                 self.assertIn(".circleci/README.md", evidence_paths(inventory, "documentation"))
 
+    def test_only_root_travis_yml_is_ci_evidence(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            for path in (
+                ".travis.yml",
+                "examples/.travis.yml",
+                ".travis.yml.bak",
+                "travis.yml",
+                ".travis.yaml",
+                "infra/.travis.yml",
+                "vendor/.travis.yml",
+            ):
+                write_file(root, path)
+
+            inventory = repo_inventory.build_inventory(root)
+
+        data = json.loads(repo_inventory.render_json(inventory))
+        self.assertIn("vendor", data["ignored_directories"])
+        expected = [
+            (".travis.yml", "ci", "Travis CI configuration filename"),
+            ("infra", "deployment", "infrastructure or deployment directory name"),
+            ("infra/.travis.yml", "deployment", "configuration under infrastructure directory"),
+        ]
+        self.assertEqual(
+            [(item["path"], item["category"], item["evidence"]) for item in data["deployment_and_ci"]],
+            expected,
+        )
+        markdown = repo_inventory.render_markdown(inventory)
+        section = markdown.split("## Deployment and CI\n", 1)[1].split("\n## Tests", 1)[0]
+        self.assertEqual(
+            section.strip().splitlines()[2:],
+            [f"| {path} | {category} | {evidence} |" for path, category, evidence in expected],
+        )
+
+    def test_travis_root_filename_is_case_sensitive(self):
+        for name in (".Travis.yml", ".travis.YML"):
+            with self.subTest(name=name), tempfile.TemporaryDirectory() as directory:
+                root = Path(directory)
+                write_file(root, name)
+                self.assertEqual(repo_inventory.build_inventory(root)["deployment_and_ci"], [])
+
     def test_cirrus_ci_configuration_only_at_root(self):
         files = [
             (".cirrus.yml", 1), (".github/workflows/.cirrus.yml", 2),
