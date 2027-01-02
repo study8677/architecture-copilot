@@ -195,6 +195,7 @@ LANGUAGE_EXTENSIONS: Mapping[str, str] = {
     ".vb": "Visual Basic",
     ".vhdl": "VHDL",
     ".vue": "Vue",
+    ".wat": "WebAssembly Text",
     ".xml": "XML",
     ".yaml": "YAML",
     ".yml": "YAML",

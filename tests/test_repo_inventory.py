@@ -6637,6 +6637,35 @@ class InventoryBoundaryTests(unittest.TestCase):
             ],
         )
 
+    def test_named_wat_files_in_language_distribution(self):
+        files = [
+            ("main.wat", 40),
+            ("src/Add.WAT", 60),
+            ("README.md", 200),
+            (".wat", 5),
+            ("src/main.wasm", 12),
+            ("src/Add.wat.bak", 7),
+            ("node_modules/pkg/dep.wat", 9),
+        ]
+        rendered_json, markdown = assert_inventory_order_independent(self, files)
+        self.assertEqual(
+            json.loads(rendered_json)["language_distribution"],
+            [
+                {"language": "WebAssembly Text", "files": 2, "bytes": 100, "share_percent": 66.7},
+                {"language": "Markdown", "files": 1, "bytes": 200, "share_percent": 33.3},
+            ],
+        )
+        section = markdown.split("## Language distribution\n", 1)[1].split("\n## ", 1)[0]
+        self.assertEqual(
+            [line for line in section.splitlines() if line.startswith("|")],
+            [
+                "| Language | Files | Bytes | Share of recognized files |",
+                "| --- | --- | --- | --- |",
+                "| WebAssembly Text | 2 | 100 | 66.7% |",
+                "| Markdown | 1 | 200 | 33.3% |",
+            ],
+        )
+
     def test_named_emacs_lisp_source_files_in_language_distribution(self):
         files = [
             ("init.el", 10),
