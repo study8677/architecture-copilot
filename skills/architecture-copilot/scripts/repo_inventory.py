@@ -351,6 +351,12 @@ TEST_DIRECTORY_NAMES: set[str] = {
     "tests",
 }
 
+# Kotlin Multiplatform test source sets live directly under `src/`.
+KOTLIN_TEST_SOURCE_SETS: set[str] = {
+    "commontest",
+    "jvmtest",
+}
+
 TEST_CONFIG_NAMES: set[str] = {
     ".mocharc.cjs",
     ".mocharc.js",
@@ -1058,11 +1064,27 @@ def _is_test_filename(name: str) -> bool:
     )
 
 
+def _is_kotlin_test_source_set(path: Path) -> bool:
+    """Whether a directory is a Kotlin Multiplatform test source set directly under src/."""
+    return (
+        path.name.casefold() in KOTLIN_TEST_SOURCE_SETS
+        and path.parent.name.casefold() == "src"
+    )
+
+
+def _is_under_kotlin_test_source_set(parts: tuple[str, ...]) -> bool:
+    """Whether a file's parent directories contain src/<commonTest|jvmTest>."""
+    return any(
+        parts[i] == "src" and parts[i + 1] in KOTLIN_TEST_SOURCE_SETS
+        for i in range(len(parts) - 1)
+    )
+
+
 def _test_evidence(scan: RepositoryScan) -> list[JSONDict]:
     evidence: dict[str, JSONDict] = {}
 
     for path in scan.directories:
-        if path.name.casefold() in TEST_DIRECTORY_NAMES:
+        if path.name.casefold() in TEST_DIRECTORY_NAMES or _is_kotlin_test_source_set(path):
             relative = _relative(path, scan.root)
             evidence[relative] = {
                 "path": relative,
@@ -1080,7 +1102,7 @@ def _test_evidence(scan: RepositoryScan) -> list[JSONDict]:
         )
         if path.name.casefold() in TEST_CONFIG_NAMES or is_pest_config:
             reason = "test framework configuration"
-        elif any(part in TEST_DIRECTORY_NAMES for part in parts):
+        elif any(part in TEST_DIRECTORY_NAMES for part in parts) or _is_under_kotlin_test_source_set(parts):
             reason = "file under test directory"
         elif _is_test_filename(path.name):
             reason = "test filename pattern"
