@@ -2834,6 +2834,34 @@ class RepositoryInventoryTests(unittest.TestCase):
             self.assertEqual(report, repo_inventory.render_json(repeated))
             self.assertEqual(markdown, repo_inventory.render_markdown(repeated))
 
+    def test_language_distribution_counts_liquid_templates(self):
+        files = [
+            ("layout/theme.liquid", 1),
+            ("sections/Hero.LIQUID", 3),
+            ("assets/theme.css.liquid", 5),
+            ("index.html", 7),
+            ("style.css", 11),
+            (".liquid", 5),
+            ("theme.liquid.bak", 7),
+            ("vendor/pkg/demo.liquid", 13),
+        ]
+        rendered_json, markdown = assert_inventory_order_independent(self, files)
+        data = json.loads(rendered_json)
+        self.assertEqual(data["summary"]["files_scanned"], 7)
+        self.assertEqual(data["language_distribution"], [
+            {"language": "Liquid", "files": 3, "bytes": 9, "share_percent": 60.0},
+            {"language": "CSS", "files": 1, "bytes": 11, "share_percent": 20.0},
+            {"language": "HTML", "files": 1, "bytes": 7, "share_percent": 20.0},
+        ])
+        section = markdown.split("## Language distribution\n", 1)[1].split("\n## ", 1)[0]
+        self.assertEqual([line for line in section.splitlines() if line.startswith("|")], [
+            "| Language | Files | Bytes | Share of recognized files |",
+            "| --- | --- | --- | --- |",
+            "| Liquid | 3 | 9 | 60.0% |",
+            "| CSS | 1 | 11 | 20.0% |",
+            "| HTML | 1 | 7 | 20.0% |",
+        ])
+
     def test_language_distribution_counts_twig_templates(self):
         files = [
             ("index.html.twig", 1),
