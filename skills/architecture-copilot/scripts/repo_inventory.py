@@ -33,6 +33,7 @@ IGNORED_DIRECTORY_NAMES: set[str] = {
     ".mypy_cache",
     ".next",
     ".nuxt",
+    ".parcel-cache",
     ".playwright-cli",
     ".pytest_cache",
     ".ruff_cache",
