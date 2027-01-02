@@ -137,6 +137,7 @@ LANGUAGE_EXTENSIONS: Mapping[str, str] = {
     ".less": "Less",
     ".lhs": "Haskell",
     ".lua": "Lua",
+    ".luau": "Luau",
     ".markdown": "Markdown",
     ".md": "Markdown",
     ".mjs": "JavaScript",
