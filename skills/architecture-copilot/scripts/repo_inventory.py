@@ -512,7 +512,11 @@ def scan_repository(root: str | Path) -> RepositoryScan:
             except OSError:
                 unreadable.add(relative)
                 continue
-            if name.casefold() in IGNORED_DIRECTORY_NAMES or _is_python_virtualenv(candidate):
+            if (
+                name.casefold() in IGNORED_DIRECTORY_NAMES
+                or (current_path.name == ".angular" and name == "cache")
+                or _is_python_virtualenv(candidate)
+            ):
                 ignored.add(relative)
                 continue
             kept_directories.append(name)
