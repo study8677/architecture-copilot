@@ -5890,5 +5890,46 @@ class InventoryBoundaryTests(unittest.TestCase):
         self.assertEqual(by_language["PHP"]["files"], len(counted_php))
         self.assertEqual(by_language["PHP"]["bytes"], 16 * len(counted_php))
 
+    def test_javascript_source_maps_are_not_test_filename_evidence(self):
+        files = [
+            ("src/cart.test.js.map", 10),
+            ("api/user.spec.mjs.MAP", 20),
+            ("lib/test_view.cjs.map", 30),
+            ("src/cart.test.js", 40),
+            ("api/user.spec.mjs", 50),
+            ("lib/test_view.cjs", 60),
+            ("karma.conf.js", 70),
+            ("tests/smoke.js", 80),
+            ("src/index.js", 90),
+        ]
+        rendered_json, markdown = assert_inventory_order_independent(self, files)
+        data = json.loads(rendered_json)
+        evidence = {
+            item["path"]: (item["type"], item["evidence"])
+            for item in data["tests"]
+        }
+        self.assertEqual(
+            evidence,
+            {
+                "tests": ("directory", "test directory name"),
+                "tests/smoke.js": ("file", "file under test directory"),
+                "karma.conf.js": ("file", "test framework configuration"),
+                "src/cart.test.js": ("file", "test filename pattern"),
+                "api/user.spec.mjs": ("file", "test filename pattern"),
+                "lib/test_view.cjs": ("file", "test filename pattern"),
+            },
+        )
+        section = markdown.split("## Tests\n", 1)[1].split("\n## Documentation", 1)[0]
+        for path in (
+            "src/cart.test.js.map",
+            "api/user.spec.mjs.MAP",
+            "lib/test_view.cjs.map",
+            "src/index.js",
+        ):
+            self.assertNotIn(f"| {path} |", section)
+        for path, (kind, reason) in evidence.items():
+            self.assertIn(f"| {path} | {kind} | {reason} |", section)
+
+
 if __name__ == "__main__":
     unittest.main()
