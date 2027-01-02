@@ -5960,6 +5960,45 @@ class InventoryBoundaryTests(unittest.TestCase):
         with mock.patch("os.walk", walk), self.assertRaisesRegex(ValueError, "cannot list"):
             repo_inventory.scan_repository(self.root)
 
+    def test_named_idris_package_manifests_in_json_and_markdown(self):
+        files = [
+            ("lib.ipkg", 10),
+            ("packages/Core.IPKG", 20),
+            ("demo.cabal", 30),
+            ("packages/Legacy.CABAL", 40),
+            (".ipkg", 10),
+            ("packages/.IPKG", 10),
+            ("lib.ipkg.bak", 10),
+            ("packages/Core.IPKG~", 10),
+            ("docs/lib.ipkg.example", 10),
+            ("src/Main.idr", 10),
+            ("vendor/demo.ipkg", 10),
+            ("node_modules/ignored.ipkg", 10),
+            (".git/project.ipkg", 10),
+        ]
+        rendered_json, markdown = assert_inventory_order_independent(self, files)
+        data = json.loads(rendered_json)
+        expected = [
+            {"path": "demo.cabal", "ecosystem": "Haskell Cabal"},
+            {"path": "lib.ipkg", "ecosystem": "Idris"},
+            {"path": "packages/Core.IPKG", "ecosystem": "Idris"},
+            {"path": "packages/Legacy.CABAL", "ecosystem": "Haskell Cabal"},
+        ]
+        self.assertEqual(data["manifests"], expected)
+        self.assertEqual(data["lockfiles"], [])
+        section = markdown.split("## Manifests and lockfiles", 1)[1].split("## Entry candidates", 1)[0]
+        self.assertEqual(
+            [line for line in section.splitlines() if line.startswith("|")],
+            [
+                "| Path | Kind | Ecosystem |",
+                "| --- | --- | --- |",
+                "| demo.cabal | manifest | Haskell Cabal |",
+                "| lib.ipkg | manifest | Idris |",
+                "| packages/Core.IPKG | manifest | Idris |",
+                "| packages/Legacy.CABAL | manifest | Haskell Cabal |",
+            ],
+        )
+
     def test_manifest_rejects_invalid_data_and_excessive_nesting(self):
         path = self.root / "package.json"
         for raw in (b"\xff", b"[]", b"[" * 10000 + b"]" * 10000, b"1" * 10000):

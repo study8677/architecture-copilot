@@ -716,6 +716,8 @@ def _manifest_kind(path: Path, relative_path: str) -> tuple[str, str] | None:
     suffix = path.suffix.casefold()
     if suffix == ".nimble" and name != ".nimble":
         return "manifest", "Nimble"
+    if suffix == ".ipkg" and name != ".ipkg":
+        return "manifest", "Idris"
     if suffix == ".cabal":
         return "manifest", "Haskell Cabal"
     if suffix == ".rockspec":
