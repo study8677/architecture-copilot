@@ -1038,7 +1038,7 @@ def _deployment_and_ci(scan: RepositoryScan) -> list[JSONDict]:
 
 def _is_test_filename(name: str) -> bool:
     lower = name.casefold()
-    if lower.endswith((".bak", ".orig")):
+    if lower.endswith((".bak", ".orig", ".swp", ".swo", "~")):
         return False
     raw_stem = Path(name).stem
     stem = raw_stem.casefold()

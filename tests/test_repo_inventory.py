@@ -6020,6 +6020,91 @@ class InventoryBoundaryTests(unittest.TestCase):
         for path in backups:
             self.assertNotIn(f"| {path} | file |", tests_section)
 
+    def test_editor_swap_and_tilde_backups_are_not_test_filename_evidence(self):
+        files = [
+            ("src/.cart.test.ts.swp", 11),
+            ("api/.user.spec.js.swo", 13),
+            ("src/test_auth.py~", 17),
+            ("src/.extra.test.TS.SWP", 19),
+            ("src/test_misc.py.SWO", 23),
+            ("src/cart.test.ts", 29),
+            ("api/user.spec.js", 31),
+            ("src/test_auth.py", 37),
+            ("pytest.ini", 41),
+            ("tests/readme.py", 43),
+            ("tests/test_current.py~", 47),
+            ("src/test_swo_valid.swo.ts", 53),
+        ]
+        rendered_json, markdown = assert_inventory_order_independent(self, files)
+        data = json.loads(rendered_json)
+        pattern = "test filename pattern"
+        expected_tests = [
+            ("api/user.spec.js", "file", pattern),
+            ("pytest.ini", "file", "test framework configuration"),
+            ("src/cart.test.ts", "file", pattern),
+            ("src/test_auth.py", "file", pattern),
+            ("src/test_swo_valid.swo.ts", "file", pattern),
+            ("tests", "directory", "test directory name"),
+            ("tests/readme.py", "file", "file under test directory"),
+            # Existing test-directory evidence is intentionally unchanged.
+            ("tests/test_current.py~", "file", "file under test directory"),
+        ]
+        self.assertEqual(
+            data["tests"],
+            [
+                {"path": path, "type": kind, "evidence": reason}
+                for path, kind, reason in expected_tests
+            ],
+        )
+        tests_section = markdown.split("## Tests\n", 1)[1].split("\n## ", 1)[0]
+        self.assertEqual(
+            tests_section.strip().splitlines(),
+            ["| Path | Type | Evidence |", "| --- | --- | --- |"]
+            + [f"| {path} | {kind} | {reason} |" for path, kind, reason in expected_tests],
+        )
+
+        # Backups remain part of the file scan, but are not recognized languages.
+        self.assertEqual(
+            data["summary"],
+            {
+                "files_scanned": 12,
+                "directories_scanned": 3,
+                "ignored_directories": 0,
+                "unreadable_directories": 0,
+                "complete": True,
+            },
+        )
+        self.assertEqual(
+            data["top_level_structure"],
+            [
+                {"path": "api", "type": "directory", "files": 2, "bytes": 44},
+                {"path": "pytest.ini", "type": "file", "files": 1, "bytes": 41},
+                {"path": "src", "type": "directory", "files": 7, "bytes": 189},
+                {"path": "tests", "type": "directory", "files": 2, "bytes": 90},
+            ],
+        )
+        self.assertEqual(
+            data["language_distribution"],
+            [
+                {"language": "TypeScript", "files": 2, "bytes": 82, "share_percent": 40.0},
+                {"language": "Python", "files": 2, "bytes": 80, "share_percent": 40.0},
+                {"language": "JavaScript", "files": 1, "bytes": 31, "share_percent": 20.0},
+            ],
+        )
+        self.assertIn("- Files scanned: 12", markdown)
+        self.assertIn("- Directories scanned: 3", markdown)
+        languages_section = markdown.split("## Language distribution\n", 1)[1].split("\n## ", 1)[0]
+        self.assertEqual(
+            [line for line in languages_section.splitlines() if line.startswith("|")],
+            [
+                "| Language | Files | Bytes | Share of recognized files |",
+                "| --- | --- | --- | --- |",
+                "| TypeScript | 2 | 82 | 40.0% |",
+                "| Python | 2 | 80 | 40.0% |",
+                "| JavaScript | 1 | 31 | 20.0% |",
+            ],
+        )
+
     def test_karma_config_files_are_explicit_test_framework_configuration(self):
         config = "test framework configuration"
         under_tests = "file under test directory"
