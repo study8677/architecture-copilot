@@ -6096,5 +6096,42 @@ class InventoryBoundaryTests(unittest.TestCase):
             ],
         )
 
+    def test_named_raku_source_files_in_language_distribution(self):
+        files = [
+            ("app.raku", 10),
+            ("lib/Calc.rakumod", 20),
+            ("LIB/UPPER.RAKU", 15),
+            ("LIB/MOD.RAKUMOD", 15),
+            ("legacy.pl", 25),
+            ("lib/Helper.pm", 15),
+            (".raku", 5),
+            (".rakumod", 6),
+            ("app.raku.bak", 7),
+            ("lib/Calc.rakumod~", 8),
+            ("docs/guide.rakudoc", 9),
+            ("t/01-basic.rakutest", 11),
+            ("node_modules/pkg/dep.raku", 12),
+            (".git/hooks/check.rakumod", 13),
+        ]
+        rendered_json, markdown = assert_inventory_order_independent(self, files)
+        data = json.loads(rendered_json)
+        self.assertEqual(
+            data["language_distribution"],
+            [
+                {"language": "Raku", "files": 4, "bytes": 60, "share_percent": 66.7},
+                {"language": "Perl", "files": 2, "bytes": 40, "share_percent": 33.3},
+            ],
+        )
+        section = markdown.split("## Language distribution\n", 1)[1].split("\n## ", 1)[0]
+        self.assertEqual(
+            [line for line in section.splitlines() if line.startswith("|")],
+            [
+                "| Language | Files | Bytes | Share of recognized files |",
+                "| --- | --- | --- | --- |",
+                "| Raku | 4 | 60 | 66.7% |",
+                "| Perl | 2 | 40 | 33.3% |",
+            ],
+        )
+
 if __name__ == "__main__":
     unittest.main()
