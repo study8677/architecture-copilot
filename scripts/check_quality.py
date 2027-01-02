@@ -28,13 +28,15 @@ REQUIRED_FIXTURE_MODES = {
 }
 
 
-def find_nested_test_defs(path: str, source: str) -> list[str]:
-    """Report test_* defs nested inside another function or method without executing code."""
+def _parse_test_source(path: str, source: str) -> tuple[ast.Module | None, list[str]]:
+    """Parse a Python test file without executing it, returning the error as text."""
     try:
-        tree = ast.parse(source, filename=path)
+        return ast.parse(source, filename=path), []
     except SyntaxError as exc:
-        return [f"{path}:{exc.lineno or 1}: cannot parse Python test file: {exc.msg}"]
+        return None, [f"{path}:{exc.lineno or 1}: cannot parse Python test file: {exc.msg}"]
 
+
+def _nested_test_errors(tree: ast.Module, path: str) -> list[str]:
     errors: list[str] = []
 
     def visit(node: ast.AST, inside_def: bool) -> None:
@@ -50,6 +52,46 @@ def find_nested_test_defs(path: str, source: str) -> list[str]:
 
     visit(tree, False)
     return errors
+
+
+def _duplicate_test_errors(tree: ast.Module, path: str) -> list[str]:
+    # A second method with the same name silently replaces the first, so the
+    # tests it held stop running. Only direct methods of one class count:
+    # helpers and the same name in two different classes are both valid.
+    errors: list[str] = []
+
+    def visit(node: ast.AST) -> None:
+        for child in ast.iter_child_nodes(node):
+            if isinstance(child, ast.ClassDef):
+                seen: dict[str, int] = {}
+                for item in child.body:
+                    if not isinstance(item, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                        continue
+                    if not item.name.startswith("test_"):
+                        continue
+                    if item.name not in seen:
+                        seen[item.name] = item.lineno
+                        continue
+                    errors.append(
+                        f"duplicate test definition {child.name}.{item.name} "
+                        f"in {path}:{seen[item.name]} and {path}:{item.lineno}"
+                    )
+            visit(child)
+
+    visit(tree)
+    return errors
+
+
+def find_nested_test_defs(path: str, source: str) -> list[str]:
+    """Report test_* defs nested inside another function or method without executing code."""
+    tree, errors = _parse_test_source(path, source)
+    return errors if tree is None else _nested_test_errors(tree, path)
+
+
+def find_duplicate_test_defs(path: str, source: str) -> list[str]:
+    """Report two direct test_* methods of one class sharing a name, without executing code."""
+    tree, errors = _parse_test_source(path, source)
+    return errors if tree is None else _duplicate_test_errors(tree, path)
 
 
 def _validate_list(value: object, label: str, field: str) -> list[str]:
@@ -391,7 +433,11 @@ def run_checks(root: Path = ROOT) -> tuple[list[str], dict[str, int]]:
 
     inventory_test = "tests/test_repo_inventory.py"
     if (root / inventory_test).exists():
-        errors.extend(find_nested_test_defs(inventory_test, read(inventory_test)))
+        tree, parse_errors = _parse_test_source(inventory_test, read(inventory_test))
+        errors.extend(parse_errors)
+        if tree is not None:
+            errors.extend(_nested_test_errors(tree, inventory_test))
+            errors.extend(_duplicate_test_errors(tree, inventory_test))
 
     return errors, {"catalog": len(catalog), "cases": case_count, "anchors": len(shared_anchors)}
 
