@@ -6714,6 +6714,36 @@ class InventoryBoundaryTests(unittest.TestCase):
             _markdown_evidence_sections(gen_markdown),
         )
 
+    def test_named_devicetree_files_in_language_distribution(self):
+        files = [
+            ("arch/arm/board.dts", 100),
+            ("arch/arm/soc.DTSI", 60),
+            ("drivers/led.c", 40),
+            # A bare suffix, a compiled blob, a backup and an ignored directory are not sources.
+            (".dts", 5),
+            ("arch/arm/board.dtb", 20),
+            ("arch/arm/board.dts.bak", 7),
+            ("node_modules/pkg/x.dts", 8),
+        ]
+        rendered_json, markdown = assert_inventory_order_independent(self, files)
+        self.assertEqual(
+            json.loads(rendered_json)["language_distribution"],
+            [
+                {"language": "Devicetree", "files": 2, "bytes": 160, "share_percent": 66.7},
+                {"language": "C", "files": 1, "bytes": 40, "share_percent": 33.3},
+            ],
+        )
+        section = markdown.split("## Language distribution\n", 1)[1].split("\n## ", 1)[0]
+        self.assertEqual(
+            [line for line in section.splitlines() if line.startswith("|")],
+            [
+                "| Language | Files | Bytes | Share of recognized files |",
+                "| --- | --- | --- | --- |",
+                "| Devicetree | 2 | 160 | 66.7% |",
+                "| C | 1 | 40 | 33.3% |",
+            ],
+        )
+
 
 def _markdown_evidence_sections(markdown):
     """Return the Markdown report without per-scan counts or ignored paths."""
