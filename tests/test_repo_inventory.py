@@ -3478,6 +3478,39 @@ class RepositoryInventoryTests(unittest.TestCase):
             self.assertIn("| Erlang | 3 | 60 | 75.0% |", markdown)
             self.assertIn("| Python | 1 | 50 | 25.0% |", markdown)
 
+    def test_language_distribution_counts_erlang_leex_and_yecc_specs(self):
+        files = [
+            ("src/app.erl", 10),
+            ("include/defs.HRL", 20),
+            ("src/lexer.xrl", 30),
+            ("parser/Rules.YRL", 40),
+            ("app.py", 200),
+            (".xrl", 5),
+            ("parser/.yrl", 5),
+            ("src/lexer.xrl.bak", 5),
+            ("parser/Rules.yrl.example", 5),
+            ("node_modules/pkg/lexer.xrl", 5),
+            ("vendor/pkg/rules.yrl", 5),
+        ]
+        rendered_json, markdown = assert_inventory_order_independent(self, files)
+        self.assertEqual(
+            json.loads(rendered_json)["language_distribution"],
+            [
+                {"language": "Erlang", "files": 4, "bytes": 100, "share_percent": 80.0},
+                {"language": "Python", "files": 1, "bytes": 200, "share_percent": 20.0},
+            ],
+        )
+        section = markdown.split("## Language distribution\n", 1)[1].split("\n## ", 1)[0]
+        self.assertEqual(
+            [line for line in section.splitlines() if line.startswith("|")],
+            [
+                "| Language | Files | Bytes | Share of recognized files |",
+                "| --- | --- | --- | --- |",
+                "| Erlang | 4 | 100 | 80.0% |",
+                "| Python | 1 | 200 | 20.0% |",
+            ],
+        )
+
     def test_language_distribution_counts_crystal_source_files(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
