@@ -42,6 +42,7 @@ IGNORED_DIRECTORY_NAMES: set[str] = {
     ".pytest_cache",
     ".quarto",
     ".ruff_cache",
+    ".sass-cache",
     ".serverless",
     ".svelte-kit",
     ".turbo",
