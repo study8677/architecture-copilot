@@ -166,6 +166,7 @@ LANGUAGE_EXTENSIONS: Mapping[str, str] = {
     ".pug": "Pug",
     ".pu": "PlantUML",
     ".puml": "PlantUML",
+    ".purs": "PureScript",
     ".pxd": "Cython",
     ".pxi": "Cython",
     ".py": "Python",
