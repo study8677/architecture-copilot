@@ -46,6 +46,27 @@ def normalized_inventory_outputs(root):
     return repo_inventory.render_json(inventory), repo_inventory.render_markdown(inventory)
 
 
+def _tests_section_rows(markdown):
+    """Return the ordered Path, Type and Evidence rows of the Markdown Tests table."""
+    section = markdown.split("## Tests\n", 1)[1].split("\n## ", 1)[0]
+    lines = section.strip().splitlines()
+    # the first two lines are the header and its separator; a table with no rows
+    # says _None detected._ on one line and yields no rows here
+    return [
+        tuple(cell.strip() for cell in line.strip().strip("|").split("|"))
+        for line in lines[2:]
+    ]
+
+
+def assert_tests_rows(test_case, markdown, expected):
+    """Assert the whole Tests table: each expected row, in order, and no other row.
+
+    A row that only appears elsewhere in the report does not count, which a
+    substring check over the whole document would miss.
+    """
+    test_case.assertEqual(_tests_section_rows(markdown), [tuple(row) for row in expected])
+
+
 def assert_inventory_order_independent(test_case, files):
     """Build fresh fixtures forward and reversed and compare their full outputs.
 
@@ -4417,6 +4438,61 @@ class RepositoryInventoryTests(unittest.TestCase):
                     {path: "test framework configuration" for path in expected},
                 )
 
+    def test_tests_row_assertion_rejects_any_other_table(self):
+        expected = (
+            ("app/Login.php", "file", "test filename pattern"),
+            ("tests", "directory", "test directory name"),
+        )
+        table = "\n".join(
+            [
+                "## Tests",
+                "",
+                "| Path | Type | Evidence |",
+                "| --- | --- | --- |",
+                "| app/Login.php | file | test filename pattern |",
+                "| tests | directory | test directory name |",
+                "",
+                "## Documentation",
+                "",
+                "| app/Login.php | file | test filename pattern |",
+            ]
+        )
+        assert_tests_rows(self, table, expected)
+        self.assertEqual(_tests_section_rows(table), list(expected))
+
+        other_tables = {
+            "a missing row": expected[:1],
+            "a duplicate row": expected + expected[:1],
+            "an extra row": expected + (("app/Other.php", "file", "test filename pattern"),),
+            "wrong evidence": (
+                ("app/Login.php", "file", "file under test directory"),
+                expected[1],
+            ),
+            "wrong type": (
+                ("app/Login.php", "directory", "test filename pattern"),
+                expected[1],
+            ),
+            "the rows in another order": tuple(reversed(expected)),
+        }
+        for name, rows in other_tables.items():
+            with self.subTest(name), self.assertRaises(AssertionError):
+                assert_tests_rows(self, table, rows)
+
+        elsewhere_only = "\n".join(
+            [
+                "## Tests",
+                "",
+                "_None detected._",
+                "",
+                "## Documentation",
+                "",
+                "| app/Login.php | file | test filename pattern |",
+            ]
+        )
+        self.assertEqual(_tests_section_rows(elsewhere_only), [])
+        with self.assertRaises(AssertionError):
+            assert_tests_rows(self, elsewhere_only, expected)
+
     def test_codeception_global_configs_in_json_and_markdown(self):
         files = [
             ("codeception.yml", 1),
@@ -4448,10 +4524,7 @@ class RepositoryInventoryTests(unittest.TestCase):
             {"path": path, "type": kind, "evidence": reason}
             for path, kind, reason in expected
         ])
-        section = markdown.split("## Tests\n", 1)[1].split("\n## ", 1)[0]
-        self.assertEqual(section.strip().splitlines()[2:], [
-            f"| {path} | {kind} | {reason} |" for path, kind, reason in expected
-        ])
+        assert_tests_rows(self, markdown, expected)
         yaml = next(row for row in data["language_distribution"] if row["language"] == "YAML")
         self.assertEqual(yaml, {"language": "YAML", "files": 6, "bytes": 21, "share_percent": 75.0})
         self.assertIn("| YAML | 6 | 21 | 75.0% |", markdown.splitlines())
@@ -4480,11 +4553,19 @@ class RepositoryInventoryTests(unittest.TestCase):
                 {item["path"]: item["evidence"] for item in inventory["tests"] if item["type"] == "file"},
                 expected,
             )
-            section = repo_inventory.render_markdown(inventory).split("## Tests\n", 1)[1].split("\n## ", 1)[0]
-            for path, reason in expected.items():
-                self.assertIn(f"| {path} | file | {reason} |", section)
-            for path in ordinary:
-                self.assertNotIn(f"| {path} |", section)
+            assert_tests_rows(
+                self,
+                repo_inventory.render_markdown(inventory),
+                (
+                    ("packages/api/phpunit.xml", "file", "test framework configuration"),
+                    ("packages/api/phpunit.xml.dist", "file", "test framework configuration"),
+                    ("phpunit.xml", "file", "test framework configuration"),
+                    ("phpunit.xml.dist", "file", "test framework configuration"),
+                    ("tests", "directory", "test directory name"),
+                    ("tests/phpunit.xml.bak", "file", "file under test directory"),
+                    ("tests/PHPUnit.XML.DIST", "file", "test framework configuration"),
+                ),
+            )
 
     def test_jest_config_filenames_are_test_framework_evidence(self):
         with tempfile.TemporaryDirectory() as directory:
