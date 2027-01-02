@@ -3059,6 +3059,29 @@ class RepositoryInventoryTests(unittest.TestCase):
             "| HTML | 1 | 40 | 25.0% |",
         ])
 
+    def test_language_distribution_counts_liquid_templates(self):
+        files = [
+            ("layout/theme.liquid", 1), ("sections/Hero.LIQUID", 3),
+            ("assets/theme.css.liquid", 5), ("index.html", 4), ("base.css", 2),
+            (".liquid", 6), ("a.liquid.bak", 7), ("vendor/pkg/demo.liquid", 8),
+        ]
+        rendered_json, markdown = assert_inventory_order_independent(self, files)
+        data = json.loads(rendered_json)
+        self.assertEqual(data["summary"]["files_scanned"], 7)
+        self.assertEqual(data["language_distribution"], [
+            {"language": "Liquid", "files": 3, "bytes": 9, "share_percent": 60.0},
+            {"language": "HTML", "files": 1, "bytes": 4, "share_percent": 20.0},
+            {"language": "CSS", "files": 1, "bytes": 2, "share_percent": 20.0},
+        ])
+        section = markdown.split("## Language distribution\n", 1)[1].split("\n## ", 1)[0]
+        self.assertEqual([line for line in section.splitlines() if line.startswith("|")], [
+            "| Language | Files | Bytes | Share of recognized files |",
+            "| --- | --- | --- | --- |",
+            "| Liquid | 3 | 9 | 60.0% |",
+            "| HTML | 1 | 4 | 20.0% |",
+            "| CSS | 1 | 2 | 20.0% |",
+        ])
+
     def test_language_distribution_counts_erb_templates(self):
         with tempfile.TemporaryDirectory() as temporary_directory:
             root = Path(temporary_directory)
