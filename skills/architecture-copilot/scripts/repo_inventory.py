@@ -514,7 +514,11 @@ def scan_repository(root: str | Path) -> RepositoryScan:
             except OSError:
                 unreadable.add(relative)
                 continue
-            if name.casefold() in IGNORED_DIRECTORY_NAMES or _is_python_virtualenv(candidate):
+            if (
+                name.casefold() in IGNORED_DIRECTORY_NAMES
+                or (name == "cache" and current_path.name == ".vitepress")
+                or _is_python_virtualenv(candidate)
+            ):
                 ignored.add(relative)
                 continue
             kept_directories.append(name)
