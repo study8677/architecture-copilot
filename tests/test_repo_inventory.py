@@ -7153,6 +7153,41 @@ class InventoryBoundaryTests(unittest.TestCase):
         self.assertNotIn("docs/dart_tool", ignored)
         self.assertNotIn(".dart_tool-notes", ignored)
 
+    def test_gleam_toml_recognized_as_gleam_manifest(self):
+        files = [
+            ("gleam.toml", 40),
+            ("packages/app/Gleam.TOML", 35),
+            ("src/main.gleam", 50),
+            ("crates/core/Cargo.toml", 45),
+            ("manifest.toml", 20),
+            ("gleam.toml.bak", 20),
+            ("my-gleam.toml", 20),
+            ("node_modules/pkg/gleam.toml", 20),
+        ]
+
+        generated_json, markdown = assert_inventory_order_independent(self, files)
+        inventory = json.loads(generated_json)
+
+        expected_manifests = [
+            {"path": "crates/core/Cargo.toml", "ecosystem": "Rust"},
+            {"path": "gleam.toml", "ecosystem": "Gleam"},
+            {"path": "packages/app/Gleam.TOML", "ecosystem": "Gleam"},
+        ]
+        self.assertEqual(inventory["manifests"], expected_manifests)
+        manifest_rows = [line for line in markdown.splitlines() if " | manifest | " in line]
+        self.assertEqual(
+            manifest_rows,
+            [
+                "| crates/core/Cargo.toml | manifest | Rust |",
+                "| gleam.toml | manifest | Gleam |",
+                "| packages/app/Gleam.TOML | manifest | Gleam |",
+            ],
+        )
+        self.assertNotIn("node_modules/pkg/gleam.toml", markdown)
+        gleam_langs = [row for row in inventory["language_distribution"] if row["language"] == "Gleam"]
+        self.assertEqual(len(gleam_langs), 1)
+        self.assertEqual(gleam_langs[0]["files"], 1)
+
 
 def _markdown_evidence_sections(markdown):
     """Return the Markdown report without per-scan counts or ignored paths."""
