@@ -2253,6 +2253,13 @@ class RepositoryInventoryTests(unittest.TestCase):
             self.assertEqual(data, json.loads(repo_inventory.render_json(repeated)))
             self.assertEqual(markdown, repo_inventory.render_markdown(repeated))
 
+    def test_drone_root_filename_is_case_sensitive(self):
+        for name in (".DRONE.YML", ".Drone.yml"):
+            with self.subTest(name=name), tempfile.TemporaryDirectory() as directory:
+                root = Path(directory)
+                write_file(root, name)
+                self.assertEqual(repo_inventory.build_inventory(root)["deployment_and_ci"], [])
+
     def test_only_root_circleci_configs_are_ci_evidence(self):
         for config_name in ("config.yml", "config.yaml"):
             with self.subTest(config_name=config_name), tempfile.TemporaryDirectory() as directory:

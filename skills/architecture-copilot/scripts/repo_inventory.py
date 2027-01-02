@@ -998,7 +998,7 @@ def _deployment_and_ci(scan: RepositoryScan) -> list[JSONDict]:
             item = {"path": relative, "category": "ci", "evidence": "Travis CI configuration filename"}
         elif relative in {".woodpecker.yml", ".woodpecker.yaml"}:
             item = {"path": relative, "category": "ci", "evidence": "Woodpecker CI configuration"}
-        elif parts == (".drone.yml",):
+        elif relative == ".drone.yml":
             item = {"path": relative, "category": "ci", "evidence": "Drone CI configuration"}
         elif parts in BUILDKITE_DEFAULT_PIPELINE_PATHS:
             item = {"path": relative, "category": "ci", "evidence": "Buildkite pipeline configuration"}
