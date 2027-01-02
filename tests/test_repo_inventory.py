@@ -6484,6 +6484,33 @@ class InventoryBoundaryTests(unittest.TestCase):
             _markdown_evidence_sections(gen_markdown),
         )
 
+    def test_vitepress_cache_directories_are_excluded(self):
+        baseline_files = [
+            (".vitepress/config.mts", 20),
+            ("docs/.vitepress/theme/index.ts", 30),
+            ("cache/data.js", 25),
+            (".vitepress/cache-notes/note.js", 15),
+            ("docs/guide.md", 10),
+        ]
+        with_generated = baseline_files + [
+            (".vitepress/cache/deps/_metadata.json", 200),
+            (".vitepress/cache/deps/chunk.js", 180),
+            ("docs/.vitepress/cache/deps/_metadata.json", 150),
+            ("docs/.vitepress/cache/deps/chunk.js", 140),
+        ]
+        base_json, _ = assert_inventory_order_independent(self, baseline_files)
+        gen_json, _ = assert_inventory_order_independent(self, with_generated)
+        base_data = json.loads(base_json)
+        gen_data = json.loads(gen_json)
+
+        self.assertEqual(gen_data["summary"]["files_scanned"], base_data["summary"]["files_scanned"])
+        self.assertEqual(gen_data["language_distribution"], base_data["language_distribution"])
+        self.assertEqual(gen_data["entry_candidates"], base_data["entry_candidates"])
+        self.assertEqual(
+            sorted(gen_data["ignored_directories"]),
+            [".vitepress/cache", "docs/.vitepress/cache"],
+        )
+
 
 def _markdown_evidence_sections(markdown):
     """Return the Markdown report without per-scan counts or ignored paths."""
