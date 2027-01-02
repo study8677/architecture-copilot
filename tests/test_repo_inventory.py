@@ -6598,6 +6598,59 @@ class InventoryBoundaryTests(unittest.TestCase):
         )
 
 
+    def test_cmake_generated_directories_are_excluded(self):
+        baseline_files = [
+            ("CMakeLists.txt", 30),
+            ("cmake/CompilerWarnings.cmake", 25),
+            ("docs/CMakeFiles", 12),
+            ("CMakeFiles-notes/readme.md", 20),
+            ("src/main.c", 40),
+            ("CMakeUserPresets.json", 15),
+            ("sub/notes.md", 10),
+        ]
+        with_probes = baseline_files + [
+            ("CMakeFiles/3.28.1/CMakeCCompilerId.c", 200),
+            ("CMakeFiles/CMakeCXXCompilerId.cpp", 180),
+            ("sub/CMakeFiles/3.28/CMakeCCompilerId.c", 160),
+        ]
+        base_json, base_markdown = assert_inventory_order_independent(self, baseline_files)
+        gen_json, gen_markdown = assert_inventory_order_independent(self, with_probes)
+        base_data = json.loads(base_json)
+        gen_data = json.loads(gen_json)
+
+        self.assertEqual(
+            gen_data["summary"],
+            {**base_data["summary"], "ignored_directories": 2},
+        )
+        for key in (
+            "top_level_structure",
+            "language_distribution",
+            "manifests",
+            "lockfiles",
+            "entry_candidates",
+            "data_and_migrations",
+            "deployment_and_ci",
+            "tests",
+            "documentation",
+        ):
+            self.assertEqual(gen_data[key], base_data[key], key)
+        self.assertEqual(
+            sorted(gen_data["ignored_directories"]),
+            ["CMakeFiles", "sub/CMakeFiles"],
+        )
+        # The compiler probes are gone, and the kept CMake files stay in the report.
+        self.assertIn("- `CMakeFiles`", gen_markdown)
+        self.assertIn("- `sub/CMakeFiles`", gen_markdown)
+        self.assertIn("CMakeFiles-notes/readme.md", base_markdown)
+        self.assertIn("docs/CMakeFiles", base_markdown)
+        self.assertNotIn("CMakeCCompilerId", gen_markdown)
+        self.assertNotIn("CMakeCXXCompilerId", gen_markdown)
+        self.assertEqual(
+            _markdown_evidence_sections(base_markdown),
+            _markdown_evidence_sections(gen_markdown),
+        )
+
+
     def test_serverless_generated_directories_are_excluded(self):
         baseline_files = [
             ("serverless.yml", 30),
