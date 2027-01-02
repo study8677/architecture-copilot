@@ -2888,40 +2888,40 @@ class RepositoryInventoryTests(unittest.TestCase):
             self.assertEqual(markdown, repo_inventory.render_markdown(repeated))
 
         def test_language_distribution_counts_haxe_files(self):
-        with tempfile.TemporaryDirectory() as temporary_directory:
-            root = Path(temporary_directory)
-            write_file(root, "src/Main.hx", "x" * 10)
-            write_file(root, "lib/Helper.HX", "x" * 20)
-            write_file(root, "app.py", "x" * 40)
-            write_file(root, "src/Main.hx.bak", "x" * 5)
-            write_file(root, "src/Main.hx.example", "x" * 5)
-            write_file(root, "node_modules/pkg/Main.hx", "x" * 5)
-            inventory = repo_inventory.build_inventory(root)
-            report = repo_inventory.render_json(inventory)
-            distribution = [
-                {"language": "Haxe", "files": 2, "bytes": 30, "share_percent": 66.7},
-                {"language": "Python", "files": 1, "bytes": 40, "share_percent": 33.3},
-            ]
-            self.assertEqual(inventory["summary"]["files_scanned"], 5)
-            self.assertEqual(json.loads(report)["language_distribution"], distribution)
-            markdown = repo_inventory.render_markdown(inventory)
-            self.assertIn("| Haxe | 2 | 30 | 66.7% |", markdown)
-            self.assertIn("| Python | 1 | 40 | 33.3% |", markdown)
-            language_section = markdown.split("## Language distribution\n", 1)[1].split("\n## ", 1)[0]
-            self.assertEqual(
-                [line for line in language_section.splitlines() if line.startswith("|")],
-                [
-                    "| Language | Files | Bytes | Share of recognized files |",
-                    "| --- | --- | --- | --- |",
-                    "| Haxe | 2 | 30 | 66.7% |",
-                    "| Python | 1 | 40 | 33.3% |",
-                ],
-            )
-            self.assertNotIn("Main.hx.bak", language_section)
-            self.assertNotIn("Main.hx.example", language_section)
-            repeated = repo_inventory.build_inventory(root)
-            self.assertEqual(report, repo_inventory.render_json(repeated))
-            self.assertEqual(markdown, repo_inventory.render_markdown(repeated))
+            with tempfile.TemporaryDirectory() as temporary_directory:
+                root = Path(temporary_directory)
+                write_file(root, "src/Main.hx", "x" * 10)
+                write_file(root, "lib/Helper.HX", "x" * 20)
+                write_file(root, "app.py", "x" * 40)
+                write_file(root, "src/Main.hx.bak", "x" * 5)
+                write_file(root, "src/Main.hx.example", "x" * 5)
+                write_file(root, "node_modules/pkg/Main.hx", "x" * 5)
+                inventory = repo_inventory.build_inventory(root)
+                report = repo_inventory.render_json(inventory)
+                distribution = [
+                    {"language": "Haxe", "files": 2, "bytes": 30, "share_percent": 66.7},
+                    {"language": "Python", "files": 1, "bytes": 40, "share_percent": 33.3},
+                ]
+                self.assertEqual(inventory["summary"]["files_scanned"], 5)
+                self.assertEqual(json.loads(report)["language_distribution"], distribution)
+                markdown = repo_inventory.render_markdown(inventory)
+                self.assertIn("| Haxe | 2 | 30 | 66.7% |", markdown)
+                self.assertIn("| Python | 1 | 40 | 33.3% |", markdown)
+                language_section = markdown.split("## Language distribution\n", 1)[1].split("\n## ", 1)[0]
+                self.assertEqual(
+                    [line for line in language_section.splitlines() if line.startswith("|")],
+                    [
+                        "| Language | Files | Bytes | Share of recognized files |",
+                        "| --- | --- | --- | --- |",
+                        "| Haxe | 2 | 30 | 66.7% |",
+                        "| Python | 1 | 40 | 33.3% |",
+                    ],
+                )
+                self.assertNotIn("Main.hx.bak", language_section)
+                self.assertNotIn("Main.hx.example", language_section)
+                repeated = repo_inventory.build_inventory(root)
+                self.assertEqual(report, repo_inventory.render_json(repeated))
+                self.assertEqual(markdown, repo_inventory.render_markdown(repeated))
 
     def test_language_distribution_counts_python_stubs(self):
         with tempfile.TemporaryDirectory() as temporary_directory:
