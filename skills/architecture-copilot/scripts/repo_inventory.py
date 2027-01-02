@@ -126,6 +126,7 @@ LANGUAGE_EXTENSIONS: Mapping[str, str] = {
     ".ksh": "Shell",
     ".kt": "Kotlin",
     ".kts": "Kotlin",
+    ".lean": "Lean",
     ".less": "Less",
     ".lhs": "Haskell",
     ".lua": "Lua",

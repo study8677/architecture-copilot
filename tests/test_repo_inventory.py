@@ -2952,6 +2952,40 @@ class RepositoryInventoryTests(unittest.TestCase):
             "| Python | 1 | 13 | 33.3% |",
         ])
 
+    def test_language_distribution_counts_named_lean_files(self):
+        files = [
+            ("Main.lean", 11),
+            ("src/Defs.LEAN", 7),
+            ("lib/Data.LeAn", 9),
+            ("app.py", 13),
+            ("run.sh", 5),
+            (".lean", 3),
+            ("src/.lean", 4),
+            ("Main.lean~", 5),
+            ("Main.lean.bak", 6),
+            ("src/Defs.LEAN.example", 8),
+            (".git/ignored.lean", 17),
+            ("vendor/generated.lean", 29),
+            ("node_modules/pkg/demo.LEAN", 31),
+        ]
+        rendered_json, markdown = assert_inventory_order_independent(self, files)
+        data = json.loads(rendered_json)
+        self.assertEqual(data["summary"]["files_scanned"], 10)
+        self.assertEqual(data["ignored_directories"], [".git", "node_modules", "vendor"])
+        self.assertEqual(data["language_distribution"], [
+            {"language": "Lean", "files": 3, "bytes": 27, "share_percent": 60.0},
+            {"language": "Python", "files": 1, "bytes": 13, "share_percent": 20.0},
+            {"language": "Shell", "files": 1, "bytes": 5, "share_percent": 20.0},
+        ])
+        section = markdown.split("## Language distribution\n", 1)[1].split("\n## ", 1)[0]
+        self.assertEqual([line for line in section.splitlines() if line.startswith("|")], [
+            "| Language | Files | Bytes | Share of recognized files |",
+            "| --- | --- | --- | --- |",
+            "| Lean | 3 | 27 | 60.0% |",
+            "| Python | 1 | 13 | 20.0% |",
+            "| Shell | 1 | 5 | 20.0% |",
+        ])
+
     def test_language_distribution_counts_json_lines_files(self):
         files = [
             ("logs/events.jsonl", 11),
