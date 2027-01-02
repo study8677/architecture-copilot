@@ -400,6 +400,44 @@ class RepositoryInventoryTests(unittest.TestCase):
                 [f"| {path} | {evidence} |" for path, evidence in expected],
             )
 
+    def test_javascript_and_typescript_server_module_candidates(self):
+        server = "common server entry filename"
+        expected = [
+            ("src/server.mjs", "referenced by main field in package.json"),
+            ("bin/server.cts", "file in top-level bin directory"),
+            ("api/server.cts", server),
+            ("server.cjs", server),
+            ("server.js", server),
+            ("server.mjs", server),
+            ("server.mts", server),
+            ("server.ts", server),
+        ]
+        files = [(path, "") for path, _ in expected]
+        files.append(("package.json", json.dumps({"main": "./src/server.mjs"})))
+        files.extend((path, "") for path in (
+            "myserver.mjs", "server.test.cts", "server.cjs.bak",
+            "server.mts.map", "node_modules/pkg/server.mjs",
+        ))
+        outputs = []
+        for order in (files, reversed(files)):
+            with tempfile.TemporaryDirectory() as directory:
+                root = Path(directory)
+                for path, content in order:
+                    write_file(root, path, content)
+                outputs.append(normalized_inventory_outputs(root))
+
+        self.assertEqual(outputs[0], outputs[1])
+        report, markdown = outputs[0]
+        self.assertEqual(
+            json.loads(report)["entry_candidates"],
+            [{"path": path, "evidence": reason} for path, reason in expected],
+        )
+        section = markdown.split("## Entry candidates\n", 1)[1].split("\n## ", 1)[0]
+        self.assertEqual(
+            section.strip().splitlines()[2:],
+            [f"| {path} | {reason} |" for path, reason in expected],
+        )
+
     def test_cargo_bin_layout_requires_a_root_manifest(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
