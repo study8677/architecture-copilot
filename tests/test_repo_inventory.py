@@ -2396,6 +2396,32 @@ class RepositoryInventoryTests(unittest.TestCase):
                 ],
             )
 
+    def test_language_distribution_counts_named_cobol_programs(self):
+        files = [
+            ("main.cob", 5),
+            ("src/worker.cbl", 9),
+            ("lib/UPPER.COB", 7),
+            ("nested/UPPER.CBL", 11),
+            ("control.py", 13),
+            (".cob", 17),
+            ("nested/.CBL", 19),
+            ("main.cob.bak", 23),
+            ("copybook.cpy", 29),
+            ("node_modules/ignored.cbl", 31),
+        ]
+        rendered_json, markdown = assert_inventory_order_independent(self, files)
+        self.assertEqual(json.loads(rendered_json)["language_distribution"], [
+            {"language": "COBOL", "files": 4, "bytes": 32, "share_percent": 80.0},
+            {"language": "Python", "files": 1, "bytes": 13, "share_percent": 20.0},
+        ])
+        section = markdown.split("## Language distribution\n", 1)[1].split("## ", 1)[0]
+        self.assertEqual([line for line in section.splitlines() if line.startswith("|")], [
+            "| Language | Files | Bytes | Share of recognized files |",
+            "| --- | --- | --- | --- |",
+            "| COBOL | 4 | 32 | 80.0% |",
+            "| Python | 1 | 13 | 20.0% |",
+        ])
+
     def test_language_distribution_counts_graphql_files(self):
         with tempfile.TemporaryDirectory() as temporary_directory:
             root = Path(temporary_directory)
