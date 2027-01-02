@@ -5603,6 +5603,46 @@ class InventoryBoundaryTests(unittest.TestCase):
         self.addCleanup(temp.cleanup)
         self.root = Path(temp.name).resolve()
 
+    def test_tox_work_directories_are_excluded(self):
+        baseline_files = [
+            ("tox.ini", 20),
+            ("tox.toml", 20),
+            ("main.py", 30),
+            ("tox/plugin.py", 40),
+            (".tox-notes/note.md", 10),
+            ("services/api/tox.ini", 20),
+            ("services/api/main.py", 50),
+        ]
+        with_generated = baseline_files + [
+            (".tox/log/commands.json", 200),
+            (".tox/.pkg/dist/build.py", 300),
+            (".tox/py312/main.py", 400),
+            ("services/api/.tox/py312/result.json", 500),
+            ("services/api/.tox/py312/tests/test_generated.py", 600),
+        ]
+        base_json, _ = assert_inventory_order_independent(self, baseline_files)
+        generated_json, _ = assert_inventory_order_independent(self, with_generated)
+        base_data = json.loads(base_json)
+        generated_data = json.loads(generated_json)
+
+        self.assertEqual(
+            generated_data["ignored_directories"], [".tox", "services/api/.tox"]
+        )
+        self.assertEqual(
+            generated_data["summary"],
+            {**base_data["summary"], "ignored_directories": 2},
+        )
+        self.assertEqual(base_data["summary"]["files_scanned"], len(baseline_files))
+        for key in ("language_distribution", "entry_candidates", "tests"):
+            self.assertEqual(generated_data[key], base_data[key], key)
+        self.assertEqual(
+            evidence_paths(generated_data, "entry_candidates"),
+            {"main.py", "services/api/main.py"},
+        )
+        self.assertLessEqual(
+            {"tox.ini", "services/api/tox.ini"}, evidence_paths(generated_data, "tests")
+        )
+
     def test_worktree_pointer_and_files_named_like_ignored_directories(self):
         for name in (".git", "nested/.git", "nested/sub/.Git", "BUILD", "dist", "vendor", "nested/main.py"):
             write_file(self.root, name)
