@@ -986,6 +986,8 @@ def _deployment_and_ci(scan: RepositoryScan) -> list[JSONDict]:
             item = {"path": relative, "category": "deployment", "evidence": "container composition file"}
         elif suffix == ".tf" or name.endswith(".tf.json"):
             item = {"path": relative, "category": "deployment", "evidence": "Terraform configuration"}
+        elif suffix == ".tofu" or name.endswith(".tofu.json"):
+            item = {"path": relative, "category": "deployment", "evidence": "OpenTofu configuration"}
         elif suffix == ".bicep":
             item = {"path": relative, "category": "deployment", "evidence": "Azure Bicep template"}
         elif suffix == ".bicepparam":
