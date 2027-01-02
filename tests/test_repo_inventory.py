@@ -7083,6 +7083,44 @@ class InventoryBoundaryTests(unittest.TestCase):
         self.assertNotIn("docs/dart_tool", ignored)
         self.assertNotIn(".dart_tool-notes", ignored)
 
+    def test_terragrunt_cache_directories_are_excluded(self):
+        project = [
+            ("terragrunt.hcl", 10),
+            ("infra/main.tf", 20),
+            ("infra/.terraform.lock.hcl", 30),
+            ("docs/.terragrunt-cache", 40),
+            (".terragrunt-cache-notes/notes.tf", 50),
+        ]
+        cache = [
+            (".terragrunt-cache/abc/downloaded.tf", 100),
+            (".terragrunt-cache/abc/.terraform.lock.hcl", 200),
+            (".terragrunt-cache/abc/Dockerfile", 150),
+            ("infra/.terragrunt-cache/xyz/module.tf", 300),
+        ]
+        base_json, base_markdown = assert_inventory_order_independent(self, project)
+        generated_json, markdown = assert_inventory_order_independent(self, project + cache)
+        baseline = json.loads(base_json)
+        inventory = json.loads(generated_json)
+        self.assertEqual(
+            inventory["ignored_directories"],
+            [".terragrunt-cache", "infra/.terragrunt-cache"],
+        )
+        self.assertEqual(inventory["summary"], {**baseline["summary"], "ignored_directories": 2})
+        self.assertEqual(inventory["summary"]["files_scanned"], len(project))
+        self.assertEqual(inventory["language_distribution"], baseline["language_distribution"])
+        self.assertEqual(inventory["lockfiles"], baseline["lockfiles"])
+        self.assertEqual(inventory["manifests"], baseline["manifests"])
+        self.assertEqual(inventory["deployment_and_ci"], baseline["deployment_and_ci"])
+        self.assertIn("- `.terragrunt-cache`", markdown)
+        self.assertIn("- `infra/.terragrunt-cache`", markdown)
+        self.assertEqual(
+            _markdown_evidence_sections(base_markdown),
+            _markdown_evidence_sections(markdown),
+        )
+        for path, _ in cache:
+            self.assertNotIn(path, generated_json)
+            self.assertNotIn(path, markdown)
+
 
 def _markdown_evidence_sections(markdown):
     """Return the Markdown report without per-scan counts or ignored paths."""
