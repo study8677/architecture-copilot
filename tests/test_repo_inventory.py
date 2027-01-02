@@ -6010,8 +6010,16 @@ class InventoryBoundaryTests(unittest.TestCase):
                 {"language": "Python", "files": 1, "bytes": 40, "share_percent": 25.0},
             ],
         )
-        self.assertIn("| Emacs Lisp | 3 | 60 | 75.0% |", markdown)
-        self.assertIn("| Python | 1 | 40 | 25.0% |", markdown)
+        section = markdown.split("## Language distribution\n", 1)[1].split("\n## ", 1)[0]
+        self.assertEqual(
+            [line for line in section.splitlines() if line.startswith("|")],
+            [
+                "| Language | Files | Bytes | Share of recognized files |",
+                "| --- | --- | --- | --- |",
+                "| Emacs Lisp | 3 | 60 | 75.0% |",
+                "| Python | 1 | 40 | 25.0% |",
+            ],
+        )
 
 if __name__ == "__main__":
     unittest.main()
