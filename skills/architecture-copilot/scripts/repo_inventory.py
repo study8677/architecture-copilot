@@ -43,6 +43,7 @@ IGNORED_DIRECTORY_NAMES: set[str] = {
     ".turbo",
     ".venv",
     "__pycache__",
+    "__pypackages__",
     "build",
     "cmakefiles",
     "coverage",
