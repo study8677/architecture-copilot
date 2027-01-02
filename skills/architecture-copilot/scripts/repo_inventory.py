@@ -128,6 +128,7 @@ LANGUAGE_EXTENSIONS: Mapping[str, str] = {
     ".hs": "Haskell",
     ".htm": "HTML",
     ".html": "HTML",
+    ".hx": "Haxe",
     ".java": "Java",
     ".jl": "Julia",
     ".js": "JavaScript",
