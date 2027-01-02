@@ -2650,6 +2650,55 @@ class RepositoryInventoryTests(unittest.TestCase):
                 ],
             )
 
+    def test_language_distribution_counts_jupyter_notebooks(self):
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            root = Path(temporary_directory)
+            write_file(root, "analysis.ipynb", "x" * 10)
+            write_file(root, "notebooks/explore.IPYNB", "x" * 20)
+            write_file(root, "app.py", "x" * 30)
+            write_file(root, "data.json", "x" * 40)
+            write_file(root, "analysis.ipynb.bak", "x" * 5)
+            write_file(root, ".ipynb_checkpoints/analysis-checkpoint.ipynb", "x" * 5)
+            write_file(root, "notebooks/.ipynb_checkpoints/explore-checkpoint.ipynb", "x" * 5)
+            write_file(root, "node_modules/.ipynb_checkpoints/ignored.ipynb", "x" * 5)
+
+            inventory = repo_inventory.build_inventory(root)
+            report = repo_inventory.render_json(inventory)
+            distribution = [
+                {"language": "Jupyter Notebook", "files": 2, "bytes": 30, "share_percent": 50.0},
+                {"language": "JSON", "files": 1, "bytes": 40, "share_percent": 25.0},
+                {"language": "Python", "files": 1, "bytes": 30, "share_percent": 25.0},
+            ]
+            self.assertEqual(inventory["summary"]["files_scanned"], 5)
+            self.assertEqual(json.loads(report)["language_distribution"], distribution)
+            markdown = repo_inventory.render_markdown(inventory)
+            for row in distribution:
+                self.assertIn(
+                    f"| {row['language']} | {row['files']} | {row['bytes']} | {row['share_percent']}% |",
+                    markdown,
+                )
+            self.assertEqual(
+                set(inventory["ignored_directories"]),
+                {".ipynb_checkpoints", "notebooks/.ipynb_checkpoints", "node_modules"},
+            )
+            self.assertNotIn("analysis-checkpoint.ipynb", markdown)
+            self.assertNotIn("explore-checkpoint.ipynb", markdown)
+            language_section = markdown.split("## Language distribution\n", 1)[1].split("\n## ", 1)[0]
+            self.assertEqual(
+                [line for line in language_section.splitlines() if line.startswith("|")],
+                [
+                    "| Language | Files | Bytes | Share of recognized files |",
+                    "| --- | --- | --- | --- |",
+                    "| Jupyter Notebook | 2 | 30 | 50.0% |",
+                    "| JSON | 1 | 40 | 25.0% |",
+                    "| Python | 1 | 30 | 25.0% |",
+                ],
+            )
+            self.assertNotIn("analysis.ipynb.bak", language_section)
+            repeated = repo_inventory.build_inventory(root)
+            self.assertEqual(report, repo_inventory.render_json(repeated))
+            self.assertEqual(markdown, repo_inventory.render_markdown(repeated))
+
     def test_language_distribution_counts_graphql_files(self):
         with tempfile.TemporaryDirectory() as temporary_directory:
             root = Path(temporary_directory)
