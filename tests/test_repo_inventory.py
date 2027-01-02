@@ -6545,6 +6545,37 @@ class InventoryBoundaryTests(unittest.TestCase):
         self.assertEqual(by_language["PHP"]["files"], len(counted_php))
         self.assertEqual(by_language["PHP"]["bytes"], 16 * len(counted_php))
 
+    def test_named_ada_files_in_language_distribution(self):
+        files = [
+            ("src/main.adb", 10),
+            ("src/Package.ADS", 20),
+            ("main.c", 90),
+            (".adb", 5),
+            (".ads", 6),
+            ("src/main.adb.bak", 7),
+            ("src/Package.ads~", 8),
+            ("node_modules/pkg/dep.adb", 9),
+            (".git/cache.ads", 11),
+        ]
+        rendered_json, markdown = assert_inventory_order_independent(self, files)
+        self.assertEqual(
+            json.loads(rendered_json)["language_distribution"],
+            [
+                {"language": "Ada", "files": 2, "bytes": 30, "share_percent": 66.7},
+                {"language": "C", "files": 1, "bytes": 90, "share_percent": 33.3},
+            ],
+        )
+        section = markdown.split("## Language distribution\n", 1)[1].split("\n## ", 1)[0]
+        self.assertEqual(
+            [line for line in section.splitlines() if line.startswith("|")],
+            [
+                "| Language | Files | Bytes | Share of recognized files |",
+                "| --- | --- | --- | --- |",
+                "| Ada | 2 | 30 | 66.7% |",
+                "| C | 1 | 90 | 33.3% |",
+            ],
+        )
+
     def test_named_mlir_files_in_language_distribution(self):
         files = [
             ("module.mlir", 10),

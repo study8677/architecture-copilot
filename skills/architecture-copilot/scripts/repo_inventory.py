@@ -70,7 +70,9 @@ BUILDKITE_DEFAULT_PIPELINE_PATHS: set[tuple[str, ...]] = {
 }
 
 LANGUAGE_EXTENSIONS: Mapping[str, str] = {
+    ".adb": "Ada",
     ".adoc": "AsciiDoc",
+    ".ads": "Ada",
     ".asciidoc": "AsciiDoc",
     ".astro": "Astro",
     ".bash": "Shell",
