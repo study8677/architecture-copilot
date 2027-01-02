@@ -1174,6 +1174,45 @@ class RepositoryInventoryTests(unittest.TestCase):
             self.assertNotIn(f"| {path} | manifest |", markdown)
             self.assertNotIn(f"| {path} | lockfile |", markdown)
 
+    def test_docfx_site_config_is_documentation_evidence_in_json_and_markdown(self):
+        files = [
+            ("docfx.json", 12),
+            ("site/DocFX.JSON", 12),
+            ("docs/docfx.json", 12),
+            ("mkdocs.yml", 12),
+            ("mydocfx.json", 12),
+            ("docfx.json.bak", 12),
+            ("site/DocFX.JSON~", 12),
+            ("vendor/docfx.json", 12),
+            ("node_modules/demo/docfx.json", 12),
+        ]
+        rendered_json, markdown = assert_inventory_order_independent(self, files)
+        inventory = json.loads(rendered_json)
+        site = "documentation site configuration"
+        under_docs = "file under documentation or architecture directory"
+        expected = {
+            "docfx.json": site,
+            "site/DocFX.JSON": site,
+            "docs/docfx.json": under_docs,
+            "docs": "documentation or architecture directory name",
+            "mkdocs.yml": site,
+        }
+        self.assertEqual(
+            {row["path"]: row["evidence"] for row in inventory["documentation"]},
+            expected,
+        )
+        for path, evidence in expected.items():
+            row_type = "directory" if path == "docs" else "file"
+            self.assertIn(f"| {path} | {row_type} | {evidence} |", markdown)
+        for path in (
+            "mydocfx.json",
+            "docfx.json.bak",
+            "site/DocFX.JSON~",
+            "vendor/docfx.json",
+            "node_modules/demo/docfx.json",
+        ):
+            self.assertNotIn(f"| {path} | documentation |", markdown)
+
     def test_named_cabal_manifests_in_json_and_markdown(self):
         paths = [
             "demo.cabal", "lib/Utils.CABAL", "stack.yaml.lock", "src/Main.hs",

@@ -1160,6 +1160,7 @@ def _documentation_evidence(scan: RepositoryScan) -> list[JSONDict]:
             "antora-playbook.yaml",
             "docusaurus.config.js",
             "docusaurus.config.ts",
+            "docfx.json",
             "mkdocs.yml",
             "mkdocs.yaml",
         }:
