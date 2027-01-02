@@ -1273,6 +1273,50 @@ class RepositoryInventoryTests(unittest.TestCase):
             with self.subTest(field=field):
                 self.assertEqual(inventory[field], baseline[field])
 
+    def test_jekyll_caches_are_pruned_without_hiding_site_files(self):
+        project = [
+            ("_config.yml", 10),
+            ("_posts/2024-01-01-hello.md", 20),
+            ("site/_config.yml", 30),
+            ("site/index.md", 40),
+            ("docs/.jekyll-cache", 50),
+            (".jekyll-cache-notes/notes.md", 60),
+        ]
+        cache = [
+            (".jekyll-cache/index.html", 100),
+            (".jekyll-cache/main.py", 100),
+            ("site/.jekyll-cache/index.html", 100),
+            ("site/.jekyll-cache/main.py", 100),
+        ]
+        baseline_json, baseline_markdown = assert_inventory_order_independent(
+            self, project
+        )
+        inventory_json, markdown = assert_inventory_order_independent(
+            self, project + cache
+        )
+        baseline = json.loads(baseline_json)
+        inventory = json.loads(inventory_json)
+
+        self.assertEqual(inventory["summary"]["files_scanned"], len(project))
+        self.assertEqual(
+            inventory["ignored_directories"], [".jekyll-cache", "site/.jekyll-cache"]
+        )
+        self.assertEqual(inventory["summary"]["ignored_directories"], 2)
+        for key, value in baseline["summary"].items():
+            if key != "ignored_directories":
+                with self.subTest(summary=key):
+                    self.assertEqual(inventory["summary"][key], value)
+        for field in ("top_level_structure", "language_distribution", "manifests",
+                      "lockfiles", "entry_candidates"):
+            with self.subTest(field=field):
+                self.assertEqual(inventory[field], baseline[field])
+        for relative_path, _size in cache:
+            self.assertNotIn(relative_path, inventory_json)
+            self.assertNotIn(relative_path, markdown)
+        self.assertIn("- `.jekyll-cache`", markdown)
+        self.assertIn("- `site/.jekyll-cache`", markdown)
+        self.assertNotIn("- `.jekyll-cache`", baseline_markdown)
+
     def test_gradle_settings_manifests_in_json_and_markdown(self):
         manifests = [
             "app/build.gradle.kts",
