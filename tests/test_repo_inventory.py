@@ -6324,6 +6324,37 @@ class InventoryBoundaryTests(unittest.TestCase):
             ],
         )
 
+    def test_named_cython_files_in_language_distribution(self):
+        files = [
+            ("src/impl.pyx", 40),
+            ("src/impl.pxd", 30),
+            ("include/types.PXI", 50),
+            ("app.py", 200),
+            # A bare suffix, a backup, a near-match and an ignored directory are not sources.
+            (".pyx", 5),
+            ("src/impl.pyx.bak", 7),
+            ("src/impl.pyxx", 8),
+            ("node_modules/pkg/dep.pyx", 9),
+        ]
+        rendered_json, markdown = assert_inventory_order_independent(self, files)
+        self.assertEqual(
+            json.loads(rendered_json)["language_distribution"],
+            [
+                {"language": "Cython", "files": 3, "bytes": 120, "share_percent": 75.0},
+                {"language": "Python", "files": 1, "bytes": 200, "share_percent": 25.0},
+            ],
+        )
+        section = markdown.split("## Language distribution\n", 1)[1].split("\n## ", 1)[0]
+        self.assertEqual(
+            [line for line in section.splitlines() if line.startswith("|")],
+            [
+                "| Language | Files | Bytes | Share of recognized files |",
+                "| --- | --- | --- | --- |",
+                "| Cython | 3 | 120 | 75.0% |",
+                "| Python | 1 | 200 | 25.0% |",
+            ],
+        )
+
     def test_named_emacs_lisp_source_files_in_language_distribution(self):
         files = [
             ("init.el", 10),
