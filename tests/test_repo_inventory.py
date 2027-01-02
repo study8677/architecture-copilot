@@ -5193,6 +5193,51 @@ print(json.dumps({
         self.assertIn("| Ruby | 5 | 75 | 83.3% |", markdown)
         self.assertIn("| Python | 1 | 25 | 16.7% |", markdown)
 
+    def test_recognizes_skaffold_pipeline_configuration_as_deployment_evidence(self):
+        files = [
+            ("skaffold.yaml", 120),
+            ("infra/SKAFFOLD.YAML", 140),
+            ("apps/api/skaffold.yaml", 90),
+            (".github/workflows/skaffold.yaml", 60),
+            ("skaffold.yaml.bak", 10),
+            ("skaffold.example.yaml", 10),
+            ("myskaffold.yaml", 10),
+            (".skaffold.yaml", 10),
+            ("skaffold.yml", 10),
+            ("node_modules/pkg/skaffold.yaml", 10),
+            (".git/skaffold.yaml", 10),
+            ("app.py", 30),
+        ]
+        rendered_json, markdown = assert_inventory_order_independent(self, files)
+        inventory = json.loads(rendered_json)
+        self.assertEqual(
+            [
+                (item["path"], item["category"], item["evidence"])
+                for item in inventory["deployment_and_ci"]
+            ],
+            [
+                (".github/workflows/skaffold.yaml", "ci", "GitHub Actions workflow"),
+                ("apps/api/skaffold.yaml", "deployment", "deployment platform configuration"),
+                ("infra", "deployment", "infrastructure or deployment directory name"),
+                ("infra/SKAFFOLD.YAML", "deployment", "deployment platform configuration"),
+                ("skaffold.yaml", "deployment", "deployment platform configuration"),
+            ],
+        )
+        section = markdown.split("## Deployment and CI\n", 1)[1].split("\n## Tests", 1)[0]
+        for path in ("skaffold.yaml", "apps/api/skaffold.yaml", "infra/SKAFFOLD.YAML"):
+            self.assertIn(
+                f"| {path} | deployment | deployment platform configuration |",
+                section,
+            )
+        for path in (
+            "skaffold.yaml.bak",
+            "skaffold.example.yaml",
+            "myskaffold.yaml",
+            ".skaffold.yaml",
+            "skaffold.yml",
+        ):
+            self.assertNotIn(path, section)
+
     def test_recognizes_named_duckdb_database_files(self):
         files = [
             ("warehouse.duckdb", 120),
